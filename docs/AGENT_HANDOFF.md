@@ -1,5 +1,20 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Run 113 — database outages named; first live sale list (2026-12-05)
+
+- **Outage of 2026-12-01.** The shared Supabase project `ysghtkallwuoodwqgkjm` (ALKAO and FLEXS) had its database password reset for FLEXS's deploy. Supavisor logs: `password authentication failed for user "postgres"` from 16:33:18 UTC, every few seconds since. Fix: owner puts the current password in Coolify `DATABASE_URL`.
+- **`src/db/availability.ts`:** `databaseFailure(error)` maps connection errors to safe codes (`auth_failed` 28P01/28000, `no_database` 3D000, `too_many_connections`, `unknown_tenant`, `dns`, `unreachable`, `timeout`, `tls`); SQL errors return null. `DATABASE_FAILURE_FIX` holds the French fix; nothing ever prints the error text.
+- **Health:** `/health/ready` adds `reason`. New `/health/container` (Dockerfile HEALTHCHECK): 200 when the database is down, 503 only when `schema` is `behind` (Run 70 kept). Coolify's own health-check path must be `/health/container` too, or it still removes the container.
+- **Errors:** `errorResponse` turns a connection failure into 503 + `Retry-After: 60`: the bilingual `MAINTENANCE_PAGE` for HTML GETs outside `/v1/`, else `service_unavailable`. Logged once a minute with the code only.
+- **Start:** `startMigrations` (src/ops/container.ts) retries migrations every 30 s when the database is out of reach; a SQL failure on a reachable database still stops the container (`fatal`).
+- **Pool:** `connectionTimeoutMillis: 10_000` and a pool `error` handler (an idle connection dropped by a database restart used to crash the process).
+- **Live watch / check:golive:** `readinessReason` turns `reason` into the fix line.
+- **Tests:** `test/db/availability.test.ts`, `test/api/health-database.test.ts`, container unit and end-to-end tests (unreachable database: serves, names, maintenance page, no secret in the log), live-watch and gate list.
+- **Production facts read on 2026-12-05 (read-only):** Havana client `2e338942-…` (commission 300 bps), brand `8556a9e4-…`, entitlement active, one owner; appearance and refund policy set, `show_on_alkao` false; only the Halloween 2026 draft (past dates); `ticketing_payment_accounts` empty; no order.
+- **Scanner fact:** an offline manifest is valid 10 minutes (`MANIFEST_TTL_SECONDS`); with no network at all, the offline scanner answers `manifest_expired` after that. Lengthening it is a security decision for the owner.
+
+Signature: Claude (Claude Code, cloud session), 2026-12-05.
+
 ## Run 112 — voucher expiry reminder (2026-11-13)
 
 - **Queue:** `queueReminders` now runs `queueSessionReminders` (Run 23, unchanged) plus `queueVoucherExpiry`.

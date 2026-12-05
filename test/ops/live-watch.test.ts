@@ -88,10 +88,20 @@ describe("live watch", () => {
     expect(r).toMatchObject({ ok: false, lines: ["✘ /health répond 200 : ce n'est pas ALKAO"] });
   });
 
+  it("names the database failure and its fix when the build says why (Run 113)", async () => {
+    const r = await watchAddress("https://alkao.test", { doFetch: fakeFetch({ ...up, "/health/ready": { status: 503, body: { ok: false, database: "down", reason: "auth_failed" } } }) });
+    expect(r.ok).toBe(false);
+    expect(r.lines).toContain(
+      "✘ /health/ready : base injoignable (auth_failed) : la base refuse le mot de passe de DATABASE_URL (mot de passe changé dans Supabase ?) : mettez le mot de passe actuel dans Coolify → ALKAO → DATABASE_URL, puis Redeploy",
+    );
+    const unnamed = await watchAddress("https://alkao.test", { doFetch: fakeFetch({ ...up, "/health/ready": { status: 503, body: { ok: false, database: "down" } } }) });
+    expect(unnamed.lines).toContain("✘ /health/ready répond 503 : la base ne répond pas");
+  });
+
   it("says when no ALKAO container runs behind the host's proxy (Run 102)", async () => {
     const proxy = (async () => new Response("no available server", { status: 503 })) as unknown as typeof fetch;
     const r = await watchAddress("https://alkao.test", { doFetch: proxy });
     expect(r.ok).toBe(false);
-    expect(r.lines[0]).toMatch(/^✘ \/health répond 503 : aucun conteneur ALKAO en marche/);
+    expect(r.lines[0]).toMatch(/^✘ \/health répond 503 : aucun conteneur ALKAO en service .*ALKAO cannot reach its database/);
   });
 });

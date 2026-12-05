@@ -63,7 +63,8 @@ describe("gate counter, readiness and logs (Run 14)", () => {
     const dead = new pg.Pool({ connectionString: "postgres://nobody@127.0.0.1:1/none", connectionTimeoutMillis: 300 });
     const down = testApp(dead);
     const res = await call(down, "GET", "/health/ready");
-    expect(res).toEqual({ status: 503, body: { ok: false, database: "down" } });
+    // Run 113: the reason is named (port 1 refuses the connection).
+    expect(res).toEqual({ status: 503, body: { ok: false, database: "down", reason: "unreachable" } });
     await dead.end();
   });
 

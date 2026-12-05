@@ -1,5 +1,18 @@
 # ALKAO — Project status
 
+## Run 113 — alkao.ca hors ligne, la cause, et la liste de la première vente (2026-12-05)
+
+alkao.ca répond 503 depuis le 1er décembre, 16 h 33 UTC. Le code n'est pas en cause : `750b449` (Run 112) était en ligne, base à jour (48 migrations sur 48).
+
+- **La cause.** Le mot de passe de la base Supabase partagée avec FLEXS a été réinitialisé pour un déploiement de FLEXS. `DATABASE_URL` d'ALKAO a gardé l'ancien : le pooler refuse ALKAO (« password authentication failed »), le contrôle de santé échoue et Coolify retire le conteneur.
+- **La correction** est un réglage : le mot de passe actuel dans Coolify → ALKAO → `DATABASE_URL`, puis Redeploy (`docs/PREMIERE_VENTE.md`, étape 2).
+- **Run 113** fait qu'une panne de base se voit et se nomme au lieu d'effacer le site : raison nommée dans `/health/ready`, contrôle de santé `/health/container`, page de maintenance, aucun arrêt au démarrage, aucune chute du serveur sur une connexion perdue, message précis du Live et de `check:golive`.
+- **La première vente réelle** a sa liste ordonnée, avec la preuve de chaque étape : `docs/PREMIERE_VENTE.md`. Les étapes restantes sont toutes des réglages ou des décisions du propriétaire, sauf les vérifications de l'agent.
+- **À décider :** FLEXS et ALKAO partagent la base, le mot de passe et la clé de service (étape 8 de la liste). Recommandation : séparer avant la première vente.
+- **À savoir :** sans aucun réseau, le scanner hors ligne cesse d'admettre après 10 minutes (liste expirée, par sécurité). Vérifier le réseau à chaque porte de Havana.
+
+Signature : Claude (Claude Code, session cloud), 2026-12-05.
+
 ## Run 112 — a reminder before a voucher expires (2026-11-13)
 
 Seven days before a voucher's validity ends, its buyer gets one e-mail: « Il vous reste 2 bons non utilisés. Ils sont valides jusqu'au … », with the QR codes. It goes only if one voucher is still unredeemed, and follows the organizer's reminder setting. Fewer forgotten vouchers means happier buyers and merchants who see them come in.

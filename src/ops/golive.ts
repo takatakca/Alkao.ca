@@ -1,5 +1,6 @@
 import { EnvSchema, frameAncestorOrigins, parseControlKeys, settingsOf, stripeKeyMode } from "../config.js";
 import { listMigrations } from "../db/migrate.js";
+import { readinessReason } from "../db/availability.js";
 import type { Db, Tx } from "../db/pool.js";
 
 /**
@@ -377,7 +378,11 @@ export async function checkLive(
   }
   out.push(ok(area.site, `ALKAO répond (API ${String(h.api)}, contrat ${String(h.control)}${typeof h.build === "string" ? `, version ${h.build}` : ""})`));
   const ready = await get("/health/ready");
-  out.push(ready.status === 200 ? ok(area.site, "Base de données joignable (/health/ready)") : fail(area.site, `/health/ready répond ${ready.status} : la base ne répond pas`, "Vérifiez DATABASE_URL du serveur."));
+  // Run 113: the reason the database is down, when this build names one.
+  const reason = ready.status === 200 ? null : readinessReason(await json(ready));
+  out.push(ready.status === 200
+    ? ok(area.site, "Base de données joignable (/health/ready)")
+    : fail(area.site, `/health/ready répond ${ready.status} : la base ne répond pas${reason ? ` (${reason.code})` : ""}`, reason ? reason.fix : "Vérifiez DATABASE_URL du serveur."));
   if (url.protocol === "https:") {
     out.push(health.headers.get("strict-transport-security")
       ? ok(area.security, "HSTS actif")

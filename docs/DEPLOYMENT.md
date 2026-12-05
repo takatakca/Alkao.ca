@@ -1,5 +1,14 @@
 # ALKAO — Deployment state and verification
 
+## Outage and Run 113 — 2026-12-05
+
+- **alkao.ca 503 since 2026-12-01 16:33 UTC.** Live workflow failing since 2026-12-02 03:04 UTC; last success 2026-12-01 05:53 UTC, build `750b4490c09d`, schema current.
+- **Cause, from the Supabase logs:** the ALKAO project's database password was reset (FLEXS shares the project). The container's `DATABASE_URL` holds the old one, so `/health/ready` fails and Coolify removes the container.
+- **Owner fix:** current password in Coolify → ALKAO → `DATABASE_URL`; health-check path `/health/container`; Redeploy. Then the agent runs Live and checks `/health` build, `/health/ready` and the home page.
+- **Run 113** changes the health check so a database outage keeps the container in service with a maintenance page and a named reason. It needs the same Redeploy to go live.
+
+Signature : Claude (Claude Code, session cloud), 2026-12-05.
+
 ## Verified target and release gate — 2026-11-07
 
 - **Production:** Contabo VPS2 / Coolify application16, UUID `vrwfovdfdu9xnfl3pfmrxyfd`, repository `takatakca/Alkao.ca`, main, `/Dockerfile`, port8787. Domains: https://alkao.ca, https://www.alkao.ca, https://billets.promohavana.ca, https://www.billets.promohavana.ca. Application14 is an old trial, not the production target.

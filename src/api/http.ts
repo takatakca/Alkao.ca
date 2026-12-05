@@ -3,6 +3,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { ZodError } from "zod";
 import { DomainError } from "../domain/errors.js";
 import { toDomainError } from "../db/errors.js";
+import { databaseFailure, describeDatabaseFailure } from "../db/availability.js";
 
 export interface ErrorBody {
   error: { code: string; details?: unknown };
@@ -127,9 +128,46 @@ const STATUS_BY_CODE: Record<string, ContentfulStatusCode> = {
 const DETAILS_ALLOWED = new Set(["refund_provider_error", "refund_exceeds_paid", "too_many_sessions", "promo_code_invalid", "audience_changed", "appearance_low_contrast", "assistant_draft_rejected"]);
 
 /** Map any thrown error to a stable JSON error. Unknown errors never leak details. */
+/**
+ * Run 113: what a buyer's browser shows while the database is out of reach. Plain, bilingual,
+ * self-contained (no script, no outside file), and nothing about the cause.
+ */
+export const MAINTENANCE_PAGE = `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Billetterie momentanément indisponible · Ticketing temporarily unavailable</title>
+</head>
+<body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
+<h1>Billetterie momentanément indisponible</h1>
+<p>Nous rétablissons le service. Vos billets déjà achetés restent valides. Réessayez dans quelques minutes.</p>
+<hr>
+<h2 lang="en">Ticketing temporarily unavailable</h2>
+<p lang="en">We are restoring the service. Tickets you already bought remain valid. Please try again in a few minutes.</p>
+</body>
+</html>
+`;
+
+let lastOutageLog = 0;
+
 export function errorResponse(c: Context, error: unknown) {
   if (error instanceof ZodError) {
     return fail(c, 400, "invalid_request", error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+  }
+  // Run 113: the database is out of reach. A 503 tells browsers, monitors and Stripe's webhook
+  // retries to come back; the log names the reason once a minute, never the error's text.
+  const outage = databaseFailure(error);
+  if (outage) {
+    const now = Date.now();
+    if (now - lastOutageLog > 60_000) {
+      lastOutageLog = now;
+      console.error(`alkao: database unavailable (${describeDatabaseFailure(outage)})`);
+    }
+    c.header("retry-after", "60");
+    const wantsPage = c.req.method === "GET" && !c.req.path.startsWith("/v1/") && (c.req.header("accept") ?? "").includes("text/html");
+    return wantsPage ? c.html(MAINTENANCE_PAGE, 503) : fail(c, 503, "service_unavailable");
   }
   const domain = toDomainError(error);
   if (domain instanceof DomainError) {

@@ -44,6 +44,8 @@ const UNGATED = new Set([
   "GET /salles/:clientId/:brandId/:venueId/agenda.ics",
   "GET /health",
   "GET /health/ready",
+  // Run 113: the container's own health check, same answer shape as /health/ready.
+  "GET /health/container",
   // Run 39: the kind of the caller's address only (public, private or unknown).
   "GET /health/client",
   // Run 24: protected by its own bearer token (404 without one), platform-wide counts only.
