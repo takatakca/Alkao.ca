@@ -252,3 +252,36 @@ export async function campaignReport(db: Db, s: TenantScope, f: ReportFilter) {
   );
   return { currency: "CAD", filter: { eventId: f.eventId ?? null, from: f.from ?? null, to: f.to ?? null }, rows };
 }
+
+/** Current voucher inventory, classified once per ticket. Reissues inherit the original sale. */
+export async function voucherReport(db: Db, scope: TenantScope, eventId?: string) {
+  const asOf = new Date();
+  const { rows } = await db.query<{
+    eventId: string; title: string; state: "outstanding" | "redeemed" | "expired" | "void";
+    quantity: number; knownFaceCents: string; unvalued: number;
+  }>(
+    `WITH vouchers AS (
+       SELECT k.event_id, e.title, sold.voucher_face_cents,
+              CASE WHEN EXISTS (SELECT 1 FROM public.ticketing_scans sc WHERE sc.ticket_id = k.id AND sc.result = 'admitted') THEN 'redeemed'
+                   WHEN k.status = 'void' OR root.status = 'refunded' OR se.status = 'cancelled' OR e.status = 'cancelled' THEN 'void'
+                   WHEN se.ends_at <= $3 THEN 'expired'
+                   ELSE 'outstanding' END AS state
+         FROM public.ticketing_tickets k
+         JOIN public.ticketing_orders o ON o.id = k.order_id
+         JOIN public.ticketing_orders root ON root.id = coalesce(o.exchange_of_order_id, o.id)
+         JOIN public.ticketing_order_lines sold ON sold.order_id = root.id AND sold.ticket_type_id = k.ticket_type_id
+         JOIN public.ticketing_events e ON e.id = k.event_id
+         JOIN public.ticketing_sessions se ON se.id = k.session_id
+        WHERE k.client_id = $1 AND k.brand_id = $2
+          AND ($4::uuid IS NULL OR k.event_id = $4)
+          AND k.void_reason IS DISTINCT FROM 'reissued'
+          AND coalesce(sold.voucher_at_checkout, e.voucher)
+     )
+     SELECT event_id AS "eventId", title, state, count(*)::int AS quantity,
+            coalesce(sum(voucher_face_cents), 0)::text AS "knownFaceCents",
+            count(*) FILTER (WHERE voucher_face_cents IS NULL)::int AS unvalued
+       FROM vouchers GROUP BY event_id, title, state ORDER BY title, event_id, state`,
+    [scope.clientId, scope.brandId, asOf, eventId ?? null],
+  );
+  return { asOf: asOf.toISOString(), currency: "CAD", rows };
+}

@@ -1,5 +1,7 @@
 # Work log
 
+- 2026-12-05 | Codex | codex/voucher-liability → PR | implementation and regression coverage ready | Merchant voucher reconciliation and CSV for accounting, including missing historical values. | next: PostgreSQL, buyer isolation and UI checks.
+
 - 2026-12-05 | Codex | codex/verify-alkao-readiness → PR | source verified locally (13 readiness tests) | Require a healthy database payload and current schema before certifying a deployment. Run 113 merged in #116 after 779 passing tests; public storefront /offres returned HTTP 503. | next: CI, Coolify release and live buyer check.
 
 - 2026-12-05 | claude (Code, cloud) | claude/alkao-run113-premiere-vente → PR (Run 113) | active | alkao.ca 503 since 2026-12-01 16:33 UTC: the shared Supabase project's database password was reset for FLEXS, ALKAO's DATABASE_URL kept the old one (supavisor: password authentication failed). Run 113: a database outage no longer blanks the site silently (named reason, no crash loop, maintenance page, live watch names the fix); docs/PREMIERE_VENTE.md (ordered first live sale) | owner: new password in Coolify → ALKAO → DATABASE_URL, Redeploy

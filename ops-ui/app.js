@@ -629,6 +629,32 @@ function TicketMix({ types }) {
   </section>`;
 }
 
+const voucherStates = { outstanding: "À échanger", redeemed: "Échangés", expired: "Période échue", void: "Annulés" };
+
+function VoucherReport({ api, base, eventId }) {
+  const query = eventId ? `?eventId=${encodeURIComponent(eventId)}` : "";
+  const [state] = useLoad(() => api(`${base}/reports/vouchers${query}`), [base, query]);
+  const [error, setError] = useState(null);
+  const report = state.data?.report;
+  if (state.error) return html`<h2>Bons d’achat</h2><${Failure} error=${state.error} />`;
+  if (!report || !report.rows.length) return null;
+  const exportCsv = async () => {
+    setError(null);
+    try { await download(api, `${base}/reports/vouchers.csv${query}`, "alkao-bons.csv"); }
+    catch (err) { setError(err); }
+  };
+  return html`<section class="details" aria-labelledby="voucher-report-title">
+    <div class="section-head"><h2 id="voucher-report-title">Bons d’achat</h2>
+      <button class="secondary" onClick=${exportCsv}>Exporter les bons (CSV)</button></div>
+    <p class="muted">Situation au ${when(report.asOf)}, toutes dates de vente. La valeur connue correspond à la valeur nominale inscrite à la commande.</p>
+    ${error && html`<${Failure} error=${error} />`}
+    <div class="table-scroll" role="region" aria-label="Suivi des bons" tabindex="0"><table>
+      <thead><tr><th>Événement</th><th>État</th><th class="num">Bons</th><th class="num">Valeur connue</th><th class="num">Sans valeur enregistrée</th></tr></thead>
+      <tbody>${report.rows.map((r) => html`<tr><td>${r.title}</td><td>${voucherStates[r.state]}</td><td class="num">${r.quantity}</td>
+        <td class="num">${r.quantity === r.unvalued ? "—" : money(r.knownFaceCents)}</td><td class="num">${r.unvalued}</td></tr>`)}</tbody>
+    </table></div></section>`;
+}
+
 function Dashboard({ api, base, prefix }) {
   const [period, setPeriod] = useState("all");
   const [eventId, setEventId] = useState("");
@@ -704,6 +730,7 @@ function Dashboard({ api, base, prefix }) {
             <tbody>${campaigns.data.report.rows.map((r) => html`<tr><td>${r.source || "Direct"}</td><td>${r.medium || "—"}</td><td>${r.campaign || "—"}</td><td class="num">${r.orders}</td><td class="num">${r.admissions}</td><td class="num">${money(r.addOnCents)}</td><td class="num">${money(r.netCents)}</td></tr>`)}</tbody></table></div>`}
       </section>
     </div>
+    <${VoucherReport} key=${base + eventId} api=${api} base=${base} eventId=${eventId} />
     <${Reminders} api=${api} base=${base} />
     <${TransferSettings} api=${api} base=${base} />`;
 }

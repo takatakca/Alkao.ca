@@ -71,3 +71,16 @@ Les autres outils marchent aussi sur un bon :
 - **Tests** :
   - `test/api/vouchers.test.ts` (5) : fin obligatoire, valeur gardée au-dessus du prix, vente pendant la période et pas après, affichage sur alkao.ca, courriel, aucun rappel, copie d'un événement ;
   - `test/ui/voucher-ui.test.ts` : la boutique dans Chromium, sur ordinateur et téléphone.
+
+## Suivi des bons dans le tableau de bord
+
+Dans **Opérations → Tableau de bord → Bons d’achat**, chaque ligne regroupe les bons d’un événement selon leur état au moment de la consultation. Le filtre Événement s’applique à ce tableau. Il couvre toutes les dates de vente.
+
+- **À échanger** compte les bons valides dont la période de validité est encore ouverte ou à venir.
+- **Échangés** compte les bons dont au moins un passage a été accepté. Un deuxième scan ou un remboursement ultérieur ne supprime pas ce fait.
+- **Période échue** compte les bons inutilisés dont la fenêtre de validité est terminée. Le rapport conserve leur valeur dans cette catégorie.
+- **Annulés** compte les autres bons invalidés, les commandes entièrement remboursées et les séances ou événements annulés. Un billet remplacé lors d’un changement de date est compté une fois, sur sa nouvelle séance.
+
+La somme des quantités donne les bons émis, y compris les bons annulés. La valeur nominale est figée à la création de la ligne de commande. Les anciens bons et ceux vendus sans valeur nominale indiquée figurent dans **Sans valeur enregistrée**. Le prix payé, les taxes et les remboursements en argent figurent dans les rapports de ventes.
+
+**Exporter les bons (CSV)** produit un état daté en CAD, avec les identifiants du client, de la marque et de l’événement. `known_face_cents` donne la somme des valeurs connues en cents et `unvalued_quantity` le nombre restant à valoriser. L’export sert au rapprochement comptable. Aucune écriture comptable ni transmission à 4CCOUNTING n’est déclenchée par l’export.
