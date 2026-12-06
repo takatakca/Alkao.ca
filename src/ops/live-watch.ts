@@ -58,12 +58,16 @@ export async function watchAddress(
     else lines.push(`⚠ ${notice}`);
   }
 
-    const ready = await get("/health/ready");
+  const ready = await get("/health/ready");
   const r = ready ? await json(ready) : null;
   // Run 70: the build's migrations are applied ("unknown" when the database keeps no record).
-  if (ready?.status === 200) lines.push(`✔ Base de données joignable${r?.schema === "current" ? ", schéma à jour" : ""}`);
-  else if (r?.schema === "behind") bad("/health/ready : des migrations de cette version ne sont pas appliquées (ALKAO_MIGRATE_ON_START ou scripts/migrate.ts)");
-  else {
+  if (r?.schema === "behind") bad("/health/ready : des migrations de cette version ne sont pas appliquées (ALKAO_MIGRATE_ON_START ou scripts/migrate.ts)");
+  else if (ready?.status === 200 && r?.ok === true && r.database === "up") {
+    if (requireBuild && r.schema !== "current") bad("/health/ready : la version du schéma en production reste à confirmer");
+    else lines.push(`✔ Base de données joignable${r.schema === "current" ? ", schéma à jour" : ""}`);
+  } else if (ready?.status === 200) {
+    bad("/health/ready : la réponse ne confirme pas que la base est disponible");
+  } else {
     // Run 113: the reason and its fix, when the build names one (never a value).
     const reason = readinessReason(r);
     bad(reason ? `/health/ready : base injoignable (${reason.code}) : ${reason.fix}` : `/health/ready répond ${ready?.status ?? "rien"} : la base ne répond pas`);
