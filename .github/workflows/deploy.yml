@@ -30,6 +30,8 @@ jobs:
     outputs:
       sha: ${{ steps.coolify.outputs.sha }}
     steps:
+      # Preflight is a tiny dependency-free Node script in this repository.
+      - uses: actions/checkout@v4
       - id: coolify
         name: Ask Coolify to deploy main
         env:
@@ -49,25 +51,26 @@ jobs:
             echo "::error::Automatic deployment is not set up: add the COOLIFY_WEBHOOK and COOLIFY_TOKEN repository secrets (docs/ALKAO_DEPLOY_COOLIFY.md, \"Automatic deployment\")."
             exit 1
           fi
-          if [[ "$COOLIFY_WEBHOOK" != https://* ]]; then
-            echo "::warning::COOLIFY_WEBHOOK is not HTTPS: the Deploy token crosses the internet unencrypted. Give Coolify an HTTPS domain."
-          fi
+          # Fail closed: never send a Bearer token to HTTP, tag deploys or an
+          # unexpected endpoint that may deploy another TAKATAK application.
+          node scripts/coolify-deploy-guard.mjs target
           echo "Asking Coolify to deploy main ${MAIN:0:12}"
           # The answer stays out of this public log, except Coolify's message.
           rm -f "$RUNNER_TEMP/coolify.json"
-          STATUS="$(curl --silent --show-error --max-time 30 --retry 3 --retry-connrefused \
+          STATUS="$(curl --silent --show-error --max-time 30 --retry 3 --retry-connrefused --proto '=https' \
             --output "$RUNNER_TEMP/coolify.json" --write-out '%{http_code}' \
             --request POST --header "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK")" || true
-          MESSAGE="$(jq -r '[.deployments[]?.message, .message] | map(select(. != null)) | join(" ")' "$RUNNER_TEMP/coolify.json" 2>/dev/null || true)"
           if [[ "$STATUS" == 000 ]]; then
             echo "::error::Coolify did not answer. Check the address in COOLIFY_WEBHOOK and that the Coolify server is up."
             exit 1
           fi
           if [[ "$STATUS" != 2?? ]]; then
-            echo "::error::Coolify answered HTTP $STATUS (${MESSAGE:-no message}). Check COOLIFY_TOKEN (Deploy permission, not expired), COOLIFY_WEBHOOK and Coolify's API access (Settings, Advanced)."
+            echo "::error::Coolify answered HTTP $STATUS. Check COOLIFY_TOKEN (Deploy permission, not expired), the resource webhook and Coolify API access. The response body is not logged."
             exit 1
           fi
-          echo "Coolify: ${MESSAGE:-deployment queued}"
+          # 2xx alone is not proof of a queued deploy; validate resource UUID
+          # against the webhook, without printing any untrusted API response.
+          node scripts/coolify-deploy-guard.mjs receipt "$RUNNER_TEMP/coolify.json"
           echo "sha=$MAIN" >> "$GITHUB_OUTPUT"
 
   verify:
