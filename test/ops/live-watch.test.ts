@@ -37,7 +37,8 @@ describe("live watch", () => {
 
   it("requires an exact build for deploy checks, but keeps the scheduled Live warning-only", async () => {
     const correct = await watchAddress("https://alkao.test", {
-      doFetch: fakeFetch(up), requireBuild: true, expectBuild: "85cd05873e79c3899cd9dbceb698ca63eff2011b",
+      doFetch: fakeFetch({ ...up, "/health/ready": { status: 200, body: { ok: true, database: "up", schema: "current" } } }),
+      requireBuild: true, expectBuild: "85cd05873e79c3899cd9dbceb698ca63eff2011b",
     });
     expect(correct.ok).toBe(true);
     const stale = await watchAddress("https://alkao.test", {
@@ -51,6 +52,24 @@ describe("live watch", () => {
     });
     expect(missing.ok).toBe(false);
     expect(missing.lines.some((s) => s.includes("SHA du build"))).toBe(true);
+  });
+
+  it.each([
+    { status: 200, type: "text/html" },
+    { status: 200, body: { ok: false, database: "down" } },
+    { status: 200, body: { ok: true, database: "up", schema: "behind" } },
+  ])("rejects a misleading readiness HTTP 200 (%j)", async (ready) => {
+    const result = await watchAddress("https://alkao.test", { doFetch: fakeFetch({ ...up, "/health/ready": ready }) });
+    expect(result.ok).toBe(false);
+  });
+
+  it.each([undefined, "unknown"])("requires a current migration record for deployment certification (%s)", async (schema) => {
+    const doFetch = fakeFetch({ ...up, "/health/ready": { status: 200, body: { ok: true, database: "up", schema } } });
+    const result = await watchAddress("https://alkao.test", {
+      doFetch, requireBuild: true, expectBuild: "85cd05873e79c3899cd9dbceb698ca63eff2011b",
+    });
+    expect(result.ok).toBe(false);
+    expect((await watchAddress("https://alkao.test", { doFetch })).ok).toBe(true);
   });
 
   it("accepts a deployment without a build, and a white-label home redirect", async () => {
