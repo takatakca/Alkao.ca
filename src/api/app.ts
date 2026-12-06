@@ -1416,6 +1416,25 @@ export function createApp(deps: AppDeps) {
       "cache-control": "no-store",
     });
 
+
+  const voucherEventFilter = z.object({ eventId: z.uuid().optional() }).strict();
+  app.get(`${ADMIN}/reports/vouchers`, ...admin, can("ticketing.orders.read"), async (c) => {
+    const { eventId } = voucherEventFilter.parse(c.req.query());
+    c.header("cache-control", "no-store");
+    return c.json({ report: await reports.voucherReport(deps.db, c.get("scope"), eventId) });
+  });
+
+  app.get(`${ADMIN}/reports/vouchers.csv`, ...admin, can("ticketing.orders.read"), async (c) => {
+    const { eventId } = voucherEventFilter.parse(c.req.query());
+    const scope = c.get("scope");
+    const report = await reports.voucherReport(deps.db, scope, eventId);
+    await catalog.writeAudit(deps.db, scope, actor(c), "reports.vouchers_exported", { type: "brand", id: scope.brandId }, { eventId, rows: report.rows.length });
+    return csv(c, "alkao-bons.csv", toCsv(
+      ["as_of", "client_id", "brand_id", "event_id", "event", "state", "quantity", "currency", "known_face_cents", "unvalued_quantity"],
+      report.rows.map((r) => [report.asOf, scope.clientId, scope.brandId, r.eventId, r.title, r.state, r.quantity, report.currency, r.knownFaceCents, r.unvalued]),
+    ));
+  });
+
   // Run 26: day by day for the accountant (no buyer data, so orders.read is enough).
   app.get(`${ADMIN}/reports/daily`, ...admin, can("ticketing.orders.read"), async (c) => {
     const q = api.ReportQuery.parse(c.req.query());

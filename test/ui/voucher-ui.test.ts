@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adm, call, stopServer, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { FakeGateway } from "../helpers/fake-gateway.js";
-import { seedTwoTenants, type SeedResult } from "../helpers/seed.js";
+import { seedPaidOrder, seedTwoTenants, type SeedResult } from "../helpers/seed.js";
 
 /**
  * Run 109: a buyer sees a merchant voucher in a real Chromium: its validity instead of a date
@@ -106,4 +106,28 @@ describe("Run 109: a merchant voucher in the shop", () => {
       await context.close();
     }
   });
+});
+
+it("shows the voucher inventory to its merchant and downloads the accounting CSV", async () => {
+  const h = seed.festi;
+  await db.pool.query("UPDATE public.ticketing_events SET voucher = true WHERE id = $1", [h.eventId]);
+  await db.pool.query("UPDATE public.ticketing_ticket_types SET value_cents = 6500 WHERE event_id = $1 AND code = 'GENERAL'", [h.eventId]);
+  await seedPaidOrder(db.pool, h, undefined, { GENERAL: 2 });
+  const token = await tokenFor(seed.users.festiOwner);
+  const context = await browser.newContext({ locale: "fr-CA", acceptDownloads: true });
+  try {
+    await context.addInitScript((accessToken) => {
+      sessionStorage.setItem("alkao.ops.session", JSON.stringify({ accessToken, refreshToken: null, expiresAt: Date.now() + 600_000 }));
+    }, token);
+    const page = await context.newPage();
+    await page.goto(`${origin}/ops#/c/${h.clientId}/b/${h.brandId}/dashboard`);
+    const section = page.getByRole("region", { name: "Bons d’achat", exact: true });
+    await section.getByRole("cell", { name: "À échanger" }).waitFor();
+    expect(await section.getByRole("row").last().textContent()).toMatch(/130,00\s*\$/);
+    const file = page.waitForEvent("download");
+    await section.getByRole("button", { name: "Exporter les bons (CSV)" }).click();
+    expect((await file).suggestedFilename()).toBe("alkao-bons.csv");
+  } finally {
+    await context.close();
+  }
 });
