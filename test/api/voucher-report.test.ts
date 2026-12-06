@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { adm, call, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { seedPaidOrder, seedTwoTenants, type SeedResult } from "../helpers/seed.js";
+import { exchangeOrder } from "../../src/ops/exchange.js";
+import { voucherReport } from "../../src/ops/reports.js";
 import { insertScan } from "../../src/db/credentials.js";
 
 let db: TestDatabase;
@@ -38,7 +40,7 @@ it("reconciles the issued vouchers at their original face value and exports with
   })));
   const other = seed.festi;
   expect((await call(app, "GET", url + "?eventId=" + other.eventId, { token: owner })).body.report.rows).toEqual([]);
-  expect((await call(app, "GET", url, { token: await tokenFor(seed.users.festiOwner) })).status).toBe(403);
+  expect((await call(app, "GET", url, { token: await tokenFor(seed.users.festiOwner) })).status).toBe(404);
   const csv = await app.request(url + ".csv", { headers: { authorization: "Bearer " + owner } });
   expect(csv.status).toBe(200);
   expect(csv.headers.get("cache-control")).toBe("no-store");
@@ -48,4 +50,20 @@ it("reconciles the issued vouchers at their original face value and exports with
   expect((await get()).body.report.rows[0]).toMatchObject({ state: "outstanding", quantity: 2, knownFaceCents: "6000", unvalued: 1 });
   await db.pool.query("UPDATE public.ticketing_sessions SET starts_at = now() - interval '2 days', ends_at = now() - interval '1 day' WHERE id = $1", [h.sessionId]);
   expect((await get()).body.report.rows[0]).toMatchObject({ state: "expired", quantity: 2, knownFaceCents: "6000", unvalued: 1 });
+});
+
+it("counts a date exchange once at the original promised value", async () => {
+  const f = seed.festi;
+  await db.pool.query("UPDATE public.ticketing_events SET voucher = true WHERE id = $1", [f.eventId]);
+  await db.pool.query("UPDATE public.ticketing_ticket_types SET value_cents = 5000 WHERE event_id = $1 AND code = 'GENERAL'", [f.eventId]);
+  const paid = await seedPaidOrder(db.pool, f, undefined, { GENERAL: 1, FLEX_WEATHER: 1 });
+  await db.pool.query("UPDATE public.ticketing_ticket_types SET value_cents = 7500 WHERE event_id = $1 AND code = 'GENERAL'", [f.eventId]);
+  const session = await db.pool.query(
+    `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, ends_at, capacity, status)
+     VALUES ($1, $2, $3, now() + interval '5 days', now() + interval '10 days', 40, 'on_sale') RETURNING id`,
+    [f.clientId, f.brandId, f.eventId],
+  );
+  await exchangeOrder(db.pool, f, paid.orderId, session.rows[0].id, { type: "user", id: seed.users.festiOwner });
+  const report = await voucherReport(db.pool, f, f.eventId);
+  expect(report.rows).toMatchObject([{ state: "outstanding", quantity: 1, knownFaceCents: "5000", unvalued: 0 }]);
 });
