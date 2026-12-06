@@ -1,5 +1,7 @@
 # Work log
 
+- 2026-12-05 | ChatGPT (GitHub) | main → direct | active | Security hardening: only HTTPS single-resource Coolify deployment webhooks and verifiable queued response, with regression tests | next: CI, handoff, production recovery #84
+
 - 2026-12-05 | Codex | codex/voucher-liability → PR | implementation and regression coverage ready | Merchant voucher reconciliation and CSV for accounting, including missing historical values. | next: PostgreSQL, buyer isolation and UI checks.
 
 - 2026-12-05 | Codex | codex/verify-alkao-readiness → PR | source verified locally (13 readiness tests) | Require a healthy database payload and current schema before certifying a deployment. Run 113 merged in #116 after 779 passing tests; public storefront /offres returned HTTP 503. | next: CI, Coolify release and live buyer check.
