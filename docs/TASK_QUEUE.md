@@ -1,5 +1,16 @@
 # ALKAO — Task queue (priority ordered)
 
+## Checkpoint 2026-12-05 — strict next actions
+
+1. **P0 operator, issue #119:** existing Coolify ALKAO app: update current `DATABASE_URL` securely, health check `/health/container`, redeploy main. Do not touch shared FLEXS settings or create a new billable Supabase project. Verify SHA and readiness.
+2. **P0 operator:** populate GitHub Actions `COOLIFY_WEBHOOK` (one HTTPS resource UUID, no tag) and `COOLIFY_TOKEN` (deploy permission). New `scripts/coolify-deploy-guard.mjs` validates before sending bearer token and checks the deployment UUID after 2xx.
+3. **P0 with backup:** read-only Supabase verification found 48 applied migrations vs 49 source files. Apply only pending `20261205000100_alkao_voucher_snapshot.sql` to the confirmed ALKAO database after backup, through the documented migration path. Confirm `schema=current`.
+4. **P1 commerce owner:** configure Stripe live Connect and webhook, Resend, Havana merchant Stripe onboarding, TPS/TVQ validation and publish a future real event; test $1 order, refund and scanner before announcing launch. No fake live readiness.
+5. **P1 agent, independent:** finish newest CI/Package for source `768283a1`, update release handoff; then continue issue #109 NEED: secure voucher counter-code acceptance, merchant checks or related scoped tests, no enabling of live payments.
+
+Historical issue #84 is closed. Current outage is issue #119. Latest confirmed pre-change main `5f3481d` had green CI but Deploy failed because secrets were empty. Do not auto-retry the same failing POST without a configuration change.
+
+
 ## Run 113 — première vente réelle (2026-12-05)
 
 Suivre `docs/PREMIERE_VENTE.md`, dans l'ordre. Les étapes du propriétaire d'abord :

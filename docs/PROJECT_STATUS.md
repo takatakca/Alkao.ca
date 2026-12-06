@@ -1,5 +1,12 @@
 # ALKAO — Project status
 
+## Checkpoint 2026-12-05 — production offline, CI green through #118
+
+GitHub `main` baseline `5f3481d04aee3780c2c2bdd6700a583a55f7298e` (merged PR #118): CI 47590450164 and Package 47590450118 SUCCESS, Deploy 47590763857 FAILURE because required GitHub Actions `COOLIFY_WEBHOOK`/`COOLIFY_TOKEN` were unset. Live 47586821887 reported `/health` HTTP 503. Supabase project ALKAO itself is healthy; its migration history is 48 of the repository's 49 SQL migrations (pending `20261205000100_alkao_voucher_snapshot.sql`), and it contains zero connected merchant payment accounts. The previous live outage is documented as stale Coolify `DATABASE_URL` after the shared Supabase password reset. **No new production deployment or live sale is verified**.
+
+Code advancement `768283a1`: secure Coolify single-resource, HTTPS-only token delivery; verify one queued response on expected UUID, never log response bodies. Source CI pending when checkpoint drafted; do not infer release success. New blocker issue #119 supersedes closed #84. Operator access is needed to restore Coolify, rotate/correct secrets privately, back up DB before migrations, and verify live health/Stripe/Resend. See `docs/PREMIERE_VENTE.md`.
+
+
 ## Run 113 — alkao.ca hors ligne, la cause, et la liste de la première vente (2026-12-05)
 
 alkao.ca répond 503 depuis le 1er décembre, 16 h 33 UTC. Le code n'est pas en cause : `750b449` (Run 112) était en ligne, base à jour (48 migrations sur 48).

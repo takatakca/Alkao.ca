@@ -1,5 +1,10 @@
 # ALKAO — Decisions and non-negotiable constraints
 
+## 2026-12-05 — deployment token security and no cross-app webhook
+
+Coolify deployment from a public GitHub repository MUST validate its webhook before sending a Bearer token. Require `https:`, the exact `/api/v1/deploy` API path, and one `uuid` resource only; reject `http:`, embedded credentials, query `tag`, multiple UUIDs, preview parameters or unsupported query keys. This prevents accidental deployment of another TAKATAK tenant/product. After POST, a successful HTTP status alone is insufficient: require an explicit queued deployment UUID with the same resource UUID, and keep the API response out of logs. The strict SHA and DB readiness verifier remains the publication criterion. Never change production credentials or run pending migrations without the operator's confirmed database/backup.
+
+
 ## 2026-11-07 — source release is separate from commercial activation
 
 Use the verified existing Coolify production application16, not old trial14. Source updates preserve orders, database, CA and provider configuration. A native source-aligned deployment may restore code freshness while automatic deployment remains unconfigured; report those separately. Keep historical notes and prior author signatures, with a current checkpoint rather than overwriting history. Never infer sale readiness, provider acceptance, or permission to publish an expired event from CI or an older checklist.

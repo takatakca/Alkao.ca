@@ -1,5 +1,17 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Checkpoint ChatGPT — 2026-12-05, after PR #118
+
+- Repository `takatakca/Alkao.ca`, `main`: release baseline `5f3481d04aee3780c2c2bdd6700a583a55f7298e` (PR #118 merged), CI 47590450164 and Package 47590450118 SUCCESS.
+- Current code task: secure Coolify deployment preflight, commits `b353924d02c353865a4403680dc4ad982cf1ac86` (WORKLOG claim) and `768283a1874a4adfc4f3ba7b0979dc19a641b682` (source). Files: `.github/workflows/deploy.yml`, `scripts/coolify-deploy-guard.mjs`, `test/ops/coolify-deploy-guard.test.ts`. Only a single HTTPS resource UUID webhook is allowed; no tag/preview dispatch; a 2xx response MUST contain one queued deployment for that exact UUID; remote text and URL are not written to the public log. The CI/Package of the source commit must be checked live before reporting validation.
+- Operational diagnosis: Deploy run 47590763857 FAILED at preflight (empty GitHub secrets `COOLIFY_WEBHOOK`, `COOLIFY_TOKEN`); Live run 47586821887 FAILED (`/health` returned 503: no running healthy container). Since 2026-12-01 the Coolify `DATABASE_URL` is believed to contain the old password after the shared Supabase instance was reset for FLEXS. This is **not fixed by code**.
+- Live connected Supabase read-only check on 2026-12-05: project ALKAO `ysghtkallwuoodwqgkjm` is ACTIVE_HEALTHY; database `alkao_meta.schema_migrations` has 48 rows vs 49 migration files on `main`. Exact missing file: `20261205000100_alkao_voucher_snapshot.sql`. `ticketing_payment_accounts` has 0 rows. No secrets, writes or PII were read.
+- Issue [#119](https://github.com/takatakca/Alkao.ca/issues/119) NEW P0 for outage and missing configuration. Old issue #84 is CLOSED; do not refer to it as active.
+- **Owner/operator action required:** correct ALKAO's `DATABASE_URL` privately on existing Coolify application, configure health check `/health/container`, redeploy `main` with source SHA, and provide GitHub Actions secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` (deploy-only). Back up and verify the exact DB before applying the one pending migration. Do not reset or clone the FLEXS/shared DB, do not create a billable Supabase project. Then validate `/health` build, `/health/ready` database up and schema current, Live and Deploy+Verify.
+- Further commerce blockers: no Havana Stripe Connected account, no live Connect/payment verification, no proof of Resend, no future published Havana event or audited tax decision. Treat all as pending, not simulated.
+- NEXT exact independent task: check the source commit's CI, fix any red test, then advance merchant-voucher counter-code redemption or another documented NEED on issue #109 without opening a live payment gate. Preserve author history, PR #118 and TAKATAK tenant scopes. No automatic agent restart configured.
+
+
 ## Run 113 — database outages named; first live sale list (2026-12-05)
 
 - **Outage of 2026-12-01.** The shared Supabase project `ysghtkallwuoodwqgkjm` (ALKAO and FLEXS) had its database password reset for FLEXS's deploy. Supavisor logs: `password authentication failed for user "postgres"` from 16:33:18 UTC, every few seconds since. Fix: owner puts the current password in Coolify `DATABASE_URL`.

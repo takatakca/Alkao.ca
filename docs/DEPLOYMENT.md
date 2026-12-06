@@ -1,5 +1,14 @@
 # ALKAO — Deployment state and verification
 
+## New verified checkpoint — 2026-12-05
+
+ALKAO is **not live** at latest `main`. Live workflow 47586821887: `/health` HTTP 503 (Coolify has no healthy container). Deploy workflow 47590763857 fails **before HTTP** because both GitHub repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` are empty. The connected Supabase project is ACTIVE_HEALTHY (read only): 48 migrations applied; 49 migration files on main; only `20261205000100_alkao_voucher_snapshot.sql` remains to apply. No merchant payment accounts. Prior incident evidence: stale database password in the running application's `DATABASE_URL` after FLEXS reset a shared Supabase password. Issue #119 tracks active recovery; #84 is closed.
+
+Security fix `768283a1`: the Deploy workflow now validates that webhook is HTTPS and names exactly one UUID via `/api/v1/deploy?uuid=...`, never an application tag, mixed resource, preview or HTTP URL. It checks Coolify's JSON reply for exactly one deployment of the expected resource UUID; 2xx alone is not release proof. GitHub Action never echoes the raw URL/token/API body. Test `test/ops/coolify-deploy-guard.test.ts`.
+
+Required recovery sequence: operator privately corrects `DATABASE_URL` and sets health `/health/container` on the existing ALKAO Coolify app; confirms backup; configures resource webhook and deploy-only token as GitHub Actions secrets; redeploys validated main; proves `/health.build` equals desired SHA and `/health/ready` database up/schema current; checks 49th migration and all provider flows before paid launch. Do not put credentials, connection strings or private logs in GitHub. A green CI/Package is not a deployment.
+
+
 ## Outage and Run 113 — 2026-12-05
 
 - **alkao.ca 503 since 2026-12-01 16:33 UTC.** Live workflow failing since 2026-12-02 03:04 UTC; last success 2026-12-01 05:53 UTC, build `750b4490c09d`, schema current.

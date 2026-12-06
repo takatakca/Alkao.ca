@@ -1,5 +1,14 @@
 # ALKAO on Coolify (Docker)
 
+## 5 décembre 2026 — état réel et règle de sécurité du déploiement
+
+**ALKAO est en panne (HTTP 503), et aucun nouveau commit n'est confirmé en production.** Le workflow GitHub Deploy du SHA `5f3481d` échoue parce que `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents des secrets du dépôt. Il faut aussi corriger `DATABASE_URL` dans l'application existante après la réinitialisation du mot de passe Supabase partagée avec FLEXS, puis mettre le health check sur `/health/container`. Ne pas substituer `/health/ready` au contrôle de santé de conteneur.
+
+Le modèle de sécurité `768283a1` ne permet que le webhook d'une seule application (HTTPS, chemin `/api/v1/deploy?uuid=<resource-uuid>`, pas de tag) et exige une réponse Coolify confirmant une mise en file pour cette UUID. Une réponse HTTP 200 ne suffit jamais à déclarer le service publié. N'exposez pas les URL de webhook ni les jetons dans GitHub ou les logs.
+
+En lecture seule, le projet Supabase ALKAO est sain, avec **48 migrations appliquées sur 49** ; le fichier `20261205000100_alkao_voucher_snapshot.sql` reste en attente sur la base. Exiger une sauvegarde vérifiée avant l'exécution. Il n'existe aucun compte Stripe commerçant connecté. Les actions propriétaire et la séquence de preuves sont suivies dans **issue #119** et `docs/PREMIERE_VENTE.md`. L'ancien ticket #84 est fermé.
+
+
 Coolify builds ALKAO's `Dockerfile` from GitHub and keeps one container running. That one
 container does everything:
 

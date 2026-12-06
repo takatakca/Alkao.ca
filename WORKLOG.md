@@ -1,6 +1,6 @@
 # Work log
 
-- 2026-12-05 | ChatGPT (GitHub) | main → direct | active | Security hardening: only HTTPS single-resource Coolify deployment webhooks and verifiable queued response, with regression tests | next: CI, handoff, production recovery #84
+- 2026-12-05 | ChatGPT (GitHub) | main → 768283a1874a4adfc4f3ba7b0979dc19a641b682 | code pushed; Package 47595152303 SUCCESS, CI 47595152171 pending, deployment blocked on credentials | Validated HTTPS single-resource Coolify deployment webhook and exact queued receipt; tests added; P0 outage issue #119 opened | next: verify latest CI/main, restore Coolify DATABASE_URL + GitHub secrets via operator, apply migration after backup
 
 - 2026-12-05 | Codex | codex/voucher-liability → PR | implementation and regression coverage ready | Merchant voucher reconciliation and CSV for accounting, including missing historical values. | next: PostgreSQL, buyer isolation and UI checks.
 
