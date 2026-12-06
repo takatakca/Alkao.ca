@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { migrateDatabase } from "../src/db/migrate.js";
-import { containerSettings, startWorkerLoop } from "../src/ops/container.js";
+import { containerSettings, startMigrations, startWorkerLoop } from "../src/ops/container.js";
 
 // Run 62: the Docker image's entry (docs/ALKAO_DEPLOY_COOLIFY.md). Migrations first when
 // ALKAO_MIGRATE_ON_START is on, then the server, then the background jobs when
@@ -10,6 +10,7 @@ import { containerSettings, startWorkerLoop } from "../src/ops/container.js";
 // Log lines hold counts and migration names only, never a setting's value.
 const settings = containerSettings(process.env);
 let jobs: { stop(): Promise<void> } | null = null;
+let migrations: { stop(): void } | null = null;
 
 // The container's first process: without these handlers it would ignore `docker stop` until
 // killed. A pass under way gets a few seconds to finish; each of its steps is safe to repeat.
@@ -19,6 +20,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     if (stopping) return;
     stopping = true;
     console.log(`alkao stopping (${signal})`);
+    migrations?.stop();
     setTimeout(() => process.exit(0), 8000).unref();
     void (jobs?.stop() ?? Promise.resolve()).finally(() => process.exit(0));
   });
@@ -27,14 +29,18 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 if (settings.migrateOnStart) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required");
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
-  try {
-    const applied = await migrateDatabase(client);
-    console.log(applied.length ? `alkao migrations applied: ${applied.join(", ")}` : "alkao migrations: up to date");
-  } finally {
-    await client.end();
-  }
+  // Run 113: a database out of reach (password changed, paused project) no longer stops the
+  // container: it names the reason, serves the maintenance page and retries the migrations.
+  migrations = await startMigrations(async () => {
+    const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000 });
+    client.on("error", () => undefined);
+    await client.connect();
+    try {
+      return await migrateDatabase(client);
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  });
 }
 
 await import("../src/server.js");

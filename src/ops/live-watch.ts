@@ -1,3 +1,5 @@
+import { readinessReason } from "../db/availability.js";
+
 /**
  * Run 63: is a public ALKAO address up? GET only, nothing secret: the service and its
  * database answer, and so does the home page. Run every 3 hours by the "Live" workflow, whose
@@ -34,9 +36,13 @@ export async function watchAddress(
     bad("injoignable (DNS, certificat ou serveur)");
     return { origin, ok, build: null, lines };
   }
-  // Run 102: 502–504 from the host's proxy means no ALKAO container is running behind it.
+  // Run 102: 502–504 from the host's proxy means no healthy ALKAO container is behind it.
+  // Run 113: since then, a database out of reach keeps the container in service and is named
+  // below; before Coolify's health check moved to /health/container, it removed it instead.
   if ([502, 503, 504].includes(health.status)) {
-    bad(`/health répond ${health.status} : aucun conteneur ALKAO en marche (Coolify → ALKAO → Logs : la ligne « ALKAO cannot start » nomme le réglage à corriger)`);
+    bad(
+      `/health répond ${health.status} : aucun conteneur ALKAO en service (Coolify → ALKAO → Logs : « ALKAO cannot start » nomme le réglage à corriger, « ALKAO cannot reach its database » nomme la cause côté base)`,
+    );
     return { origin, ok, build: null, lines };
   }
   if (health.status !== 200 || h?.service !== "alkao") {
@@ -57,7 +63,11 @@ export async function watchAddress(
   // Run 70: the build's migrations are applied ("unknown" when the database keeps no record).
   if (ready?.status === 200) lines.push(`✔ Base de données joignable${r?.schema === "current" ? ", schéma à jour" : ""}`);
   else if (r?.schema === "behind") bad("/health/ready : des migrations de cette version ne sont pas appliquées (ALKAO_MIGRATE_ON_START ou scripts/migrate.ts)");
-  else bad(`/health/ready répond ${ready?.status ?? "rien"} : la base ne répond pas`);
+  else {
+    // Run 113: the reason and its fix, when the build names one (never a value).
+    const reason = readinessReason(r);
+    bad(reason ? `/health/ready : base injoignable (${reason.code}) : ${reason.fix}` : `/health/ready répond ${ready?.status ?? "rien"} : la base ne répond pas`);
+  }
 
   // The platform home, or a white-label install's redirect to its own HTTPS home.
   const home = await get("/");

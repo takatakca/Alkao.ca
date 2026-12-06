@@ -1,5 +1,7 @@
 # Halloween Havana en vente sur alkao.ca : votre liste (choix B, mise à jour le 24 octobre 2026)
 
+> **Remplacé le 5 décembre 2026 par [PREMIERE_VENTE.md](PREMIERE_VENTE.md).** Halloween est passé ; ce document reste pour l'historique et le détail des réglages.
+
 ## Réglé (26 octobre) : alkao.ca est de retour en ligne
 
 alkao.ca répond de nouveau depuis le 26 octobre, avec la dernière version (Run 105). La marche à suivre ci-dessous reste valable si la panne revient.

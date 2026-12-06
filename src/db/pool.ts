@@ -1,4 +1,5 @@
 import pg from "pg";
+import { databaseFailure } from "./availability.js";
 
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
@@ -7,7 +8,15 @@ export type Tx = pg.PoolClient;
 pg.types.setTypeParser(pg.types.builtins.INT8, (v) => Number(v));
 
 export function createPool(connectionString: string, max = 10): Db {
-  return new pg.Pool({ connectionString, max });
+  // Run 113: a request waits at most 10 s for a connection instead of until the network gives
+  // up, and an idle connection the server drops (restart, maintenance) is logged by its code
+  // instead of crashing the process: the pool opens a new one on the next query.
+  const pool = new pg.Pool({ connectionString, max, connectionTimeoutMillis: 10_000 });
+  pool.on("error", (error) => {
+    const failure = databaseFailure(error);
+    console.error(`alkao database: idle connection lost (${failure ?? "error"})`);
+  });
+  return pool;
 }
 
 export async function withTransaction<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {

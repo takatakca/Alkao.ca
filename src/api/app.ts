@@ -54,6 +54,7 @@ import { mountBuyerUi } from "./buyer-ui.js";
 import { mountShopUi } from "./shop-ui.js";
 import { mountHome, type HomeBrand } from "./home.js";
 import { migrationNames, schemaState } from "../db/migrate.js";
+import { databaseFailure } from "../db/availability.js";
 import * as waitlist from "../delivery/waitlist.js";
 import * as presaleDb from "../db/presale.js";
 import { clientIp, ipKind } from "./client-ip.js";
@@ -291,14 +292,38 @@ export function createApp(deps: AppDeps) {
   // Run 70: and holds this build's tables. A build whose migrations are not applied is not ready,
   // so the host keeps the previous one; the migration names stay private.
   const shipped = (() => { try { return migrationNames(); } catch { return null; } })();
-  app.get("/health/ready", async (c) => {
+  // Run 113: the database's state, with the reason it is down as a safe code (src/db/availability).
+  const databaseState = async (): Promise<{ up: true; schema: string } | { up: false; reason: string }> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([deps.db.query("SELECT 1"), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000))]);
-    } catch {
-      return c.json({ ok: false, database: "down" }, 503);
+      await Promise.race([
+        deps.db.query("SELECT 1"),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), 2000); }),
+      ]);
+    } catch (error) {
+      return { up: false, reason: databaseFailure(error) ?? "error" };
+    } finally {
+      clearTimeout(timer);
     }
-    const schema = shipped ? await schemaState(deps.db, shipped) : "unknown";
-    return schema === "behind" ? c.json({ ok: false, database: "up", schema }, 503) : c.json({ ok: true, database: "up", schema });
+    return { up: true, schema: shipped ? await schemaState(deps.db, shipped) : "unknown" };
+  };
+  app.get("/health/ready", async (c) => {
+    const state = await databaseState();
+    if (!state.up) return c.json({ ok: false, database: "down", reason: state.reason }, 503);
+    return state.schema === "behind"
+      ? c.json({ ok: false, database: "up", schema: state.schema }, 503)
+      : c.json({ ok: true, database: "up", schema: state.schema });
+  });
+  // Run 113: the container's own health check (Dockerfile). A build whose migrations are not
+  // applied stays unhealthy, so a deploy keeps the previous container (Run 70). A database that
+  // is down does not: the container stays in the host's routing, so buyers get ALKAO's
+  // maintenance page and /health/ready names the reason, instead of a bare 503 from the proxy.
+  app.get("/health/container", async (c) => {
+    const state = await databaseState();
+    if (!state.up) return c.json({ ok: true, database: "down", reason: state.reason });
+    return state.schema === "behind"
+      ? c.json({ ok: false, database: "up", schema: state.schema }, 503)
+      : c.json({ ok: true, database: "up", schema: state.schema });
   });
 
   // Run 39: whether ALKAO sees the caller's public address behind the host's proxies (per-buyer

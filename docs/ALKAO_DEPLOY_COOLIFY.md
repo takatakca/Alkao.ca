@@ -38,11 +38,18 @@ In Coolify, open the project, then **+ New**, then the repository `takatakca/Alk
 | Build pack | **Dockerfile** |
 | Ports exposed | `8787` |
 | Domains | `https://<subdomain>` (Coolify gets the HTTPS certificate) |
-| Health check | Path `/health/ready`, port `8787` |
+| Health check | Path `/health/container`, port `8787` (Run 113; before, `/health/ready`) |
 | Include source commit in build (Advanced) | **On**: `/health` then shows the commit that answers |
 
 - Keep the health check on: Coolify then starts the new container and waits until it
   answers before stopping the old one.
+- Run 113: `/health/container` fails only when a migration of the build is missing. A database
+  out of reach (password changed, paused project) keeps the container in service: buyers get
+  the maintenance page and `/health/ready` names the reason (`auth_failed`, `unreachable`…).
+  With `/health/ready` as the health check, Coolify removed the container instead, and the
+  site answered a bare 503 (1–5 December 2026).
+- The database password lives in `DATABASE_URL`. If it is reset in Supabase, put the new one
+  there the same day, then Redeploy.
 - Each merge to `main` that passes CI deploys by itself once [Automatic deployment](#automatic-deployment)
   is set up. Leave Coolify's own **Auto Deploy** off.
 
@@ -191,7 +198,7 @@ Applies, for example, to `billets.promohavana.ca`, which runs an older ALKAO on 
 Each commit on `main` that passes CI goes live by itself:
 
 1. the **Deploy** workflow (GitHub, **Actions**) asks Coolify to deploy `main`;
-2. Coolify builds it and switches containers once `/health/ready` answers;
+2. Coolify builds it and switches containers once `/health/container` answers;
 3. **Verify deployment** waits until `https://alkao.ca/health` shows that commit (about 10 minutes at most).
 
 A commit that fails CI never reaches alkao.ca.

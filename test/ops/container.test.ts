@@ -6,7 +6,7 @@ import pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildId } from "../../src/config.js";
 import { BOOTSTRAP_FILE, listMigrations, migrateDatabase } from "../../src/db/migrate.js";
-import { containerSettings, startWorkerLoop } from "../../src/ops/container.js";
+import { containerSettings, startMigrations, startWorkerLoop } from "../../src/ops/container.js";
 import { checkDatabase } from "../../src/ops/golive.js";
 import { call, testApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
@@ -106,6 +106,59 @@ describe("the release in /health", () => {
   });
 });
 
+describe("migrations on start with the database out of reach (Run 113)", () => {
+  const refused = () => Object.assign(new Error('password authentication failed for user "postgres"'), { code: "28P01" });
+  const quiet = () => {
+    const lines: string[] = [];
+    return { lines, log: (l: string) => lines.push(`log ${l}`), warn: (l: string) => lines.push(`warn ${l}`) };
+  };
+
+  it("names the reason, serves on, and migrates once the database answers", async () => {
+    const out = quiet();
+    let tries = 0;
+    const handle = await startMigrations(async () => {
+      tries++;
+      if (tries < 3) throw refused();
+      return ["20261201000100_x"];
+    }, { retryMs: 5, ...out });
+    await handle.done;
+    expect(tries).toBe(3);
+    expect(out.lines[0]).toMatch(/^warn ALKAO cannot reach its database \(auth_failed: la base refuse le mot de passe de DATABASE_URL/);
+    expect(out.lines).toContain("log alkao migrations applied: 20261201000100_x");
+    expect(out.lines).toContain("log alkao database reachable again");
+    expect(out.lines.filter((l) => l.startsWith("warn"))).toHaveLength(1);
+  });
+
+  it("still stops the container when a migration fails on a reachable database (Run 70)", async () => {
+    const out = quiet();
+    await expect(startMigrations(async () => { throw Object.assign(new Error("syntax error"), { code: "42601" }); }, out)).rejects.toThrow("syntax error");
+
+    let tries = 0;
+    const fatal: unknown[] = [];
+    const handle = await startMigrations(async () => {
+      tries++;
+      if (tries === 1) throw refused();
+      throw Object.assign(new Error("syntax error"), { code: "42601" });
+    }, { retryMs: 5, ...out, fatal: (e) => fatal.push(e) });
+    await handle.done;
+    expect(fatal).toHaveLength(1);
+  });
+
+  it("stops retrying when the container stops", async () => {
+    let tries = 0;
+    const handle = await startMigrations(async () => {
+      tries++;
+      throw refused();
+    }, { retryMs: 5, ...quiet() });
+    await new Promise((r) => setTimeout(r, 30));
+    handle.stop();
+    await handle.done;
+    const after = tries;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(tries).toBe(after);
+  });
+});
+
 describe("background jobs loop", () => {
   it("runs one pass at a time, and stop waits for the pass under way", async () => {
     let running = 0;
@@ -184,5 +237,40 @@ describe("the image's entry (scripts/container.ts)", () => {
     }
     expect(await exited).toBe(0);
     expect(output).toContain("alkao stopping (SIGTERM)");
+  }, 60_000);
+
+  it("starts with the database out of reach: names it, serves the maintenance page, stays healthy (Run 113)", async () => {
+    const port = await freePort();
+    const closed = await freePort();
+    const url = `postgres://postgres:not-the-password@127.0.0.1:${closed}/postgres`;
+    const child = spawn(process.execPath, ["--import", "tsx", "scripts/container.ts"], {
+      cwd: ROOT,
+      env: { PATH: process.env.PATH, DATABASE_URL: url, PORT: String(port), NODE_ENV: "production", ALKAO_MIGRATE_ON_START: "true", ALKAO_OPERATIONAL_API_ENABLED: "true", ALKAO_LOG_REQUESTS: "false" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    child.stdout.on("data", (b) => (output += b));
+    child.stderr.on("data", (b) => (output += b));
+    const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+    try {
+      const get = (path: string, accept = "application/json") => fetch(`http://127.0.0.1:${port}${path}`, { headers: { accept } }).catch(() => null);
+      for (let i = 0; i < 300 && !(await get("/health"))?.ok; i++) await new Promise((r) => setTimeout(r, 100));
+      expect(await (await get("/health"))!.json()).toMatchObject({ ok: true, service: "alkao" });
+      const container = await get("/health/container");
+      expect(container!.status).toBe(200);
+      expect(await container!.json()).toEqual({ ok: true, database: "down", reason: "unreachable" });
+      const ready = await get("/health/ready");
+      expect(ready!.status).toBe(503);
+      expect(await ready!.json()).toEqual({ ok: false, database: "down", reason: "unreachable" });
+      const home = await get("/", "text/html");
+      expect(home!.status).toBe(503);
+      expect(await home!.text()).toContain("Billetterie momentanément indisponible");
+      expect(output).toContain("ALKAO cannot reach its database (unreachable:");
+      expect(output).not.toContain("not-the-password");
+      expect(output).not.toContain(url);
+    } finally {
+      child.kill("SIGTERM");
+    }
+    expect(await exited).toBe(0);
   }, 60_000);
 });

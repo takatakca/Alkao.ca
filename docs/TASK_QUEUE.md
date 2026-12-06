@@ -1,5 +1,18 @@
 # ALKAO — Task queue (priority ordered)
 
+## Run 113 — première vente réelle (2026-12-05)
+
+Suivre `docs/PREMIERE_VENTE.md`, dans l'ordre. Les étapes du propriétaire d'abord :
+1. Coolify → ALKAO : mot de passe actuel dans `DATABASE_URL`, contrôle de santé `/health/container`, Redeploy. L'agent vérifie avec le workflow Live.
+2. Secrets `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` ; clés Stripe live et webhook Connect ; clé Resend ; Stripe de Havana dans /ops.
+3. Comptable : TPS/TVQ. Décision : base partagée avec FLEXS.
+4. Test d'acceptation à 1 $ et essai aux portes (étapes 9 et 10), vérifiés par l'agent dans la base et Stripe.
+5. Prochain événement Havana publié, « Afficher sur ALKAO ».
+
+La file des offres (issue #109, NEED 6 et suivants) attend la première vente.
+
+Signature : Claude (Claude Code, session cloud), 2026-12-05.
+
 ## Run 112 — voucher expiry reminder (2026-11-13)
 
 1. Done: merged into main once CI qa was green. One migration (`20261128000100_alkao_voucher_expiry.sql`) widens the e-mail outbox's kinds at the next deploy.
