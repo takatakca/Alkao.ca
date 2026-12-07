@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { loadConfig } from "../src/config.js";
 import { createPool } from "../src/db/pool.js";
-import { ResendEmailSender } from "../src/delivery/email.js";
+import { SmtpEmailSender, smtpSettingsFrom } from "../src/delivery/email.js";
 import { runBackgroundOnce } from "../src/ops/cron.js";
 import { PaymentsService } from "../src/payments/service.js";
 import { StripeGateway } from "../src/payments/stripe-gateway.js";
@@ -13,17 +13,20 @@ import { TwilioSmsSender } from "../src/delivery/sms.js";
 const config = loadConfig();
 const email = z
   .object({
-    RESEND_API_KEY: z.string().min(10), ALKAO_EMAIL_FROM: z.email(), ALKAO_EMAIL_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+    ALKAO_EMAIL_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(72),
     ALKAO_CAMPAIGN_EMAILS_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(300),
   })
   .safeParse(process.env);
 
+// Run 114: e-mail over SMTP only; without every SMTP_* setting, e-mails wait in the queue.
+const smtp = smtpSettingsFrom(process.env);
+
 const db = createPool(config.databaseUrl, 3);
 try {
   const result = await runBackgroundOnce(db, {
-    email: email.success && config.publicUrl && config.credentialMasterSecret
+    email: email.success && smtp && config.publicUrl && config.credentialMasterSecret
       ? {
-          sender: new ResendEmailSender(email.data.RESEND_API_KEY, email.data.ALKAO_EMAIL_FROM),
+          sender: new SmtpEmailSender(smtp),
           publicUrl: config.publicUrl,
           credentialMasterSecret: config.credentialMasterSecret,
           maxAgeHours: email.data.ALKAO_EMAIL_MAX_AGE_HOURS,

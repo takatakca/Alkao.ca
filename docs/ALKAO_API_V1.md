@@ -179,8 +179,8 @@ When an order becomes paid, a database trigger queues a "your tickets" email in 
 transaction, whichever path marked the order paid: the Stripe webhook, a free order, or a
 Flex Météo exchange order, which gets its own "Vos nouveaux billets" email.
 
-**Sending.** `npm run worker:email` sends the queue through Resend. The worker refuses to
-start without `RESEND_API_KEY`, `ALKAO_EMAIL_FROM`, `ALKAO_PUBLIC_URL` (HTTPS) and
+**Sending.** `npm run worker:email` sends the queue over SMTP (Run 114; Resend before). The
+worker refuses to start without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`, `ALKAO_PUBLIC_URL` (HTTPS) and
 `ALKAO_CREDENTIAL_MASTER_SECRET`. Nothing is sent until it runs. Delivery rules:
 
 - One row per transaction with `FOR UPDATE SKIP LOCKED`: two workers never send the same email.
@@ -965,7 +965,11 @@ link. There is no subject, heading or image: `subject` and `heading` take the ca
 
 **Bounces and spam complaints (Run 48).**
 
-Resend reports what happens after a message leaves to `POST /v1/webhooks/resend`.
+> **Run 114:** `POST /v1/webhooks/resend` is gone with Resend (SMTP only, issue #122). The
+> handling below stays in `recordEmailEvent` for a later reader of the SMTP server's bounce
+> reports; nothing feeds it today.
+
+Resend reported what happened after a message left to `POST /v1/webhooks/resend` (removed).
 
 - **Signature:** the request is signed the Svix way (`svix-id`, `svix-timestamp`,
   `svix-signature`, with the secret `RESEND_WEBHOOK_SECRET`). A delivery more than 5 minutes
@@ -1122,7 +1126,7 @@ e-mail apps keep messages readable offline.
 - Up to 10 tickets; above that, the e-mail keeps the link only, so it stays small.
 - No code when credentials are not configured.
 - The scanner still decides: a ticket refunded or reissued after the e-mail is refused.
-- Resend receives them as attachments with a `content_id` (GIF, about 3 KB each).
+- The SMTP message carries them as inline parts with a `Content-ID` (GIF, about 3 KB each; Run 114).
 
 ### Tickets without a network (Run 51)
 
@@ -1215,7 +1219,7 @@ manager only.
 | `ALKAO_CREDENTIAL_MASTER_SECRET` | — | Secret (≥ 32 chars) from which each Client's QR signing keys are derived. Without it, there are no QR codes and scanning answers `503`. Changing it invalidates every QR code |
 | `ALKAO_STRIPE_ONBOARDING_REFRESH_URL` / `_RETURN_URL` | — | HTTPS pages (TAKATAK dashboard) where Stripe sends a Client admin during and after onboarding |
 | `ALKAO_PUBLIC_URL` | — | Public HTTPS origin of ALKAO: buyers' `/billets` links (email worker) and the hosted shop's Stripe return pages (server) |
-| `RESEND_API_KEY` / `ALKAO_EMAIL_FROM` | — | Email worker: Resend API key and the verified sender address (the Brand name is the display name) |
+| `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (false: STARTTLS required), `SMTP_USER`, `SMTP_PASSWORD` / `ALKAO_EMAIL_FROM` | — | Email worker (Run 114): the SMTP server and the sending address (the Brand name is the display name) |
 | `ALKAO_EMAIL_MAX_AGE_HOURS` | `72` | Emails queued longer ago are skipped, never sent late |
 | `ALKAO_METRICS_TOKEN` | — | Bearer token (≥ 32 chars) for `GET /metrics`: platform-wide health counts in the Prometheus text format (Run 24). Without it, `/metrics` answers `404`. Alerts in [ALKAO_RUNBOOK.md](ALKAO_RUNBOOK.md) |
 

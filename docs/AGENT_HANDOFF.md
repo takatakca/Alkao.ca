@@ -1,5 +1,16 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Run 114 — SMTP only (2026-12-06, issue #122)
+
+- **Sender:** `src/delivery/email.ts` `SmtpEmailSender`, nodemailer pinned at `10.6.2`. Options: `requireTLS` unless `secure`, TLS 1.2 or later, `disableFileAccess`/`disableUrlAccess`, 15/10/30 s timeouts. The Message-ID is `<sha256(idempotencyKey)[0..32]@from-domain>`. QR codes go as inline `Content-ID` parts. `List-Unsubscribe` headers pass through.
+- **Errors:** `smtpError` keeps only `smtp <code> <reply>`, never the server's text, which can quote an address. Connection, TLS and login codes are retryable whatever the reply. Otherwise 4xx is retryable and 5xx is final. `EENVELOPE`/`EMESSAGE` without a reply are final.
+- **Settings:** `SmtpEnvSchema` and `smtpSettingsFrom(env)`: `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (`"true"`/`"false"`), `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`. `worker:email` refuses to start without them. `npm run cron` leaves e-mails queued.
+- **Removed:** `ResendEmailSender`, `POST /v1/webhooks/resend`, `RESEND_WEBHOOK_SECRET` and `resendSignatureValid`/`emailEventOf`. `EmailEvent` and `recordEmailEvent` stay for a later DSN reader.
+- **`check:golive`:** reports the SMTP host, port and TLS mode. It warns about a missing setting and about Resend leftovers.
+- **Tests:** `test/delivery/smtp.test.ts` uses `smtp-server` (dev) on 127.0.0.1. It covers the message, inline codes, TLS required by default, retry classes and settings. The bounce tests now call `recordEmailEvent` directly.
+
+Signature: Claude (Claude Code, cloud session), 2026-12-06.
+
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 
 - **High, fixed:** `/health/container` used to answer 200 whenever the database was down, so a new build with a broken migration, started during a blink, could replace a healthy container. Now it answers 200 with the database down only once this process has seen its schema (`schemaConfirmed` in `createApp`) and no startup migration is pending.

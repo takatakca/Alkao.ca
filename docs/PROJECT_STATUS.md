@@ -1,5 +1,14 @@
 # ALKAO — Project status
 
+## Run 114 — courriel par SMTP seulement (2026-12-06)
+
+Directive du propriétaire du 6 décembre (issue #122) : ALKAO envoie ses courriels par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés.
+- Le propriétaire met les réglages `SMTP_*` dans Coolify (`docs/PREMIERE_VENTE.md`, étape 5).
+- Aucun courriel réel n'a été envoyé : les tests parlent à un serveur SMTP local.
+- Les rebonds ne sont plus retirés automatiquement. Le personnel arrête une adresse à la main (/ops → Clients → « Désabonner des courriels »).
+
+Signature : Claude (Claude Code, session cloud), 2026-12-06.
+
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 
 - **État vérifié** (issue #119, relevé externe du 5 décembre au soir) : le Run 113 est en ligne, build `5f3481d`. alkao.ca montre la page de maintenance au lieu d'un 503 nu. `/health/ready` répond `database: down`, `reason: auth_failed`. **La base refuse toujours le mot de passe de `DATABASE_URL` : correction du propriétaire, dans Coolify.**

@@ -43,7 +43,6 @@ import { mountUnsubscribe } from "./unsubscribe.js";
 import * as newsletterDb from "../db/newsletter.js";
 import { mountNewsletterPage } from "./newsletter-page.js";
 import { replyIntent, twilioSignatureValid } from "../delivery/sms.js";
-import { emailEventOf, resendSignatureValid } from "../delivery/bounces.js";
 import { normalizePhone } from "../domain/customers.js";
 import { localDate } from "../domain/customers.js";
 import * as journal from "../ops/journal.js";
@@ -101,8 +100,6 @@ export interface AppDeps {
   metricsToken?: string | null;
   /** Run 46: Twilio's auth token, to check its webhook's signature; null until texts are configured. */
   twilioAuthToken?: string | null;
-  /** Run 48: Resend's webhook signing secret (bounces, spam complaints); null until it is set up. */
-  resendWebhookSecret?: string | null;
   /** Run 62: the release answering, shown by /health; null when unknown. */
   buildId?: string | null;
   /** Run 113b: true while startup migrations wait for the database (src/ops/startup.ts). */
@@ -1237,23 +1234,8 @@ export function createApp(deps: AppDeps) {
     return c.body('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', 200, { "content-type": "text/xml; charset=utf-8" });
   });
 
-  // ── Run 48: Resend's webhook: e-mails that bounced or were marked as spam ───
-  // Authenticated by Resend's (Svix) signature; 404 until the secret is configured.
-  app.post("/v1/webhooks/resend", async (c) => {
-    if (!deps.resendWebhookSecret) return fail(c, 404, "not_found");
-    const raw = await c.req.text();
-    const headers = { id: c.req.header("svix-id"), timestamp: c.req.header("svix-timestamp"), signature: c.req.header("svix-signature") };
-    if (!resendSignatureValid(deps.resendWebhookSecret, headers, raw, now())) return fail(c, 403, "invalid_signature");
-    let payload: unknown;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      return fail(c, 400, "invalid_json");
-    }
-    const event = emailEventOf(payload);
-    if (event) await withTransaction(deps.db, (tx) => campaignsDb.recordEmailEvent(tx, event, now()));
-    return c.json({ received: true });
-  });
+  // Run 48's Resend webhook (bounces, spam complaints) is gone with Resend (Run 114, SMTP only).
+  // campaignsDb.recordEmailEvent stays, for a later reader of the SMTP server's bounce reports.
 
   app.post("/v1/webhooks/stripe", async (c) => {
     if (!deps.paymentGateway) return fail(c, 503, "payments_not_configured");

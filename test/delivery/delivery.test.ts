@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { EmailSendError, ResendEmailSender, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
+import { EmailSendError, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
 import { emailLinkToken } from "../../src/delivery/links.js";
 import { refundEmail, ticketsEmail } from "../../src/delivery/templates.js";
 import { deliverTicketEmails } from "../../src/delivery/worker.js";
@@ -130,10 +130,10 @@ describe("tickets email", () => {
 
   it("retries a temporary failure with backoff, gives up on a permanent one", async () => {
     const a = await buy(seed.festi, { GENERAL: 1 });
-    sender.failWith = new EmailSendError("resend 503", true);
+    sender.failWith = new EmailSendError("smtp ECONNECTION", true);
     expect(await deliver()).toMatchObject({ retried: 1 });
     const [row] = await outbox(a.orderId);
-    expect(row).toMatchObject({ status: "pending", attempts: 1, last_error: "resend 503" });
+    expect(row).toMatchObject({ status: "pending", attempts: 1, last_error: "smtp ECONNECTION" });
     expect(await deliver()).toMatchObject({ retried: 0 }); // not due yet
 
     sender.failWith = null;
@@ -142,7 +142,7 @@ describe("tickets email", () => {
     expect(sender.sent[0]!.idempotencyKey).toBe(`alkao-email-${row.id}-1`);
 
     const b = await buy(seed.festi, { GENERAL: 1 }, { email: "nobody@invalid.example" });
-    sender.failWith = new EmailSendError("resend 422: validation_error", false);
+    sender.failWith = new EmailSendError("smtp EENVELOPE 550", false);
     expect(await deliver()).toMatchObject({ failed: 1 });
     expect(await outbox(b.orderId)).toMatchObject([{ status: "failed", attempts: 1 }]);
   });
@@ -242,42 +242,7 @@ describe("staff: tickets email status and resend", () => {
   });
 });
 
-describe("Resend sender", () => {
-  const message: EmailMessage = { to: "a@example.com", fromName: 'FESTI-ICE "Québec"\r\nBcc: x', subject: "S", text: "T", html: "<p>H</p>", idempotencyKey: "k-1" };
-  const fakeFetch = (status: number, body: unknown, seen: Request[] = []) =>
-    (async (input: string | URL | Request, init?: RequestInit) => {
-      seen.push(new Request(input, init));
-      return new Response(JSON.stringify(body), { status });
-    }) as typeof fetch;
-
-  it("posts one message with the idempotency key and a safe display name", async () => {
-    const seen: Request[] = [];
-    const id = await new ResendEmailSender("re_test_key", "billets@alkao.ca", fakeFetch(200, { id: "em_1" }, seen)).send(message);
-    expect(id).toBe("em_1");
-    const req = seen[0]!;
-    expect(req.url).toBe("https://api.resend.com/emails");
-    expect(req.headers.get("authorization")).toBe("Bearer re_test_key");
-    expect(req.headers.get("idempotency-key")).toBe("k-1");
-    const body = (await req.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ to: ["a@example.com"], subject: "S", text: "T", html: "<p>H</p>" });
-    expect(body.from).toBe('"FESTI-ICE Québec Bcc: x" <billets@alkao.ca>');
-  });
-
-  it("retries on 429 and 5xx and on network errors, not on 4xx", async () => {
-    const err = async (f: typeof fetch): Promise<EmailSendError> => {
-      try {
-        await new ResendEmailSender("re_test_key", "billets@alkao.ca", f).send(message);
-      } catch (e) {
-        return e as EmailSendError;
-      }
-      throw new Error("expected a failure");
-    };
-    expect((await err(fakeFetch(500, {}))).retryable).toBe(true);
-    expect((await err(fakeFetch(429, {}))).retryable).toBe(true);
-    expect((await err(fakeFetch(422, { name: "validation_error" }))).retryable).toBe(false);
-    expect((await err((async () => { throw new TypeError("fetch failed"); }) as typeof fetch)).retryable).toBe(true);
-  });
-});
+// Run 114: the SMTP sender's own tests are in test/delivery/smtp.test.ts.
 
 describe("refund emails and personal links (Run 12)", () => {
   it("tells the buyer about each refund and keeps the same personal link", async () => {

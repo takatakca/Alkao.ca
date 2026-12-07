@@ -1,7 +1,7 @@
 # Domaines et fournisseurs
 
 Aide-mémoire : chez qui se trouve chaque domaine, pour savoir où aller avant de toucher aux
-DNS (Resend, sous-domaine de billetterie, vérification d'un service). Une ligne par domaine.
+DNS (SPF, DKIM et DMARC du serveur SMTP, sous-domaine de billetterie, vérification d'un service). Une ligne par domaine.
 Ne rien inscrire qui n'a pas été confirmé (par le propriétaire ou par le DNS, avec la date),
 et jamais de mot de passe ni de clé.
 

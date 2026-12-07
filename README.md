@@ -50,7 +50,7 @@ Previously imported entries can remain in third-party calendar apps.
 | `src/payments` | Payment gateway interface, Stripe implementation, checkout, webhook and refund service |
 | `src/ops` | Hold sweeper, sales reports, CSV exports, Flex Météo exchange (Run 04) |
 | `ops-ui/` | Standalone Operations web app served at `/ops` (Preact + htm, no build step) |
-| `src/delivery`, `buyer-ui/` | Buyers' tickets email (outbox, Resend, worker) and the buyer's tickets page at `/billets` (Run 06) |
+| `src/delivery`, `buyer-ui/` | Buyers' tickets email (outbox, SMTP since Run 114, worker) and the buyer's tickets page at `/billets` (Run 06) |
 | `shop-ui/` | Hosted ticket shop at `/acheter/<clientId>/<brandId>[/<eventId>]` (Run 08). Run 93: the event page in full (hero facts and price, section tabs, highlights, gallery, "Le jour J", venue map on request, FAQ, booking calendar), filled in /ops → Page de l'événement |
 | `home-ui/` | The platform home's style, script, photos and fonts, served at `/assets/home/` (Run 64; the page itself is `src/api/home-view.ts`) |
 | `src/api/venue-view.ts` | Public FR/EN venue directory `/salles` and tenant-scoped venue details (Run 73), in the home's look with photo heroes and a gallery (Run 90); lists only events already approved for the ALKAO platform home |
@@ -79,7 +79,7 @@ Run the server (it starts **disabled**: `ALKAO_OPERATIONAL_API_ENABLED=false`):
 cp .env.example .env    # then fill DATABASE_URL, auth and control keys
 npm start
 npm run worker:sweeper  # expires lapsed holds every minute
-npm run worker:email    # sends buyers their tickets (needs RESEND_API_KEY, ALKAO_EMAIL_FROM, ALKAO_PUBLIC_URL)
+npm run worker:email    # sends buyers their tickets over SMTP (needs SMTP_HOST, SMTP_USER, SMTP_PASSWORD, ALKAO_EMAIL_FROM, ALKAO_PUBLIC_URL)
 npm run worker:cancellations  # finishes session cancellations and retries refunds (needs Stripe)
 npm run check:golive    # read-only go-live check: settings, database, and --url for the running service
 npm run cron            # every worker once, for a cron job every minute (MochaHost, Run 39)
@@ -183,4 +183,5 @@ TAKATAK membership (set `SUPABASE_URL` and `SUPABASE_ANON_KEY`). See
 | TAKATAK brand | `/ops` in the GROUPE TAKATAK brand (`BRAND.md`): deep navy sidebar, electric-blue tile, brand blue buttons; dark mode in navy and midnight with cyan actions; green, red and amber for status only; WCAG AA in both |
 | Run 113 | **A database outage is named, not a blank 503**: `/health/ready` names why (`auth_failed`, `unreachable`, `timeout`, `dns`, `tls`…, never a value), the container's health check `/health/container` stays green while the database is out of reach (red only when a migration is missing, Run 70), buyers get a bilingual maintenance page, API callers and Stripe a 503 to retry; the container no longer stops at start when the database refuses it (it retries the migrations every 30 s), a lost idle connection no longer crashes the server; the Live watch and `check:golive` name the fix. Ordered first live sale: [docs/PREMIERE_VENTE.md](docs/PREMIERE_VENTE.md) |
 | Run 113b | From an independent review of Run 113: `/health/container` stays red until the process has seen its schema (a deploy started during a database blink can never replace a healthy container), every route but `/health*` shows the maintenance page while startup migrations wait and the jobs start after them, the pool holds back a refused password, unknown host or bad certificate for 30 s (Supabase bans addresses after repeated failed logins), the public container check no longer names the reason; `docs/PREMIERE_VENTE.md` follows the owner's 6 December directives (PostgreSQL on Coolify, SMTP, no purchase) |
+| Run 114 | **E-mail over SMTP only** (owner's directive of 6 December, issue #122): `SmtpEmailSender` (nodemailer, TLS always required: STARTTLS on 587 or TLS on 465, TLS 1.2 or later, no file or URL access), a Message-ID derived from the outbox key, connection, TLS and login failures retried, final refusals not, no server text kept; `worker:email` and `npm run cron` read `SMTP_*`; Resend's sender, webhook and settings removed (the bounce suppression data stays for a later reader of the SMTP server's bounce reports); `check:golive` checks the SMTP settings and flags Resend leftovers; tests talk to a local SMTP server only |
 | Engine for every project | `docs/ALKAO_BRANCHES.md`: a new business is a Client and a Brand (data), never code; `main` protected, a stable branch per major version (`release/1.x`); buyer and staff screens name no business (the "Flex Météo" wording becomes "changer de séance") |

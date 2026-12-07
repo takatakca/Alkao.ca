@@ -31,7 +31,6 @@ const app = createApp({
   trustedProxyHops: config.trustedProxyHops,
   metricsToken: config.metricsToken,
   twilioAuthToken: config.twilio?.authToken ?? null,
-  resendWebhookSecret: config.resendWebhookSecret,
   writer: config.assistant ? claudeWriter(config.assistant) : null,
   assistantDailyLimit: config.assistant?.dailyLimit,
   buildId: release,
