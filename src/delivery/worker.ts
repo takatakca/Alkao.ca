@@ -140,7 +140,7 @@ export async function deliverTicketEmails(db: Db, cfg: DeliveryConfig, now = new
       if (row.buyer_anonymized) return skip("buyer_anonymized");
       const send = async (content: Omit<EmailMessage, "to" | "idempotencyKey">) => {
         try {
-          const messageId = await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-email-${row.id}-${row.attempts}` });
+          const messageId = await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-email-${row.id}` });
           await tx.query(
             `UPDATE public.ticketing_email_outbox
              SET status = 'sent', sent_at = $2, attempts = attempts + 1, provider_message_id = $3, last_error = NULL WHERE id = $1`,
