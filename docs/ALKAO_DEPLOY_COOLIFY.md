@@ -52,9 +52,13 @@ In Coolify, open the project, then **+ New**, then the repository `takatakca/Alk
 
 - Keep the health check on: Coolify then starts the new container and waits until it
   answers before stopping the old one.
-- Run 113: `/health/container` fails only when a migration of the build is missing. A database
-  out of reach (password changed, paused project) keeps the container in service: buyers get
-  the maintenance page and `/health/ready` names the reason (`auth_failed`, `unreachable`…).
+- Run 113: `/health/container` fails when a migration of the build is missing. A database
+  out of reach (password changed, paused project) keeps a running container in service: buyers
+  get the maintenance page and `/health/ready` names the reason (`auth_failed`, `unreachable`…).
+- Run 113b: only once the process has seen its schema. A container that starts while the
+  database is out of reach stays unhealthy until it comes back, so a deploy never replaces a
+  healthy container with an unproven one. Startup migrations that wait keep every route but
+  `/health*` on the maintenance page, and the background jobs start after them.
   With `/health/ready` as the health check, Coolify removed the container instead, and the
   site answered a bare 503 (1–5 December 2026).
 - The database password lives in `DATABASE_URL`. If it is reset in Supabase, put the new one

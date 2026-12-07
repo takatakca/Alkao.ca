@@ -152,6 +152,13 @@ export const MAINTENANCE_PAGE = `<!doctype html>
 
 let lastOutageLog = 0;
 
+/** Run 113/113b: 503 + Retry-After, the maintenance page for a buyer's browser, else a code. */
+export function maintenanceResponse(c: Context) {
+  c.header("retry-after", "60");
+  const wantsPage = c.req.method === "GET" && !c.req.path.startsWith("/v1/") && (c.req.header("accept") ?? "").includes("text/html");
+  return wantsPage ? c.html(MAINTENANCE_PAGE, 503) : fail(c, 503, "service_unavailable");
+}
+
 export function errorResponse(c: Context, error: unknown) {
   if (error instanceof ZodError) {
     return fail(c, 400, "invalid_request", error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
@@ -165,9 +172,7 @@ export function errorResponse(c: Context, error: unknown) {
       lastOutageLog = now;
       console.error(`alkao: database unavailable (${describeDatabaseFailure(outage)})`);
     }
-    c.header("retry-after", "60");
-    const wantsPage = c.req.method === "GET" && !c.req.path.startsWith("/v1/") && (c.req.header("accept") ?? "").includes("text/html");
-    return wantsPage ? c.html(MAINTENANCE_PAGE, 503) : fail(c, 503, "service_unavailable");
+    return maintenanceResponse(c);
   }
   const domain = toDomainError(error);
   if (domain instanceof DomainError) {

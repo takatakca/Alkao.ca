@@ -32,6 +32,8 @@ describe("database failures", () => {
     expect(databaseFailure(err('relation "x" does not exist', "42P01"))).toBeNull();
     expect(databaseFailure(err("sold_out"))).toBeNull();
     expect(databaseFailure(err("ENOENT: no such file or directory, open 'catalog.json'", "ENOENT"))).toBeNull();
+    // Run 113b: a missing image whose name holds "cert" is not a certificate problem.
+    expect(databaseFailure(err("ENOENT: no such file or directory, open 'home-ui/hero-concert.webp'", "ENOENT"))).toBeNull();
     expect(databaseFailure(null)).toBeNull();
     expect(databaseFailure("password authentication failed")).toBeNull();
   });

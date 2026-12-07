@@ -6,6 +6,7 @@ import { buildId, loadConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { StripeGateway } from "./payments/stripe-gateway.js";
 import { claudeWriter } from "./ai/writer.js";
+import { startupMigrations } from "./ops/startup.js";
 
 const config = loadConfig();
 // Run 62: which release answers /health: the image's commit (Coolify), else a MochaHost release's BUILD_ID file.
@@ -34,6 +35,8 @@ const app = createApp({
   writer: config.assistant ? claudeWriter(config.assistant) : null,
   assistantDailyLimit: config.assistant?.dailyLimit,
   buildId: release,
+  // Run 113b: scripts/container.ts sets it while the startup migrations wait for the database.
+  migrationsPending: startupMigrations.pending,
   logRequests: process.env.ALKAO_LOG_REQUESTS !== "false",
 });
 

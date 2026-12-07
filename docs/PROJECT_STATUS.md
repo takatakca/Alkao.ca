@@ -1,5 +1,14 @@
 # ALKAO — Project status
 
+## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
+
+- **État vérifié** (issue #119, relevé externe du 5 décembre au soir) : le Run 113 est en ligne, build `5f3481d`. alkao.ca montre la page de maintenance au lieu d'un 503 nu. `/health/ready` répond `database: down`, `reason: auth_failed`. **La base refuse toujours le mot de passe de `DATABASE_URL` : correction du propriétaire, dans Coolify.**
+- **Corrigé :** un déploiement démarré pendant une seconde de panne ne peut plus remplacer un conteneur sain ; rien ne tourne sur l'ancien schéma pendant que les migrations attendent ; les connexions ratées sont retenues 30 secondes pour éviter un bannissement Supabase.
+- **`docs/PREMIERE_VENTE.md`** suit maintenant les directives du 6 décembre : PostgreSQL sur Coolify (#123), SMTP (#122), aucun achat. Il ajoute la question de la commission de Havana (#121).
+- **Ce qui reste** est dans la liste, dans l'ordre. Les étapes du propriétaire : mot de passe de la base, secrets de déploiement, Stripe live, Stripe de Havana, serveur SMTP, comptable, commission, prochain événement, test à 1 $ et essai aux portes.
+
+Signature : Claude (Claude Code, session cloud), 2026-12-06.
+
 ## Checkpoint 2026-12-05 — production offline, CI green through #118
 
 GitHub `main` baseline `5f3481d04aee3780c2c2bdd6700a583a55f7298e` (merged PR #118): CI 47590450164 and Package 47590450118 SUCCESS, Deploy 47590763857 FAILURE because required GitHub Actions `COOLIFY_WEBHOOK`/`COOLIFY_TOKEN` were unset. Live 47586821887 reported `/health` HTTP 503. Supabase project ALKAO itself is healthy; its migration history is 48 of the repository's 49 SQL migrations (pending `20261205000100_alkao_voucher_snapshot.sql`), and it contains zero connected merchant payment accounts. The previous live outage is documented as stale Coolify `DATABASE_URL` after the shared Supabase password reset. **No new production deployment or live sale is verified**.

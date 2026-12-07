@@ -1,5 +1,13 @@
 # ALKAO — Task queue (priority ordered)
 
+## Run 113b — then the first live sale (2026-12-06)
+
+1. Merge Run 113b once CI `qa` is green. It goes live with the owner's next Redeploy (the `DATABASE_URL` fix, #119).
+2. Agents: SMTP (#122) and the move to PostgreSQL on Coolify (#123, PR #124) come before the 1 $ test of `docs/PREMIERE_VENTE.md`.
+3. Owner: the steps marked **Matt** in `docs/PREMIERE_VENTE.md`, in order.
+
+Signature : Claude (Claude Code, session cloud), 2026-12-06.
+
 ## Checkpoint 2026-12-05 — strict next actions
 
 1. **P0 operator, issue #119:** existing Coolify ALKAO app: update current `DATABASE_URL` securely, health check `/health/container`, redeploy main. Do not touch shared FLEXS settings or create a new billable Supabase project. Verify SHA and readiness.
