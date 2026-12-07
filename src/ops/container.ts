@@ -33,60 +33,77 @@ export function containerSettings(env: NodeJS.ProcessEnv): ContainerSettings {
  * that reason, and the migrations are tried again every `retryMs` until they pass. A migration
  * that reaches the database and fails still stops the container, so a deploy keeps the
  * previous one (Run 70).
+ *
+ * Run 113b: `onPending(true)` while they wait (every route but /health* then shows the
+ * maintenance page, src/ops/startup.ts), `onPending(false)` once applied. `done` resolves to
+ * true once they are applied, false when the container stops first or a migration fails.
  */
 export async function startMigrations(
   attempt: () => Promise<string[]>,
   {
-    retryMs = 30_000,
+    retryMs = 15_000,
+    settingRetryMs = 60_000,
     log = console.log,
     warn = console.error,
+    onPending = () => {},
     fatal = (error: unknown) => {
       console.error(`alkao migrations failed once the database answered: ${(error as Error).message}`);
       process.exit(1);
     },
-  }: { retryMs?: number; log?: (line: string) => void; warn?: (line: string) => void; fatal?: (error: unknown) => void } = {},
-): Promise<{ stop(): void; done: Promise<void> }> {
+  }: {
+    retryMs?: number;
+    /** A refused password, an unknown host or a bad certificate waits for a setting: retry slower. */
+    settingRetryMs?: number;
+    log?: (line: string) => void;
+    warn?: (line: string) => void;
+    onPending?: (pending: boolean) => void;
+    fatal?: (error: unknown) => void;
+  } = {},
+): Promise<{ stop(): void; done: Promise<boolean> }> {
   const report = (applied: string[]) => log(applied.length ? `alkao migrations applied: ${applied.join(", ")}` : "alkao migrations: up to date");
+  const delay = (failure: DatabaseFailure) => (["auth_failed", "dns", "tls"].includes(failure) ? Math.max(retryMs, settingRetryMs) : retryMs);
   let lastFailure: DatabaseFailure | null = null;
   try {
     report(await attempt());
-    return { stop() {}, done: Promise.resolve() };
+    return { stop() {}, done: Promise.resolve(true) };
   } catch (error) {
     lastFailure = databaseFailure(error);
     if (!lastFailure) throw error;
-    warn(`ALKAO cannot reach its database (${describeDatabaseFailure(lastFailure)}). Serving the maintenance page; migrations retried every ${Math.round(retryMs / 1000)} s.`);
+    onPending(true);
+    warn(`ALKAO cannot reach its database (${describeDatabaseFailure(lastFailure)}). Serving the maintenance page; migrations retried every ${Math.round(delay(lastFailure) / 1000)} s.`);
   }
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let finish: () => void = () => {};
-  const done = new Promise<void>((resolve) => (finish = resolve));
+  let finish: (applied: boolean) => void = () => {};
+  const done = new Promise<boolean>((resolve) => (finish = resolve));
   const retry = async () => {
     if (stopped) return;
     try {
       const applied = await attempt();
       if (stopped) return;
       report(applied);
+      onPending(false);
       log("alkao database reachable again");
-      finish();
+      finish(true);
     } catch (error) {
       if (stopped) return;
       const failure = databaseFailure(error);
       if (!failure) {
-        finish();
+        finish(false);
         fatal(error);
         return;
       }
       if (failure !== lastFailure) warn(`alkao database still unreachable (${describeDatabaseFailure(failure)})`);
       lastFailure = failure;
-      timer = setTimeout(() => void retry(), retryMs);
+      timer = setTimeout(() => void retry(), delay(failure));
     }
   };
-  timer = setTimeout(() => void retry(), retryMs);
+  timer = setTimeout(() => void retry(), delay(lastFailure!));
   return {
     stop() {
       stopped = true;
       clearTimeout(timer);
-      finish();
+      finish(false);
     },
     done,
   };

@@ -18,7 +18,7 @@ import { roleHasPermission, type TicketingPermission, type WorkspaceRole } from 
 import { buildQuote, promoApplies } from "../domain/pricing.js";
 import { AuthError, type AuthVerifier } from "./auth.js";
 import { verifyControlSignature } from "./control-signature.js";
-import { errorResponse, fail, readJson } from "./http.js";
+import { errorResponse, fail, maintenanceResponse, readJson } from "./http.js";
 import { FixedWindowLimiter } from "./rate-limit.js";
 import { WebhookSignatureError, type PaymentGateway } from "../payments/gateway.js";
 import { PaymentsService } from "../payments/service.js";
@@ -105,6 +105,8 @@ export interface AppDeps {
   resendWebhookSecret?: string | null;
   /** Run 62: the release answering, shown by /health; null when unknown. */
   buildId?: string | null;
+  /** Run 113b: true while startup migrations wait for the database (src/ops/startup.ts). */
+  migrationsPending?: () => boolean;
   /** Run 92: the writing assistant in /ops (a paid language model); null: off, the default. */
   writer?: Writer | null;
   /** Run 92: drafts per Brand per 24 hours, a ceiling on what the assistant can cost. */
@@ -162,6 +164,12 @@ export function createApp(deps: AppDeps) {
     });
   }
   app.onError((error, c) => errorResponse(c, error));
+  // Run 113b: while the startup migrations wait for the database, nothing but /health* runs, so
+  // this build never reads or writes the previous schema once the database is back.
+  app.use("*", async (c, next) => {
+    if (deps.migrationsPending?.() && !c.req.path.startsWith("/health")) return maintenanceResponse(c);
+    await next();
+  });
   app.notFound((c) => fail(c, 404, "not_found"));
 
   // Run 13 hardening: bounded request bodies, and API responses that are never cached,
@@ -316,14 +324,21 @@ export function createApp(deps: AppDeps) {
   });
   // Run 113: the container's own health check (Dockerfile). A build whose migrations are not
   // applied stays unhealthy, so a deploy keeps the previous container (Run 70). A database that
-  // is down does not: the container stays in the host's routing, so buyers get ALKAO's
+  // goes down later does not: the container stays in the host's routing, so buyers get ALKAO's
   // maintenance page and /health/ready names the reason, instead of a bare 503 from the proxy.
+  // Run 113b: only once this process has seen its schema in place. A new build that starts while
+  // the database blinks has proved nothing yet: it stays unhealthy, so a deploy whose migration
+  // is broken can never replace a healthy container. The reason stays in /health/ready only.
+  let schemaConfirmed = false;
   app.get("/health/container", async (c) => {
     const state = await databaseState();
-    if (!state.up) return c.json({ ok: true, database: "down", reason: state.reason });
-    return state.schema === "behind"
-      ? c.json({ ok: false, database: "up", schema: state.schema }, 503)
-      : c.json({ ok: true, database: "up", schema: state.schema });
+    if (!state.up) {
+      const serving = schemaConfirmed && !(deps.migrationsPending?.() ?? false);
+      return c.json({ ok: serving, database: "down" }, serving ? 200 : 503);
+    }
+    if (state.schema === "behind") return c.json({ ok: false, database: "up", schema: state.schema }, 503);
+    schemaConfirmed = true;
+    return c.json({ ok: true, database: "up", schema: state.schema });
   });
 
   // Run 39: whether ALKAO sees the caller's public address behind the host's proxies (per-buyer

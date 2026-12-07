@@ -116,13 +116,16 @@ describe("migrations on start with the database out of reach (Run 113)", () => {
   it("names the reason, serves on, and migrates once the database answers", async () => {
     const out = quiet();
     let tries = 0;
+    const pending: boolean[] = [];
     const handle = await startMigrations(async () => {
       tries++;
       if (tries < 3) throw refused();
       return ["20261201000100_x"];
-    }, { retryMs: 5, ...out });
-    await handle.done;
+    }, { retryMs: 5, settingRetryMs: 5, ...out, onPending: (p) => pending.push(p) });
+    expect(await handle.done).toBe(true);
     expect(tries).toBe(3);
+    // Run 113b: every route but /health* waits while the migrations do.
+    expect(pending).toEqual([true, false]);
     expect(out.lines[0]).toMatch(/^warn ALKAO cannot reach its database \(auth_failed: la base refuse le mot de passe de DATABASE_URL/);
     expect(out.lines).toContain("log alkao migrations applied: 20261201000100_x");
     expect(out.lines).toContain("log alkao database reachable again");
@@ -139,8 +142,8 @@ describe("migrations on start with the database out of reach (Run 113)", () => {
       tries++;
       if (tries === 1) throw refused();
       throw Object.assign(new Error("syntax error"), { code: "42601" });
-    }, { retryMs: 5, ...out, fatal: (e) => fatal.push(e) });
-    await handle.done;
+    }, { retryMs: 5, settingRetryMs: 5, ...out, fatal: (e) => fatal.push(e) });
+    expect(await handle.done).toBe(false);
     expect(fatal).toHaveLength(1);
   });
 
@@ -149,13 +152,26 @@ describe("migrations on start with the database out of reach (Run 113)", () => {
     const handle = await startMigrations(async () => {
       tries++;
       throw refused();
-    }, { retryMs: 5, ...quiet() });
+    }, { retryMs: 5, settingRetryMs: 5, ...quiet() });
     await new Promise((r) => setTimeout(r, 30));
     handle.stop();
-    await handle.done;
+    expect(await handle.done).toBe(false);
     const after = tries;
     await new Promise((r) => setTimeout(r, 30));
     expect(tries).toBe(after);
+  });
+
+  it("retries slower when the failure waits for a setting (refused password, host, certificate)", async () => {
+    const out = quiet();
+    let tries = 0;
+    const handle = await startMigrations(async () => {
+      tries++;
+      throw refused();
+    }, { retryMs: 5, settingRetryMs: 200, ...out });
+    await new Promise((r) => setTimeout(r, 60));
+    handle.stop();
+    expect(tries).toBe(1);
+    expect(out.lines[0]).toContain("migrations retried every 0 s.");
   });
 });
 
@@ -239,13 +255,13 @@ describe("the image's entry (scripts/container.ts)", () => {
     expect(output).toContain("alkao stopping (SIGTERM)");
   }, 60_000);
 
-  it("starts with the database out of reach: names it, serves the maintenance page, stays healthy (Run 113)", async () => {
+  it("starts with the database out of reach: names it, serves the maintenance page, waits to be healthy (Run 113, 113b)", async () => {
     const port = await freePort();
     const closed = await freePort();
     const url = `postgres://postgres:not-the-password@127.0.0.1:${closed}/postgres`;
     const child = spawn(process.execPath, ["--import", "tsx", "scripts/container.ts"], {
       cwd: ROOT,
-      env: { PATH: process.env.PATH, DATABASE_URL: url, PORT: String(port), NODE_ENV: "production", ALKAO_MIGRATE_ON_START: "true", ALKAO_OPERATIONAL_API_ENABLED: "true", ALKAO_LOG_REQUESTS: "false" },
+      env: { PATH: process.env.PATH, DATABASE_URL: url, PORT: String(port), NODE_ENV: "production", ALKAO_MIGRATE_ON_START: "true", ALKAO_RUN_WORKERS: "true", ALKAO_OPERATIONAL_API_ENABLED: "true", ALKAO_LOG_REQUESTS: "false" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
@@ -256,9 +272,11 @@ describe("the image's entry (scripts/container.ts)", () => {
       const get = (path: string, accept = "application/json") => fetch(`http://127.0.0.1:${port}${path}`, { headers: { accept } }).catch(() => null);
       for (let i = 0; i < 300 && !(await get("/health"))?.ok; i++) await new Promise((r) => setTimeout(r, 100));
       expect(await (await get("/health"))!.json()).toMatchObject({ ok: true, service: "alkao" });
+      // Run 113b: this process never saw its schema, so it does not claim to be healthy: a
+      // deploy that starts during an outage never replaces a running container.
       const container = await get("/health/container");
-      expect(container!.status).toBe(200);
-      expect(await container!.json()).toEqual({ ok: true, database: "down", reason: "unreachable" });
+      expect(container!.status).toBe(503);
+      expect(await container!.json()).toEqual({ ok: false, database: "down" });
       const ready = await get("/health/ready");
       expect(ready!.status).toBe(503);
       expect(await ready!.json()).toEqual({ ok: false, database: "down", reason: "unreachable" });
@@ -266,6 +284,9 @@ describe("the image's entry (scripts/container.ts)", () => {
       expect(home!.status).toBe(503);
       expect(await home!.text()).toContain("Billetterie momentanément indisponible");
       expect(output).toContain("ALKAO cannot reach its database (unreachable:");
+      // The jobs wait for the migrations: never on the previous schema.
+      expect(output).toContain("alkao container: background jobs wait for the migrations");
+      expect(output).not.toContain("alkao cron ");
       expect(output).not.toContain("not-the-password");
       expect(output).not.toContain(url);
     } finally {

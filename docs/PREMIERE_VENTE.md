@@ -1,6 +1,8 @@
-# Première vente réelle sur ALKAO : la liste, dans l'ordre (5 décembre 2026)
+# Première vente réelle sur ALKAO : la liste, dans l'ordre (5 décembre 2026, mise à jour le 6)
 
-Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. Les étapes **Matt** demandent ses comptes (Coolify, Stripe, Resend, GitHub, /ops) ou une décision d'affaires. Toutes les autres sont faites par l'agent.
+> **6 décembre — directives du propriétaire** (note Drive « 00 — ALKAO — LIRE EN PREMIER », relayée dans l'issue #119) : base **PostgreSQL auto-hébergée sur Coolify**, courriel par **SMTP seulement** (plus de Resend), aucun achat, aucune modification des clés Stripe par un agent. Les étapes 5 et 8 ci-dessous suivent ces directives.
+
+Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. Les étapes **Matt** demandent ses comptes (Coolify, Stripe, serveur SMTP, GitHub, /ops) ou une décision d'affaires. Toutes les autres sont faites par l'agent.
 
 ## Où on en est (vérifié le 5 décembre, en lecture seule)
 
@@ -10,7 +12,8 @@ Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre
 | Tests | 752 tests verts sur `main`, refaits le 5 décembre sur une base jetable | `npm run qa` |
 | Version en ligne | `750b449` servie jusqu'au 1er décembre | workflow Live du 1er décembre, 05 h 53 UTC |
 | Base de production | 48 migrations sur 48 appliquées (13 novembre, 11 h 50 UTC) | `alkao_meta.schema_migrations` |
-| **alkao.ca** | **503 depuis le 1er décembre, 16 h 33 UTC** | Live en échec depuis le 2 décembre ; journaux Supabase |
+| **alkao.ca** | **503 depuis le 1er décembre, 16 h 33 UTC.** Depuis le soir du 5 décembre : conteneur Run 113 en service (build `5f3481d`), page de maintenance, `/health/ready` = `database: down`, `reason: auth_failed` | Live en échec depuis le 2 décembre ; journaux Supabase ; relevé externe, issue #119 |
+| Migrations | 48 appliquées sur 49 : `20261205000100_alkao_voucher_snapshot.sql` (PR #118) attend. Elle passera au démarrage, une fois le mot de passe corrigé | `alkao_meta.schema_migrations`, issue #119 |
 | Havana dans ALKAO | Client « Promo Havana / Havana Resort » actif, commission 3 %, marque Havana Resort active, billetterie active, 1 propriétaire | tables `ticketing_clients`, `_brands`, `_entitlements`, `_memberships` |
 | Apparence et politique | Logo, couleur, courriel, politique de remboursement et site de retour (`www.promohavana.ca`) enregistrés. **« Afficher sur ALKAO » décoché.** | `ticketing_brand_settings` |
 | Événements | Seulement « Halloween Havana 2026 », en brouillon, dates passées. **Aucun événement à venir.** | `ticketing_events`, `_sessions` |
@@ -21,8 +24,8 @@ Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre
 Depuis le 13 novembre, FLEXS (flexs.ca) vit dans le même projet Supabase qu'ALKAO (`ysghtkallwuoodwqgkjm`). Le 1er décembre, son déploiement demandait le mot de passe de la base. Supabase ne montre pas un mot de passe existant : il a été réinitialisé. ALKAO a gardé l'ancien dans `DATABASE_URL`.
 
 - Le pooler Supabase refuse ALKAO depuis 16 h 33 UTC : environ 3 500 refus « password authentication failed » par jour.
-- Le contrôle de santé du conteneur demandait la base. Coolify a donc retiré le conteneur, et alkao.ca répond un 503 nu.
-- Le Run 113 (cette PR) change ce comportement : une base injoignable ne fait plus disparaître le site (voir plus bas).
+- Le contrôle de santé du conteneur demandait la base. Coolify a donc retiré le conteneur, et alkao.ca a répondu un 503 nu.
+- Le Run 113 a changé ce comportement : depuis le 5 décembre au soir, alkao.ca montre la page de maintenance et nomme la cause (voir plus bas).
 
 ## La liste
 
@@ -32,10 +35,10 @@ Depuis le 13 novembre, FLEXS (flexs.ca) vit dans le même projet Supabase qu'ALK
 | 2 | **Matt** | Remettre alkao.ca en ligne : nouveau mot de passe dans `DATABASE_URL`, chemin du contrôle de santé, Redeploy. | Live vert, `/health` montre le SHA de `main` |
 | 3 | **Matt** | Secrets GitHub `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` : chaque fusion verte se déploie seule. | Actions → Deploy vert |
 | 4 | **Matt** | Clé Stripe live et webhook Connect de la plateforme TAKATAK. | `check:golive` : « Stripe en mode live », webhook vu |
-| 5 | **Matt** | Clé Resend valide et adresse d'envoi vérifiée. | Courriel de billets reçu à l'étape 9 |
+| 5 | **Agent, puis Matt** | Courriel par SMTP (issue #122) : l'agent remplace Resend, Matt donne le serveur SMTP. | Courriel de billets reçu à l'étape 9 |
 | 6 | **Matt** | Brancher le Stripe de Havana dans /ops → Paiements. | `charges_enabled` vrai (l'agent le lit) |
-| 7 | **Comptable** | Valider TPS/TVQ telles qu'ALKAO les applique. | Accord écrit |
-| 8 | **Matt** | Décider de la base partagée avec FLEXS (recommandé : séparer avant la vente). | Décision écrite |
+| 7 | **Comptable, Matt** | Valider TPS/TVQ telles qu'ALKAO les applique ; trancher la commission de Havana, 0 % demandée ou 3 % en base (issue #121). | Accord écrit |
+| 8 | **Agent, puis Matt** | Sortir ALKAO de la base partagée avec FLEXS, vers un PostgreSQL sur Coolify (issue #123, PR #124). | `/health/ready` sur la nouvelle base, `schema: current` |
 | 9 | **Matt + agent** | Test d'acceptation en direct à 1 $ : 4 billets, scans, double scan refusé, remboursement, annulation. | Contrôle de l'agent dans la base et Stripe |
 | 10 | **Matt + personnel** | Essai aux portes sur de vrais téléphones, avec et sans réseau. | Compteur de la porte, aucun écart non expliqué |
 | 11 | **Matt** | Créer et publier le prochain événement Havana, cocher « Afficher sur ALKAO ». | Il apparaît sur alkao.ca |
@@ -52,6 +55,8 @@ Les étapes 2 à 6 sont des réglages : aucune ne demande de code. Faites-les da
 3. Coolify → ALKAO → **Health check** : chemin `/health/container` au lieu de `/health/ready`. Si le contrôle de santé de Coolify est désactivé, rien à faire : l'image utilise déjà `/health/container`.
 4. **Redeploy**, sur `main`.
 5. Dire à l'agent que c'est fait. Il relance le workflow Live et vérifie `/health` (SHA), `/health/ready` (`"database":"up"`, `"schema":"current"`) et la page d'accueil.
+
+**Si `/health/ready` dit encore `unreachable` après la correction :** Supabase bannit pendant un temps les adresses qui ont raté trop de connexions. Supabase → projet ALKAO → Database → **Network bans** : retirer l'adresse du serveur Coolify. Depuis le Run 113b, ALKAO ne retente plus la connexion pendant 30 secondes après un mot de passe refusé, pour éviter ce bannissement.
 
 **Pour que ça ne se reproduise pas :** tant que FLEXS partage le projet, toute réinitialisation du mot de passe de la base doit être reportée dans `DATABASE_URL` d'ALKAO le jour même. L'étape 8 règle la cause.
 
@@ -75,13 +80,13 @@ Le compte Stripe de la plateforme est celui de **GROUPE TAKATAK**, avec Connect 
 4. Vérifier `ALKAO_STRIPE_ONBOARDING_REFRESH_URL` et `ALKAO_STRIPE_ONBOARDING_RETURN_URL` = `https://alkao.ca/ops`.
 5. Redeploy. Le bandeau « mode test » disparaît de la boutique et de /ops.
 
-## Étape 5 — Courriels (Matt, 10 minutes)
+## Étape 5 — Courriels par SMTP (agent, puis Matt)
 
-1. resend.com : un domaine vérifié (par exemple `promohavana.ca` ou `takatak.ca`), puis une nouvelle clé API.
-2. Coolify → ALKAO : `RESEND_API_KEY` = la clé, `ALKAO_EMAIL_FROM` = une adresse de ce domaine (par exemple `billets@promohavana.ca`).
-3. Redeploy.
+Directive du 6 décembre : SMTP seulement. Le code envoie encore par Resend (`src/delivery/email.ts`).
+1. **Agent (issue #122) :** un envoi SMTP en TLS (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`). Il garde les codes QR en pièces jointes, le désabonnement, la file d'envoi et les reprises. Aucun courriel réel pendant le développement.
+2. **Matt :** le serveur SMTP et une adresse d'envoi de son domaine (par exemple `billets@promohavana.ca`), mis dans Coolify → ALKAO, puis Redeploy.
 
-L'ancienne clé était refusée (« API key is invalid ») depuis octobre.
+Sans courriel, l'acheteur garde ses billets sur la page « mes billets » : c'est voulu, un courriel raté n'annule jamais un billet. La vente réelle attend tout de même cette étape.
 
 ## Étape 6 — Le Stripe de Havana (Matt, 10 minutes)
 
@@ -99,19 +104,21 @@ Ce qu'ALKAO fait aujourd'hui, à faire valider :
 - les rabais (coupons, préventes) s'appliquent avant les taxes ;
 - les courriels de billets montrent le sous-total, chaque taxe et le total, mais **pas les numéros d'inscription de TPS et de TVQ de Havana**. Le comptable dit s'ils doivent y figurer ; si oui, l'agent les ajoute.
 
-## Étape 8 — La base partagée avec FLEXS (décision de Matt)
+**Commission (Matt, issue #121) :** la base dit 3 % pour Havana, une note demande 0 %. Une marque interne de GROUPE TAKATAK peut être à 0 % ; il faut l'écrire, puis l'envoyer par le contrat de contrôle signé.
+
+## Étape 8 — Sortir ALKAO de la base partagée avec FLEXS (agent, puis Matt)
 
 FLEXS et ALKAO partagent une base, un mot de passe et une clé de service. Conséquences :
 - **Panne :** une opération sur FLEXS peut couper ALKAO, comme le 1er décembre.
-- **Données :** les fonctions FLEXS détiennent la clé de service du projet. Elles peuvent lire les acheteurs et les commandes de Havana dès la première vente (Loi 25 : accès limité à ceux qui en ont besoin).
+- **Données :** les fonctions FLEXS détiennent la clé de service du projet. Elles pourraient lire les acheteurs et les commandes de Havana dès la première vente (Loi 25 : accès limité à ceux qui en ont besoin).
 - **Charge :** l'annuaire FLEXS (environ 158 000 entreprises) tourne sur la même machine.
 
-Recommandation : **séparer avant la première vente.** Le plus simple est de déplacer ALKAO, qui n'a aujourd'hui que sa configuration (une marque, un brouillon, aucune commande) :
-1. Matt crée un projet Supabase « ALKAO billetterie » (Canada Central), environ 10 $ US par mois.
-2. L'agent y applique les 48 migrations et recopie la configuration de Havana (client, marque, apparence, politique). Les droits arrivent par le contrat de contrôle signé.
-3. Matt met la nouvelle `DATABASE_URL` dans Coolify et redéploie. FLEXS garde l'ancien projet.
+Directive du 6 décembre : **PostgreSQL auto-hébergé sur Coolify**, sans achat. ALKAO s'y prête déjà : `npm run db:migrate` crée sur un PostgreSQL ordinaire les rôles et `auth.uid()` dont ses règles RLS ont besoin (`supabase/bootstrap/plain_postgres.sql`, Run 62), sans droit par défaut.
+1. **Agent (issue #123, PR #124) :** la procédure de sauvegarde et de restauration vérifiée, et la copie de la configuration de Havana (client, marque, apparence, politique). Les droits arrivent par le contrat de contrôle signé. Rien n'est vendu aujourd'hui : il n'y a aucune commande à déplacer.
+2. **Matt, dans Coolify :** une base PostgreSQL 16 dans le même projet, sans port public, puis son adresse interne dans `DATABASE_URL` d'ALKAO, et Redeploy. ALKAO y applique ses migrations au démarrage.
+3. **Agent :** vérifier `/health/ready` (`schema: current`) et que FLEXS n'a plus aucun accès aux données d'ALKAO.
 
-L'autre option, déplacer FLEXS, touche ses 158 000 fiches, ses comptes et ses fonctions : plus long et plus risqué.
+Faire cette étape **avant** le test de l'étape 9 : sinon le test écrit ses données dans la base qu'on quitte.
 
 ## Étape 9 — Test d'acceptation en direct à 1 $ (Matt + agent, 30 minutes)
 
@@ -176,7 +183,15 @@ Limite connue, écrite depuis le début : deux téléphones **tous deux hors lig
 - la première commande réelle : payée, billets émis, courriel parti ;
 - le rapport à Matt, avec les preuves.
 
-## Ce que le Run 113 change
+## Ce que le Run 113 change (et le 113b, après relecture indépendante)
+
+**Run 113b, 6 décembre.** Une relecture indépendante du Run 113 a trouvé trois défauts, corrigés :
+- **Un déploiement ne remplace plus un conteneur sain pendant que la base clignote.** `/health/container` reste rouge tant que ce processus n'a pas vu son schéma en place une fois. Avant, une nouvelle version dont une migration est cassée, démarrée pendant une seconde de panne, aurait passé le contrôle puis planté. Contrepartie : un conteneur qui démarre pendant une panne reste hors service jusqu'au retour de la base.
+- **Rien ne tourne sur l'ancien schéma.** Tant que les migrations de démarrage attendent la base, toute route sauf `/health*` montre la page de maintenance, même si la base revient entre deux essais. Les tâches de fond démarrent seulement après les migrations.
+- **Moins de connexions ratées.** Après un mot de passe refusé, une adresse introuvable ou un certificat refusé, le pool répond le même refus pendant 30 secondes sans réessayer. Les migrations retentent alors toutes les 60 secondes, au lieu de 15. Cela limite le risque d'un bannissement de l'adresse du serveur par Supabase.
+- `/health/container` ne nomme plus la cause : seule `/health/ready` la donne.
+
+**Run 113, 5 décembre :**
 
 - **La cause est nommée.** `/health/ready` dit pourquoi la base est injoignable : `auth_failed`, `unreachable`, `timeout`, `dns`, `tls`, `unknown_tenant`, `too_many_connections` ou `no_database`. Il ne montre jamais un message, une adresse ou une valeur.
 - **Le site ne disparaît plus.** Le contrôle de santé du conteneur passe à `/health/container`. Il reste vert quand la base est injoignable et rouge quand une migration de la version manque (Run 70 inchangé). Le site reste donc derrière le proxy : les acheteurs voient une page de maintenance bilingue (503, « Retry-After: 60 »), et l'API répond `service_unavailable` en 503, que Stripe réessaie.

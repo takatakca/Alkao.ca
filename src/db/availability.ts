@@ -47,7 +47,7 @@ export function databaseFailure(error: unknown): DatabaseFailure | null {
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "dns";
   if (code === "ETIMEDOUT") return "timeout";
   if (NODE_UNREACHABLE.has(code)) return "unreachable";
-  if (TLS_CODES.has(code) || code.startsWith("ERR_TLS") || (code === "ENOENT" && /cert/i.test(message))) return "tls";
+  if (TLS_CODES.has(code) || code.startsWith("ERR_TLS") || (code === "ENOENT" && /\/certs?\/|\.(crt|pem)\b/i.test(message))) return "tls";
 
   // pg and pg-pool's own messages.
   if (/timeout exceeded when trying to connect|connection timeout/i.test(message)) return "timeout";

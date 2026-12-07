@@ -1,5 +1,16 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Run 113b — review fixes for Run 113 (2026-12-06)
+
+- **High, fixed:** `/health/container` used to answer 200 whenever the database was down, so a new build with a broken migration, started during a blink, could replace a healthy container. Now it answers 200 with the database down only once this process has seen its schema (`schemaConfirmed` in `createApp`) and no startup migration is pending.
+- **Medium, fixed:** `src/ops/startup.ts` `startupMigrations` (set by `startMigrations({ onPending })`). While pending, an `app.use("*")` guard answers `maintenanceResponse` for every path but `/health*`, Stripe webhooks included (Stripe retries). `scripts/container.ts` starts the jobs only once `migrations.done` resolves to true.
+- **Medium, fixed:** `holdBackRefusedLogins` in `src/db/pool.ts` wraps `pool.connect`, which pg-pool's `query()` also uses. After `auth_failed`, `dns` or `tls` it replays that error for 30 s without a login. Startup migrations retry every 15 s, or 60 s for those three.
+- **Low:** `/health/container` no longer names the reason (`/health/ready` still does, for the Live watch). The ENOENT certificate rule now needs a `/certs/`, `.crt` or `.pem` path ("concert" no longer matches). The `verify-deploy.yml` comment was updated.
+- **Left as is (low):** pg-pool's "timeout exceeded when trying to connect" also appears when the app leaks clients, and it reads as `timeout`. No leak is known.
+- **Tests:** `test/api/health-database.test.ts` (confirmed vs unproven container, pending guard with the database back, Run 70), `test/db/pool-guard.test.ts`, container unit tests (`onPending`, `done` boolean, slower setting retry) and the end-to-end start (503 container check, jobs wait).
+
+Signature: Claude (Claude Code, cloud session), 2026-12-06.
+
 ## Checkpoint ChatGPT — 2026-12-05, after PR #118
 
 - Repository `takatakca/Alkao.ca`, `main`: release baseline `5f3481d04aee3780c2c2bdd6700a583a55f7298e` (PR #118 merged), CI 47590450164 and Package 47590450118 SUCCESS.
