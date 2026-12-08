@@ -68,6 +68,17 @@ export async function waitingCounts(db: Db, s: TenantScope, eventId: string): Pr
   return new Map(rows.map((r) => [r.session_id, r.n]));
 }
 
+/** Aggregate status counts for a session list; never exposes attendee addresses. */
+export async function waitlistStatusCounts(db: Db, s: TenantScope, eventId: string): Promise<Map<string, Record<string, number>>> {
+  const { rows } = await db.query<{ session_id: string; status: string; n: number }>(
+    `SELECT session_id, status, count(*)::int AS n FROM public.ticketing_waitlist
+     WHERE client_id = $1 AND brand_id = $2 AND event_id = $3 GROUP BY session_id, status`,
+    [s.clientId, s.brandId, eventId],
+  );
+  const result = new Map<string, Record<string, number>>();
+  for (const row of rows) result.set(row.session_id, { ...(result.get(row.session_id) ?? {}), [row.status]: row.n });
+  return result;
+}
 export interface WaitlistDeliveryConfig {
   sender: EmailSender;
   publicUrl: string;
