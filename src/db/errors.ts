@@ -59,6 +59,8 @@ const TRIGGER_CODES = new Set([
   "seat_hold_not_active",
   "seat_session_not_in_hold",
   "seat_selection_count_mismatch",
+  "seat_not_available",
+  "seating_plan_locked_by_sales",
 ]);
 
 /** Translate a PostgreSQL error into a DomainError, or return null if it is not one of ours. */
