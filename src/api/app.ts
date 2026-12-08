@@ -753,11 +753,36 @@ export function createApp(deps: AppDeps) {
   app.get(`${ADMIN}/events/:eventId/sessions`, ...admin, can("ticketing.inventory.read"), async (c) => {
     const eventId = param(c, "eventId");
     if (!eventId || !(await inScope("ticketing_events", eventId, c.get("scope")))) return fail(c, 404, "event_not_found");
-    const [sessions, waiting] = await Promise.all([catalog.listSessions(deps.db, c.get("scope"), eventId), waitlist.waitingCounts(deps.db, c.get("scope"), eventId)]);
-    // Run 71: how many people wait for each sold-out session.
-    return c.json({ sessions: sessions.map((s) => ({ ...s, waitlistCount: waiting.get(String(s.id)) ?? 0 })) });
+    const scope = c.get("scope");
+    const [sessions, waiting, waitlistStatuses] = await Promise.all([
+      catalog.listSessions(deps.db, scope, eventId),
+      waitlist.waitingCounts(deps.db, scope, eventId),
+      waitlist.waitlistStatusCounts(deps.db, scope, eventId),
+    ]);
+    return c.json({ sessions: sessions.map((session) => ({
+      ...session, waitlistCount: waiting.get(String(session.id)) ?? 0,
+      waitlistStatuses: waitlistStatuses.get(String(session.id)) ?? {},
+    })) });
   });
 
+  // Issue #120: operational waitlist history without exposing attendee email addresses.
+  app.get(`${ADMIN}/events/:eventId/waitlist`, ...admin, can("ticketing.inventory.read"), async (c) => {
+    const eventId = param(c, "eventId");
+    const scope = c.get("scope");
+    if (!eventId || !(await inScope("ticketing_events", eventId, scope))) return fail(c, 404, "event_not_found");
+    const { rows } = await deps.db.query(
+      `SELECT w.id, w.session_id AS "sessionId", w.status, w.quantity, tt.name AS "ticketType",
+              w.created_at AS "createdAt", w.offered_at AS "offeredAt", o.expires_at AS "offerExpiresAt",
+              o.resolved_at AS "resolvedAt"
+       FROM public.ticketing_waitlist w
+       LEFT JOIN public.ticketing_ticket_types tt ON tt.id = w.ticket_type_id AND tt.client_id = w.client_id AND tt.brand_id = w.brand_id
+       LEFT JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id AND o.client_id = w.client_id AND o.brand_id = w.brand_id
+       WHERE w.event_id = $1 AND w.client_id = $2 AND w.brand_id = $3
+       ORDER BY w.created_at DESC, w.id DESC LIMIT 250`,
+      [eventId, scope.clientId, scope.brandId],
+    );
+    return c.json({ entries: rows });
+  });
   app.post(`${ADMIN}/events/:eventId/sessions`, ...admin, can("ticketing.catalog.write"), async (c) => {
     const eventId = param(c, "eventId");
     if (!eventId) return fail(c, 404, "event_not_found");
