@@ -131,7 +131,11 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
          LEFT JOIN public.ticketing_brand_settings bs ON bs.client_id = w.client_id AND bs.brand_id = w.brand_id
          WHERE w.status = 'waiting' AND w.next_attempt_at <= $1 AND w.consent_at IS NOT NULL
            AND se.status = 'on_sale' AND se.starts_at > $1 AND e.status = 'published'
+           AND (e.sales_open_at IS NULL OR e.sales_open_at <= $1) AND (e.sales_close_at IS NULL OR e.sales_close_at > $1)
            AND tt.active AND tt.kind = 'admission' AND NOT tt.pass
+           AND (tt.sales_start_at IS NULL OR tt.sales_start_at <= $1) AND (tt.sales_end_at IS NULL OR tt.sales_end_at > $1)
+           AND w.quantity BETWEEN tt.min_quantity AND tt.max_quantity
+           AND (tt.quantity_limit IS NULL OR tt.quantity_limit > coalesce((SELECT c.sold_count + c.reserved_count FROM public.ticketing_ticket_type_counts c WHERE c.ticket_type_id = tt.id), 0))
            AND NOT EXISTS (SELECT 1 FROM public.ticketing_waitlist_offers active_offer WHERE active_offer.session_id = se.id AND active_offer.status = 'offered')
            AND ${FREE_SEATS} >= w.quantity
          ORDER BY w.created_at, w.id LIMIT 1
