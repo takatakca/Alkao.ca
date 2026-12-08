@@ -174,7 +174,7 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
         language: row.language, brandName: row.brand_name, eventTitle: row.title,
         when: new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short", timeZone: row.timezone || "America/Toronto" }).format(row.starts_at),
         place: [row.venue, row.city].filter(Boolean).join(", ") || null,
-        shopUrl, expiresAt, look: appearanceOf(row),
+        shopUrl, expiresAt, quantity: row.quantity, look: appearanceOf(row),
       });
       try {
         await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-waitlist-offer-${offerId}` });
