@@ -438,6 +438,16 @@ export function createApp(deps: AppDeps) {
     });
   });
 
+  // Run 115: buyers see only seat labels and availability, never another buyer or hold.
+  app.get(`${PUBLIC}/sessions/:sessionId/seats`, publicGate, async (c) => {
+    const sessionId = param(c, "sessionId");
+    const scope = c.get("scope");
+    const session = sessionId ? await catalog.loadSession(deps.db, scope, sessionId) : null;
+    const event = session ? await catalog.loadPublicEvent(deps.db, scope, session.eventId) : null;
+    if (!session || !event || !isSessionSellable(event, session, now())) return fail(c, 404, "session_not_found");
+    return c.json({ seats: await seating.listSessionSeats(deps.db, scope, sessionId!) });
+  });
+
   app.post(`${PUBLIC}/events/:eventId/quote`, publicGate, async (c) => {
     const scope = c.get("scope");
     const eventId = param(c, "eventId");
