@@ -627,6 +627,29 @@ export function createApp(deps: AppDeps) {
     } });
   });
 
+  // Issue #120: a recipient can explicitly decline the reserved offer; the hold is released atomically.
+  app.post(`${PUBLIC}/waitlist-offers/:offerId/decline`, publicGate, async (c) => {
+    const scope = c.get("scope");
+    const offerId = param(c, "offerId");
+    const token = c.req.header("x-alkao-waitlist-token") ?? "";
+    if (!offerId || !token || token.length > 100) return fail(c, 404, "waitlist_offer_not_found");
+    const declined = await withTransaction(deps.db, async (tx) => {
+      const { rows } = await tx.query<{ hold_id: string; waitlist_id: string }>(
+        `SELECT hold_id, waitlist_id FROM public.ticketing_waitlist_offers
+         WHERE id = $1 AND client_id = $2 AND brand_id = $3 AND token_hash = $4
+           AND status = 'offered' AND expires_at > $5 FOR UPDATE`,
+        [offerId, scope.clientId, scope.brandId, sha256(token), now()],
+      );
+      const offer = rows[0];
+      if (!offer) return false;
+      await releaseHold(tx, scope, offer.hold_id);
+      await tx.query(`UPDATE public.ticketing_waitlist_offers SET status = 'declined', resolved_at = $2 WHERE id = $1 AND status = 'offered'`, [offerId, now()]);
+      await tx.query(`UPDATE public.ticketing_waitlist SET status = 'declined', offered_at = NULL WHERE id = $1 AND status = 'offered'`, [offer.waitlist_id]);
+      return true;
+    });
+    if (!declined) return fail(c, 409, "waitlist_offer_not_active");
+    return c.body(null, 204);
+  });
   app.delete(`${PUBLIC}/holds/:holdId`, publicGate, async (c) => {
     const holdId = await holdForToken(c);
     if (!holdId) return fail(c, 404, "hold_not_found");
