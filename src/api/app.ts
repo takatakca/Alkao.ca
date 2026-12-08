@@ -637,12 +637,13 @@ export function createApp(deps: AppDeps) {
       const { rows } = await tx.query<{ hold_id: string; waitlist_id: string }>(
         `SELECT hold_id, waitlist_id FROM public.ticketing_waitlist_offers
          WHERE id = $1 AND client_id = $2 AND brand_id = $3 AND token_hash = $4
-           AND status = 'offered' AND expires_at > $5 FOR UPDATE`,
+           AND status = 'offered' AND expires_at > $5`,
         [offerId, scope.clientId, scope.brandId, sha256(token), now()],
       );
       const offer = rows[0];
       if (!offer) return false;
-      await releaseHold(tx, scope, offer.hold_id);
+      const released = await releaseHold(tx, scope, offer.hold_id);
+      if (!released) return false;
       await tx.query(`UPDATE public.ticketing_waitlist_offers SET status = 'declined', resolved_at = $2 WHERE id = $1 AND status = 'offered'`, [offerId, now()]);
       await tx.query(`UPDATE public.ticketing_waitlist SET status = 'declined', offered_at = NULL WHERE id = $1 AND status = 'offered'`, [offer.waitlist_id]);
       return true;
