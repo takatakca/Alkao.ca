@@ -29,7 +29,7 @@ export const CreateHoldRequest = z.object({
   sessionId: id,
   items: CartItems,
   /** Run 115: assigned physical seats selected from the event seating plan. */
-  seatIds: z.array(id).max(1000).refine((ids) => new Set(ids).size === ids.length, "duplicate seat"),
+  seatIds: z.array(id).max(1000).refine((ids) => new Set(ids).size === ids.length, "duplicate seat").default([]),
   promoCode,
   /** Run 72: a presale code, to buy before the public sale opens. */
   presaleCode: z.string().trim().min(1).max(40).optional(),
