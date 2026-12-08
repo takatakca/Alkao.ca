@@ -126,6 +126,10 @@ describe("hosted ticket shop", () => {
       await box.getByText("Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.").waitFor();
       const saved = await db.pool.query(`SELECT email, status, ticket_type_id, quantity, consent_at IS NOT NULL AS consented FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
       expect(saved.rows).toEqual([{ email: "attente@example.test", status: "waiting", ticket_type_id: expect.any(String), quantity: 1, consented: true }]);
+      await box.getByRole("button", { name: "Me retirer de la liste d’attente" }).click();
+      await box.getByText("Votre inscription à la liste d’attente a été retirée.").waitFor();
+      const withdrawn = await db.pool.query(`SELECT status, manage_token_hash FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
+      expect(withdrawn.rows).toEqual([{ status: "withdrawn", manage_token_hash: null }]);
       await page.context().close();
     } finally {
       await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
