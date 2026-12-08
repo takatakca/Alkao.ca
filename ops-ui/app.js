@@ -1272,7 +1272,7 @@ function SeatingEditor({ api, base, eventId, sessions }) {
           <label>Nom du plan<input required maxlength="120" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
           <label>Section<input required maxlength="80" value=${section} onInput=${(e) => setSection(e.target.value)} /></label>
           <label>Rangées<input type="number" min="1" max="26" value=${rowCount} onInput=${(e) => setRowCount(Math.max(1, Math.min(26, Number(e.target.value) || 1)))} /></label>
-          <label>Places par rangée<input type="number" min="1" max="100" value=${seatsPerRow} onInput=${(e) => setSeatsPerRow(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} /></label>
+          <label>Places par rangée<input type="number" min="1" max="38" value=${seatsPerRow} onInput=${(e) => setSeatsPerRow(Math.max(1, Math.min(38, Number(e.target.value) || 1)))} /></label>
         </div>
         <h3>Aperçu des places</h3>
         <div class="stage" aria-label="Scène">SCÈNE</div>
