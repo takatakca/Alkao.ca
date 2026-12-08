@@ -52,7 +52,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION alkao_private.guard_session_seating_plan() FROM PUBLIC;
 CREATE TRIGGER ticketing_sessions_seating_plan_guard
   BEFORE UPDATE OF seating_plan_id ON public.ticketing_sessions
