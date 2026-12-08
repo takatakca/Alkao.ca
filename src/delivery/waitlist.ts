@@ -103,7 +103,7 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
         [now, offer.id],
       );
       await tx.query(
-        `UPDATE public.ticketing_waitlist SET status = 'waiting', offered_at = NULL, next_attempt_at = $1
+        `UPDATE public.ticketing_waitlist SET status = 'expired', offered_at = NULL, next_attempt_at = $1
          WHERE id = $2 AND status = 'offered'`,
         [now, offer.waitlist_id],
       );
@@ -132,6 +132,7 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
          WHERE w.status = 'waiting' AND w.next_attempt_at <= $1 AND w.consent_at IS NOT NULL
            AND se.status = 'on_sale' AND se.starts_at > $1 AND e.status = 'published'
            AND tt.active AND tt.kind = 'admission' AND NOT tt.pass
+           AND NOT EXISTS (SELECT 1 FROM public.ticketing_waitlist_offers active_offer WHERE active_offer.session_id = se.id AND active_offer.status = 'offered')
            AND ${FREE_SEATS} >= w.quantity
          ORDER BY w.created_at, w.id LIMIT 1
          FOR UPDATE OF w, se SKIP LOCKED`,
