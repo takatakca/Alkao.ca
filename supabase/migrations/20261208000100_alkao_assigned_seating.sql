@@ -44,7 +44,7 @@ ALTER TABLE public.ticketing_sessions
   REFERENCES public.ticketing_seating_plans (id, event_id, client_id, brand_id) ON DELETE RESTRICT;
 
 CREATE FUNCTION alkao_private.guard_session_seating_plan() RETURNS trigger
-LANGUAGE plpgsql SET search_path = '' AS $
+LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
   IF NEW.seating_plan_id IS DISTINCT FROM OLD.seating_plan_id
      AND (OLD.sold_count > 0 OR OLD.reserved_count > 0) THEN
