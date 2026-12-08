@@ -52,8 +52,18 @@ export async function expireStaleHolds(tx: Tx, now: Date, sessionId?: string): P
 export async function createHold(tx: Tx, input: CreateHoldInput, now = new Date()): Promise<{ id: string; expiresAt: Date }> {
   if (input.expiresAt <= now) throw new DomainError("invalid_hold_expiry");
   return mapDbErrors(async () => {
-    // Run 98: every session the cart takes seats on, in time order (the order locks are taken).
-    for (const sessionId of [input.sessionId, ...(input.passSessionIds ?? [])]) await expireStaleHolds(tx, now, sessionId);
+    // Lock every covered session before inserting the hold. The capacity trigger updates
+    // ticketing_sessions; taking parent-row locks in a single stable order first prevents
+    // concurrent buyers from deadlocking while upgrading their FK KEY SHARE locks.
+    const sessionIds = [...new Set([input.sessionId, ...(input.passSessionIds ?? [])])].sort();
+    const { rows: lockedSessions } = await tx.query(
+      `SELECT id FROM public.ticketing_sessions
+        WHERE id = ANY($1::uuid[]) AND event_id=$2 AND client_id=$3 AND brand_id=$4
+        ORDER BY id FOR UPDATE`,
+      [sessionIds, input.eventId, input.clientId, input.brandId],
+    );
+    if (lockedSessions.length !== sessionIds.length) throw new DomainError("session_not_found");
+    for (const sessionId of sessionIds) await expireStaleHolds(tx, now, sessionId);
     const { rows } = await tx.query<{ id: string; expires_at: Date }>(
       `INSERT INTO public.ticketing_holds (client_id, brand_id, event_id, session_id, quantity, expires_at, promo_code_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
