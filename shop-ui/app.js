@@ -195,6 +195,8 @@ const T = {
     waitEmail: "Votre courriel",
     waitSend: "M'avertir",
     waitDecline: "Je ne souhaite plus cette place",
+    waitWithdraw: "Me retirer de la liste d’attente",
+    waitWithdrawn: "Votre inscription à la liste d’attente a été retirée."
     waitDone: "Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.",
     waitFree: "Des places viennent de se libérer : choisissez la séance ci-dessus.",
     findTitle: "Vous avez déjà acheté ? Retrouvez vos billets",
@@ -414,6 +416,8 @@ const T = {
     waitEmail: "Your email",
     waitSend: "Notify me",
     waitDecline: "Decline this reserved ticket",
+    waitWithdraw: "Remove me from the waitlist",
+    waitWithdrawn: "You have been removed from the waitlist."
     waitDone: "You are on the list. If a matching ticket becomes available, it will be temporarily reserved for you by email.",
     waitFree: "Seats have just opened up: choose the session above.",
     findTitle: "Already bought? Find your tickets",
@@ -1814,6 +1818,7 @@ function Waitlist({ sessions, ticketTypes, tz, onFree }) {
   const [sessionId, setSessionId] = useState(sessions[0]?.id ?? "");
   const [email, setEmail] = useState("");
   const [ticketTypeId, setTicketTypeId] = useState(ticketTypes[0]?.id ?? "");
+  const [manageToken, setManageToken] = useState(() => sessionStorage.getItem(`alkao-waitlist:${sessions[0]?.id ?? ""}`));
   const [quantity, setQuantity] = useState(1);
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState(null);
@@ -1822,17 +1827,28 @@ function Waitlist({ sessions, ticketTypes, tz, onFree }) {
     e.preventDefault();
     setState("busy");
     try {
-      await call(`/sessions/${sessionId}/waitlist`, { method: "POST", body: { email: email.trim(), language: LANG === "en" ? "en" : "fr", ticketTypeId, quantity, consent } });
+      const result = await call(`/sessions/${sessionId}/waitlist`, { method: "POST", body: { email: email.trim(), language: LANG === "en" ? "en" : "fr", ticketTypeId, quantity, consent } });
+      if (result.manageToken) { setManageToken(result.manageToken); sessionStorage.setItem(`alkao-waitlist:${sessionId}`, result.manageToken); }
       setState("sent");
     } catch (err) {
       if (err.code === "session_not_full") { setState("free"); onFree(); } else setState({ error: err });
     }
   };
+  const withdraw = async () => {
+    if (!manageToken) return;
+    setState("busy");
+    try {
+      await call(`/sessions/${sessionId}/waitlist/withdraw`, { method: "POST", headers: { "x-alkao-waitlist-manage-token": manageToken } });
+      sessionStorage.removeItem(`alkao-waitlist:${sessionId}`);
+      setManageToken(null);
+      setState("withdrawn");
+    } catch (err) { setState({ error: err }); }
+  };
   if (!ticketTypes.length) return null;
   return html`<section class=${`waitlist${open ? " open" : ""}`} aria-labelledby="wait-title">
     <h4 id="wait-title"><button type="button" class="wait-toggle" aria-expanded=${open ? "true" : "false"} aria-controls="wait-body" onClick=${() => setOpen(!open)}>${T.waitTitle}<${Icon} n="right" cls="i chev" /></button></h4>
     <div id="wait-body" class="wait-body" hidden=${!open}>
-    ${state === "sent" ? html`<div class="alert ok" role="status">${T.waitDone}</div>` : html`
+    ${state === "withdrawn" ? html`<div class="alert ok" role="status">${T.waitWithdrawn}</div>` : state === "sent" ? html`<div class="alert ok" role="status">${T.waitDone}</div>${manageToken && html`<button type="button" class="btn-ghost" disabled=${state === "busy"} onClick=${withdraw}>${T.waitWithdraw}</button>`}` : html`
       <p class="muted">${T.waitLead}</p>
       <form onSubmit=${submit}>
         ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => setSessionId(e.target.value)}>${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
