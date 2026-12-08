@@ -1981,6 +1981,7 @@ function Scanner({ api, base }) {
       </form>
       ${last && html`<div class="scan-result ${tone}" role="status">${label}
         ${last.ticket && html`<small>${last.ticket.ticketTypeName}</small>`}
+        ${last.ticket?.seat && html`<small class="scan-seat">${last.ticket.seat.section} · Rangée ${last.ticket.seat.rowLabel} · Siège ${last.ticket.seat.seatLabel}</small>`}
         ${last.options && html`<div class=${`scan-options${last.options.already ? " given" : ""}`}>
           <strong>${last.options.already ? "Options déjà remises à une entrée précédente" : "Options à remettre"}</strong>
           <span>${optionsText(last.options.items)}</span></div>`}
