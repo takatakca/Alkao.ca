@@ -192,7 +192,7 @@ CREATE TRIGGER ticketing_tickets_release_seat
 CREATE FUNCTION alkao_private.check_hold_seat_count() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
-  target uuid := CASE WHEN TG_TABLE_NAME = 'ticketing_holds' THEN NEW.id ELSE NEW.hold_id END;
+  target uuid;
   qty integer;
   main_session uuid;
   event_key uuid;
@@ -203,6 +203,15 @@ DECLARE
   hold_state text;
   valid_tickets integer;
 BEGIN
+  -- NEW is a trigger record whose shape depends on the triggering table.
+  -- Resolve only the field that exists for this trigger at runtime.
+  IF TG_TABLE_NAME = 'ticketing_holds' THEN
+    target := NEW.id;
+  ELSIF TG_TABLE_NAME = 'ticketing_seat_reservations' THEN
+    target := NEW.hold_id;
+  ELSE
+    RAISE EXCEPTION 'unexpected_seat_count_trigger_table';
+  END IF;
   SELECT h.quantity, h.session_id, h.event_id, h.client_id, h.brand_id, h.status
     INTO qty, main_session, event_key, client_key, brand_key, hold_state
     FROM public.ticketing_holds h WHERE h.id = target;
