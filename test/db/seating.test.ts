@@ -8,6 +8,7 @@ import { withTransaction } from "../../src/db/pool.js";
 let db: TestDatabase;
 let seed: Awaited<ReturnType<typeof seedTwoTenants>>;
 let seatId: string;
+let sessionId: string;
 const scope = () => ({ clientId: seed.havana.clientId, brandId: seed.havana.brandId });
 
 beforeAll(async () => {
@@ -22,9 +23,14 @@ beforeAll(async () => {
     `SELECT id FROM public.ticketing_seating_plans WHERE event_id=$1 AND client_id=$2 AND brand_id=$3`,
     [seed.havana.eventId, seed.havana.clientId, seed.havana.brandId],
   );
+  const { rows: sessionRows } = await db.pool.query<{ id: string }>(
+    `INSERT INTO public.ticketing_sessions(client_id,brand_id,event_id,starts_at,capacity,status)
+     VALUES($1,$2,$3,now()+interval '45 days',50,'on_sale') RETURNING id`,
+    [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+  );
+  sessionId = sessionRows[0]!.id;
   await db.pool.query(
-    `UPDATE public.ticketing_sessions SET seating_plan_id=$4 WHERE id=$1 AND event_id=$2 AND client_id=$3`,
-    [seed.havana.sessionId, seed.havana.eventId, seed.havana.clientId, plans[0]!.id],
+    `UPDATE public.ticketing_sessions SET seating_plan_id=$2 WHERE id=$1`, [sessionId, plans[0]!.id],
   );
   const { rows } = await db.pool.query<{ id: string }>(
     `INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y)
@@ -39,7 +45,7 @@ afterAll(async () => { await db?.drop(); });
 async function createReservedHold() {
   return withTransaction(db.pool, async (tx) => {
     const hold = await createHold(tx, {
-      ...scope(), eventId: seed.havana.eventId, sessionId: seed.havana.sessionId,
+      ...scope(), eventId: seed.havana.eventId, sessionId,
       admissions: 1, items: [{ ticketTypeId: seed.havana.types.find((t) => t.kind === "admission")!.id, quantity: 1, unitPriceCents: 1500 }],
       expiresAt: new Date(Date.now() + 60_000),
     });
@@ -53,7 +59,7 @@ describe("assigned seating", () => {
     const hold = await createReservedHold();
     const { rows } = await db.pool.query(
       `SELECT status FROM public.ticketing_seat_reservations WHERE hold_id=$1 AND session_id=$2`,
-      [hold.id, seed.havana.sessionId],
+      [hold.id, sessionId],
     );
     expect(rows[0]?.status).toBe("held");
     await db.pool.query(`UPDATE public.ticketing_holds SET status='released' WHERE id=$1`, [hold.id]);
@@ -69,7 +75,7 @@ describe("assigned seating", () => {
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
     const { rows } = await db.pool.query(
       `SELECT count(*)::int AS n FROM public.ticketing_seat_reservations WHERE session_id=$1 AND seat_id=$2 AND status='held'`,
-      [seed.havana.sessionId, seatId],
+      [sessionId, seatId],
     );
     expect(rows[0]?.n).toBe(1);
   });
