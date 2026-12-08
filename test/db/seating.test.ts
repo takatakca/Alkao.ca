@@ -1,0 +1,87 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
+import { seedTwoTenants } from "../helpers/seed.js";
+import { createHold } from "../../src/db/commerce.js";
+import { reserveHoldSeats } from "../../src/db/seating.js";
+import { withTransaction } from "../../src/db/pool.js";
+
+let db: TestDatabase;
+let seed: Awaited<ReturnType<typeof seedTwoTenants>>;
+let seatId: string;
+const scope = () => ({ clientId: seed.havana.clientId, brandId: seed.havana.brandId });
+
+beforeAll(async () => {
+  db = await createTestDatabase();
+  seed = await seedTwoTenants(db.pool);
+  await db.pool.query(
+    `INSERT INTO public.ticketing_seating_plans(client_id,brand_id,event_id,name)
+     VALUES($1,$2,$3,'Main floor') RETURNING id`,
+    [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+  );
+  const { rows: plans } = await db.pool.query<{ id: string }>(
+    `SELECT id FROM public.ticketing_seating_plans WHERE event_id=$1 AND client_id=$2 AND brand_id=$3`,
+    [seed.havana.eventId, seed.havana.clientId, seed.havana.brandId],
+  );
+  await db.pool.query(
+    `UPDATE public.ticketing_sessions SET seating_plan_id=$4 WHERE id=$1 AND event_id=$2 AND client_id=$3`,
+    [seed.havana.sessionId, seed.havana.eventId, seed.havana.clientId, plans[0]!.id],
+  );
+  const { rows } = await db.pool.query<{ id: string }>(
+    `INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y)
+     VALUES($1,$2,$3,$4,'Main','A','1',100,100) RETURNING id`,
+    [plans[0]!.id, seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+  );
+  seatId = rows[0]!.id;
+});
+
+afterAll(async () => { await db?.drop(); });
+
+async function createReservedHold() {
+  return withTransaction(db.pool, async (tx) => {
+    const hold = await createHold(tx, {
+      ...scope(), eventId: seed.havana.eventId, sessionId: seed.havana.sessionId,
+      admissions: 1, items: [{ ticketTypeId: seed.havana.types.find((t) => t.kind === "admission")!.id, quantity: 1, unitPriceCents: 1500 }],
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await reserveHoldSeats(tx, scope(), hold.id, [seatId]);
+    return hold;
+  });
+}
+
+describe("assigned seating", () => {
+  it("reserves one seat atomically and releases it when the hold is released", async () => {
+    const hold = await createReservedHold();
+    const { rows } = await db.pool.query(
+      `SELECT status FROM public.ticketing_seat_reservations WHERE hold_id=$1 AND session_id=$2`,
+      [hold.id, seed.havana.sessionId],
+    );
+    expect(rows[0]?.status).toBe("held");
+    await db.pool.query(`UPDATE public.ticketing_holds SET status='released' WHERE id=$1`, [hold.id]);
+    const { rows: released } = await db.pool.query(
+      `SELECT status FROM public.ticketing_seat_reservations WHERE hold_id=$1`, [hold.id],
+    );
+    expect(released[0]?.status).toBe("released");
+  });
+
+  it("rejects a second concurrent hold for the same physical seat", async () => {
+    const results = await Promise.allSettled([createReservedHold(), createReservedHold()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    const { rows } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM public.ticketing_seat_reservations WHERE session_id=$1 AND seat_id=$2 AND status='held'`,
+      [seed.havana.sessionId, seatId],
+    );
+    expect(rows[0]?.n).toBe(1);
+  });
+
+  it("does not accept a seat from another tenant or seating plan", async () => {
+    await expect(withTransaction(db.pool, async (tx) => {
+      const hold = await createHold(tx, {
+        ...scope(), eventId: seed.havana.eventId, sessionId: seed.havana.sessionId,
+        admissions: 1, items: [{ ticketTypeId: seed.havana.types.find((t) => t.kind === "admission")!.id, quantity: 1, unitPriceCents: 1500 }],
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await reserveHoldSeats(tx, scope(), hold.id, ["00000000-0000-4000-8000-000000000001"]);
+    })).rejects.toBeTruthy();
+  });
+});
