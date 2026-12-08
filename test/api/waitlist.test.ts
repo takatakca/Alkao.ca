@@ -94,7 +94,11 @@ describe("waitlist of a sold-out session", () => {
   });
 
   it("reserves one FIFO offer per session and advances to the next person after expiry", async () => {
-    const sessionId = seed.havana.sessionId;
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
     await fill(sessionId);
     expect((await join(sessionId, "first@example.test")).status).toBe(202);
     expect((await join(sessionId, "second@example.test")).status).toBe(202);
@@ -114,6 +118,14 @@ describe("waitlist of a sold-out session", () => {
     expect(outbox.sent.map((m) => m.to)).toEqual(["first@example.test", "second@example.test"]);
     const statuses = await db.pool.query(`SELECT email, status FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at`, [sessionId]);
     expect(statuses.rows).toEqual([{ email: "first@example.test", status: "expired" }, { email: "second@example.test", status: "offered" }]);
+    const { rows: held } = await db.pool.query<{ id: string }>(`SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
   });
   it("expires entries of a session that started or was cancelled, and forgets them after 30 days", async () => {
     const s = seed.havana.sessionId;
