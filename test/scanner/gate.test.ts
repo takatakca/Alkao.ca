@@ -217,7 +217,7 @@ describe("scanner manifest and offline gates", () => {
       [plans[0]!.id, t.clientId, t.brandId, t.eventId, "Balcon", "B", "12", 100, 100],
     );
     await db.pool.query("UPDATE public.ticketing_sessions SET seating_plan_id=$2 WHERE id=$1", [sid, plans[0]!.id]);
-    const admission = t.types.find((x) => x.kind === "admission")!;
+    const admission = t.types.find((x) => x.code === "TODDLER")!; // free admission keeps this scanner test independent of payment providers
     const hold = await call(app, "POST", `${pub(t.clientId, t.brandId)}/holds`, {
       body: { sessionId: sid, seatIds: [seats[0]!.id], items: [{ ticketTypeId: admission.id, quantity: 1 }] },
     });
