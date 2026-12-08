@@ -68,7 +68,7 @@ CREATE UNIQUE INDEX ticketing_waitlist_offers_one_active_session_key
 
 -- A successful payment, not merely opening checkout, consumes the offer.
 CREATE FUNCTION alkao_private.waitlist_offer_paid() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, alkao_private AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, alkao_private AS $waitlist$
 BEGIN
   IF OLD.status = 'pending_payment' AND NEW.status IN ('paid', 'partially_refunded') THEN
     UPDATE public.ticketing_waitlist_offers o
@@ -87,7 +87,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$waitlist$;
 REVOKE ALL ON FUNCTION alkao_private.waitlist_offer_paid() FROM PUBLIC;
 CREATE TRIGGER ticketing_waitlist_offer_paid
   AFTER UPDATE OF status ON public.ticketing_orders
