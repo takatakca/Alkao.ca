@@ -28,6 +28,8 @@ export const QuoteRequest = z.object({ items: CartItems, promoCode });
 export const CreateHoldRequest = z.object({
   sessionId: id,
   items: CartItems,
+  /** Run 115: assigned physical seats selected from the event seating plan. */
+  seatIds: z.array(id).max(1000).refine((ids) => new Set(ids).size === ids.length, "duplicate seat"),
   promoCode,
   /** Run 72: a presale code, to buy before the public sale opens. */
   presaleCode: z.string().trim().min(1).max(40).optional(),
@@ -36,6 +38,19 @@ export const CreateHoldRequest = z.object({
 export const PresaleCheck = z.object({ code: z.string().trim().min(1).max(40) });
 
 // ── Admin: catalog ──────────────────────────────────────────────────────────
+/** Run 115: bounded, tenant-scoped seating plan editor payload. */
+export const SaveSeatingPlan = z.object({
+  name: z.string().trim().min(1).max(120),
+  seats: z.array(z.object({
+    section: z.string().trim().min(1).max(80),
+    rowLabel: z.string().trim().min(1).max(24),
+    seatLabel: z.string().trim().min(1).max(24),
+    x: z.number().min(0).max(1000),
+    y: z.number().min(0).max(1000),
+  })).max(1000),
+});
+export const AssignSeatingPlan = z.object({ seatingPlanId: id.nullable() });
+
 export const CreateVenue = z.object({
   name,
   addressLine1: z.string().max(200).nullish(),
