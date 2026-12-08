@@ -50,6 +50,11 @@ export async function saveEventSeatingPlan(tx: Tx, scope: SeatScope, eventId: st
       [planId, eventId, scope.clientId, input.name, scope.brandId],
     );
   }
+  // Serialize layout edits with every session's seat-reservation transaction.
+  await tx.query(
+    `SELECT id FROM public.ticketing_sessions WHERE event_id=$1 AND client_id=$2 AND brand_id=$3 FOR UPDATE`,
+    [eventId, scope.clientId, scope.brandId],
+  );
   const { rows: assigned } = await tx.query(
     `SELECT 1 FROM public.ticketing_seat_reservations
       WHERE event_id=$1 AND client_id=$2 AND brand_id=$3 AND status IN ('held','assigned') LIMIT 1`,
