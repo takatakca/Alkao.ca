@@ -55,12 +55,17 @@ export async function saveEventSeatingPlan(tx: Tx, scope: SeatScope, eventId: st
     [eventId, scope.clientId, scope.brandId],
   );
   if (assigned.length) throw new DomainError("seating_plan_locked_by_sales");
-  // The plan is additive: existing seat identities are stable. Position and labels are edited
-  // by stable IDs in a future patch endpoint; never delete seats referenced by ticket history.
+  // Replace the editable layout while preserving seat identities referenced by reservation history.
+  await tx.query(
+    `DELETE FROM public.ticketing_seats s WHERE s.seating_plan_id=$1 AND s.client_id=$2 AND s.brand_id=$3 AND s.event_id=$4
+      AND NOT EXISTS (SELECT 1 FROM public.ticketing_seat_reservations r WHERE r.seat_id=s.id)`,
+    [planId, scope.clientId, scope.brandId, eventId],
+  );
   for (const seat of input.seats) {
     await tx.query(
       `INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (seating_plan_id,section,row_label,seat_label) DO UPDATE SET x=EXCLUDED.x,y=EXCLUDED.y`,
       [planId, scope.clientId, scope.brandId, eventId, seat.section, seat.rowLabel, seat.seatLabel, seat.x, seat.y],
     );
   }
