@@ -745,8 +745,9 @@ export function createApp(deps: AppDeps) {
 
   app.get(`${ADMIN}/sessions/:sessionId/seats`, ...admin, can("ticketing.inventory.read"), async (c) => {
     const sessionId = param(c, "sessionId");
-    if (!sessionId) return fail(c, 404, "session_not_found");
-    return c.json({ seats: await seating.listSessionSeats(deps.db, c.get("scope"), sessionId) });
+    const scope = c.get("scope");
+    if (!sessionId || !(await inScope("ticketing_sessions", sessionId, scope))) return fail(c, 404, "session_not_found");
+    return c.json({ seats: await seating.listSessionSeats(deps.db, scope, sessionId) });
   });
 
   app.get(`${ADMIN}/events/:eventId/sessions`, ...admin, can("ticketing.inventory.read"), async (c) => {
