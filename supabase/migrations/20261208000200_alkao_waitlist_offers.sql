@@ -3,7 +3,8 @@
 ALTER TABLE public.ticketing_waitlist
   ADD COLUMN ticket_type_id uuid,
   ADD COLUMN quantity integer NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 1000),
-  ADD COLUMN consent_at timestamptz NOT NULL DEFAULT now();
+  ADD COLUMN consent_at timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN offered_at timestamptz;
 
 ALTER TABLE public.ticketing_waitlist
   ADD CONSTRAINT ticketing_waitlist_ticket_type_fkey
