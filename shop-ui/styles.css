@@ -706,3 +706,14 @@ table.quote tr.total td { padding-top: 10px; border-top: 1px solid var(--soft-2)
 .terms-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 68ch; }
 .terms-list li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.55; }
 .terms-list .i { flex: none; width: 18px; height: 18px; margin-top: 3px; }
+
+
+/* Run 115 — buyer seat picker */
+.seat-picker { margin: 1.25rem 0; padding: 1rem; border: 1px solid var(--line, #d5deeb); border-radius: 1rem; background: var(--surface-soft, #f7f9fc); }
+.seat-picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.65rem, 1fr)); gap: .45rem; max-width: 34rem; margin: 1rem auto; }
+.seat-choice { display: grid; gap: .1rem; min-height: 3.1rem; padding: .35rem .2rem; border: 1px solid var(--line, #b8c5d6); border-radius: .55rem .55rem .35rem .35rem; background: var(--surface, #fff); color: var(--ink, #17243a); cursor: pointer; }
+.seat-choice span { font-size: .65rem; opacity: .7; }
+.seat-choice strong { font-size: .85rem; }
+.seat-choice.selected { border-color: var(--accent, #1769e0); background: var(--accent-soft, #e7f0ff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #1769e0) 24%, transparent); }
+.seat-choice:disabled { cursor: not-allowed; opacity: .35; text-decoration: line-through; }
+.seat-count { text-align: center; font-weight: 700; }
