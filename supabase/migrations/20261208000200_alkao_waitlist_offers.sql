@@ -87,7 +87,8 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$;
+$;
+REVOKE ALL ON FUNCTION alkao_private.waitlist_offer_paid() FROM PUBLIC;
 CREATE TRIGGER ticketing_waitlist_offer_paid
   AFTER UPDATE OF status ON public.ticketing_orders
   FOR EACH ROW EXECUTE FUNCTION alkao_private.waitlist_offer_paid();
