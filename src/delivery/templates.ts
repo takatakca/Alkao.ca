@@ -676,14 +676,15 @@ export function waitlistEmail(d: WaitlistEmailData): Content {
 
 export interface WaitlistOfferEmailData extends WaitlistEmailData {
   expiresAt: Date;
+  quantity: number;
 }
 
 export function waitlistOfferEmail(d: WaitlistOfferEmailData): Content {
   const english = d.language === "en";
   const title = english ? "Your reserved ticket is waiting" : "Votre billet réservé vous attend";
   const intro = english
-    ? `A ticket has been reserved for you for ${d.eventTitle} with ${d.brandName}.`
-    : `Un billet a été réservé pour vous pour ${d.eventTitle} avec ${d.brandName}.`;
+    ? `${d.quantity} ticket${d.quantity > 1 ? "s have" : " has"} been reserved for you for ${d.eventTitle} with ${d.brandName}.`
+    : `${d.quantity} billet${d.quantity > 1 ? "s ont" : " a"} été réservé${d.quantity > 1 ? "s" : ""} pour vous pour ${d.eventTitle} avec ${d.brandName}.`;
   const deadline = new Intl.DateTimeFormat(english ? "en-CA" : "fr-CA", {
     dateStyle: "full", timeStyle: "short", timeZone: "America/Toronto",
   }).format(d.expiresAt);
