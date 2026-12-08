@@ -1,8 +1,9 @@
-import type { TenantScope } from "../db/commerce.js";
+import { createHash, randomBytes } from "node:crypto";
+import { createHold, type TenantScope } from "../db/commerce.js";
 import { APPEARANCE_COLUMNS, appearanceOf, type LookRow } from "../db/appearance.js";
 import { withTransaction, type Db } from "../db/pool.js";
 import { EmailSendError, type EmailSender } from "./email.js";
-import { waitlistEmail } from "./templates.js";
+import { waitlistEmail, waitlistOfferEmail } from "./templates.js";
 
 /**
  * Run 71: the waitlist of sold-out sessions. A buyer leaves an address when a session is full;
@@ -23,7 +24,7 @@ const FREE_SEATS = `GREATEST(se.capacity - se.sold_count - (se.reserved_count - 
 export type JoinResult = "joined" | "session_not_found" | "session_not_full";
 
 /** Add an address to a full, upcoming session on sale. Joining twice changes nothing. */
-export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p: { email: string; language: "fr" | "en" }, now: Date): Promise<JoinResult> {
+export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p: { email: string; language: "fr" | "en"; ticketTypeId: string; quantity: number; consent: true }, now: Date): Promise<JoinResult> {
   return withTransaction(db, async (tx) => {
     const { rows } = await tx.query<{ event_id: string; free: number }>(
       `SELECT se.event_id, ${FREE_SEATS}::int AS free
@@ -35,11 +36,19 @@ export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p:
     const session = rows[0];
     if (!session) return "session_not_found";
     if (session.free > 0) return "session_not_full";
+    const { rows: types } = await tx.query<{ id: string; kind: string; active: boolean; pass: boolean; max_quantity: number }>(
+      `SELECT id, kind, active, pass, max_quantity FROM public.ticketing_ticket_types
+       WHERE id = $1 AND event_id = $2 AND client_id = $3 AND brand_id = $4`,
+      [p.ticketTypeId, session.event_id, s.clientId, s.brandId],
+    );
+    const type = types[0];
+    if (!type || type.kind !== "admission" || !type.active || type.pass || p.quantity > type.max_quantity) return "session_not_found";
     await tx.query(
-      `INSERT INTO public.ticketing_waitlist (client_id, brand_id, event_id, session_id, email, language, created_at, next_attempt_at)
-       VALUES ($1, $2, $3, $4, lower(btrim($5)), $6, $7, $7)
+      `INSERT INTO public.ticketing_waitlist
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, created_at, next_attempt_at)
+       VALUES ($1, $2, $3, $4, lower(btrim($5)), $6, $7, $8, $9, $9, $9)
        ON CONFLICT (session_id, email) WHERE status = 'waiting' DO NOTHING`,
-      [s.clientId, s.brandId, session.event_id, sessionId, p.email, p.language, now],
+      [s.clientId, s.brandId, session.event_id, sessionId, p.email, p.language, p.ticketTypeId, p.quantity, now],
     );
     return "joined";
   });
@@ -58,6 +67,141 @@ export async function waitingCounts(db: Db, s: TenantScope, eventId: string): Pr
 export interface WaitlistDeliveryConfig {
   sender: EmailSender;
   publicUrl: string;
+}
+
+export interface WaitlistOfferConfig extends WaitlistDeliveryConfig {
+  /** Explicit owner-approved feature switch. False by default; no offer e-mail is sent. */
+  enabled?: boolean;
+  offerMinutes?: number;
+}
+
+/**
+ * Issue one FIFO, time-limited offer at a time. The ordinary ALKAO hold trigger reserves the
+ * requested admission capacity atomically. The feature is deliberately opt-in and disabled
+ * unless an owner-approved SMTP sender is supplied.
+ */
+export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new Date(), limit = 50) {
+  const result = { offered: 0, expired: 0, retried: 0, failed: 0 };
+  if (cfg.enabled !== true) return result;
+  const offerMs = Math.max(5, Math.min(60, cfg.offerMinutes ?? 15)) * 60_000;
+
+  const { rows: expired } = await db.query<{ id: string; hold_id: string; waitlist_id: string; client_id: string; brand_id: string }>(
+    `SELECT id, hold_id, waitlist_id, client_id, brand_id FROM public.ticketing_waitlist_offers
+     WHERE status = 'offered' AND expires_at <= $1 ORDER BY expires_at, id LIMIT $2`,
+    [now, limit],
+  );
+  for (const offer of expired) {
+    await withTransaction(db, async (tx) => {
+      await tx.query(
+        `UPDATE public.ticketing_holds SET status = 'expired', closed_at = $1
+         WHERE id = $2 AND client_id = $3 AND brand_id = $4 AND status = 'active' AND expires_at <= $1`,
+        [now, offer.hold_id, offer.client_id, offer.brand_id],
+      );
+      await tx.query(
+        `UPDATE public.ticketing_waitlist_offers SET status = 'expired', resolved_at = $1
+         WHERE id = $2 AND status = 'offered'`,
+        [now, offer.id],
+      );
+      await tx.query(
+        `UPDATE public.ticketing_waitlist SET status = 'waiting', offered_at = NULL, next_attempt_at = $1
+         WHERE id = $2 AND status = 'offered'`,
+        [now, offer.waitlist_id],
+      );
+    });
+    result.expired++;
+  }
+
+  for (let i = 0; i < limit; i++) {
+    const outcome = await withTransaction(db, async (tx) => {
+      const { rows } = await tx.query<LookRow & {
+        id: string; email: string; language: "fr" | "en"; attempts: number; client_id: string; brand_id: string;
+        event_id: string; session_id: string; ticket_type_id: string; quantity: number; price_cents: number;
+        title: string; starts_at: Date; timezone: string | null; venue: string | null; city: string | null; brand_name: string;
+      }>(
+        `SELECT w.id, w.email, w.language, w.attempts, w.client_id, w.brand_id, w.event_id, w.session_id,
+                w.ticket_type_id, w.quantity, tt.price_cents, e.title, se.starts_at, v.timezone,
+                v.name AS venue, v.city, br.name AS brand_name, ${APPEARANCE_COLUMNS}
+         FROM public.ticketing_waitlist w
+         JOIN public.ticketing_sessions se ON se.id = w.session_id AND se.client_id = w.client_id AND se.brand_id = w.brand_id
+         JOIN public.ticketing_events e ON e.id = w.event_id AND e.client_id = w.client_id AND e.brand_id = w.brand_id
+         JOIN public.ticketing_venues v ON v.id = e.venue_id AND v.client_id = e.client_id AND v.brand_id = e.brand_id
+         JOIN public.ticketing_brands br ON br.id = w.brand_id AND br.client_id = w.client_id
+         JOIN public.ticketing_ticket_types tt ON tt.id = w.ticket_type_id AND tt.event_id = w.event_id
+           AND tt.client_id = w.client_id AND tt.brand_id = w.brand_id
+         LEFT JOIN public.ticketing_brand_settings bs ON bs.client_id = w.client_id AND bs.brand_id = w.brand_id
+         WHERE w.status = 'waiting' AND w.next_attempt_at <= $1 AND w.consent_at IS NOT NULL
+           AND se.status = 'on_sale' AND se.starts_at > $1 AND e.status = 'published'
+           AND tt.active AND tt.kind = 'admission' AND NOT tt.pass
+           AND ${FREE_SEATS} >= w.quantity
+         ORDER BY w.created_at, w.id LIMIT 1
+         FOR UPDATE OF w, se SKIP LOCKED`,
+        [now],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      const expiresAt = new Date(now.getTime() + offerMs);
+      const hold = await createHold(tx, {
+        clientId: row.client_id, brandId: row.brand_id, eventId: row.event_id, sessionId: row.session_id,
+        admissions: row.quantity,
+        items: [{ ticketTypeId: row.ticket_type_id, quantity: row.quantity, unitPriceCents: row.price_cents }],
+        expiresAt,
+      }, now);
+      const token = randomBytes(32).toString("base64url");
+      const tokenHash = createHash("sha256").update(token).digest("hex");
+      const { rows: offers } = await tx.query<{ id: string }>(
+        `INSERT INTO public.ticketing_waitlist_offers
+           (client_id, brand_id, event_id, session_id, waitlist_id, hold_id, token_hash, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [row.client_id, row.brand_id, row.event_id, row.session_id, row.id, hold.id, tokenHash, expiresAt],
+      );
+      const offerId = offers[0]!.id;
+      await tx.query(
+        `INSERT INTO public.ticketing_access_tokens (token_hash, client_id, brand_id, subject_type, subject_id, expires_at)
+         VALUES ($1,$2,$3,'hold',$4,$5)`,
+        [tokenHash, row.client_id, row.brand_id, hold.id, expiresAt],
+      );
+      await tx.query(
+        `UPDATE public.ticketing_waitlist SET status = 'offered', offered_at = $2 WHERE id = $1 AND status = 'waiting'`,
+        [row.id, now],
+      );
+      const locale = row.language === "en" ? "en-CA" : "fr-CA";
+      const shopUrl = new URL(
+        `/acheter/${row.client_id}/${row.brand_id}/${row.event_id}?waitlistOffer=${hold.id}&waitlistKey=${encodeURIComponent(token)}`,
+        cfg.publicUrl,
+      ).toString();
+      const content = waitlistOfferEmail({
+        language: row.language, brandName: row.brand_name, eventTitle: row.title,
+        when: new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short", timeZone: row.timezone || "America/Toronto" }).format(row.starts_at),
+        place: [row.venue, row.city].filter(Boolean).join(", ") || null,
+        shopUrl, expiresAt, look: appearanceOf(row),
+      });
+      try {
+        await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-waitlist-offer-${offerId}` });
+        return "offered" as const;
+      } catch (error) {
+        const retryable = error instanceof EmailSendError ? error.retryable : true;
+        const attempts = row.attempts + 1;
+        await tx.query(
+          `UPDATE public.ticketing_holds SET status = 'released', closed_at = $2 WHERE id = $1 AND status = 'active'`,
+          [hold.id, now],
+        );
+        await tx.query(
+          `UPDATE public.ticketing_waitlist_offers SET status = 'cancelled', resolved_at = $2 WHERE id = $1`,
+          [offerId, now],
+        );
+        await tx.query(
+          `UPDATE public.ticketing_waitlist SET status = $2, offered_at = NULL, attempts = $3, next_attempt_at = $4,
+             last_error = left($5, 500) WHERE id = $1`,
+          [row.id, retryable && attempts < MAX_ATTEMPTS ? "waiting" : "failed", attempts,
+            new Date(now.getTime() + backoffMs(attempts)), String((error as Error).message ?? error)],
+        );
+        return retryable && attempts < MAX_ATTEMPTS ? "retried" as const : "failed" as const;
+      }
+    });
+    if (!outcome) break;
+    result[outcome]++;
+  }
+  return result;
 }
 
 /** Expire what can no longer be served, purge old entries, then e-mail the people waiting for seats that are back. */
