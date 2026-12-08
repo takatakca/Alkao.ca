@@ -52,7 +52,8 @@ export async function requestTicketsEmail(tx: Tx, s: TenantScope, orderId: strin
   const { rows: queued } = await tx.query<{ id: string; attempts: number }>(
     `INSERT INTO public.ticketing_email_outbox (client_id, brand_id, event_id, order_id, kind)
      VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (order_id, kind, refund_id, change_id) DO UPDATE SET status = 'pending', next_attempt_at = now(), sent_at = NULL, last_error = NULL
+     ON CONFLICT (order_id, kind, refund_id, change_id) DO UPDATE SET status = 'pending', next_attempt_at = now(), sent_at = NULL, last_error = NULL,
+       delivery_generation = ticketing_email_outbox.delivery_generation + CASE WHEN ticketing_email_outbox.status = 'pending' THEN 0 ELSE 1 END
      WHERE ticketing_email_outbox.attempts < ${RESEND_LIMIT}
      RETURNING id, attempts`,
     [s.clientId, s.brandId, order.event_id, orderId, kind],
