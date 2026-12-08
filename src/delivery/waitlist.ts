@@ -49,7 +49,7 @@ export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p:
       `INSERT INTO public.ticketing_waitlist
          (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, created_at, next_attempt_at)
        VALUES ($1, $2, $3, $4, lower(btrim($5)), $6, $7, $8, $9, $9, $9)
-       ON CONFLICT (session_id, email) WHERE status = 'waiting' DO NOTHING`,
+       ON CONFLICT (session_id, email) WHERE status IN ('waiting', 'offered') DO NOTHING`,
       [s.clientId, s.brandId, session.event_id, sessionId, p.email, p.language, p.ticketTypeId, p.quantity, now],
     );
     return "joined";
