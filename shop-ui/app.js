@@ -1370,10 +1370,25 @@ function EventShop({ config }) {
   useEffect(() => {
     load();
     if (!DOOR) call(`/events`).then(setListing, () => setListing(null));
+    // Resume an explicitly offered, time-limited waitlist hold using its one-time bearer token.
+    const params = new URLSearchParams(location.search);
+    const offerHoldId = params.get("waitlistOffer");
+    const offerKey = params.get("waitlistKey");
+    if (offerHoldId && offerKey) {
+      call(`/holds/${offerHoldId}`, { headers: { "x-alkao-hold-token": offerKey } }).then(({ hold: offered }) => {
+        if (offered.status !== "active") throw new ApiError(409, "hold_not_active");
+        setHold({ ...offered, token: offerKey, expiresAtMs: Date.parse(offered.expiresAt), startedAtMs: Date.now() });
+        if (offered.buyerEmail) setBuyer((current) => ({ ...current, email: offered.buyerEmail }));
+      }).catch(setError);
+      params.delete("waitlistOffer");
+      params.delete("waitlistKey");
+      const clean = `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`;
+      history.replaceState(null, "", clean);
+    }
     // Back from Stripe without paying: offer to resume, or free the seats.
     const cancelled = /^#annule=([0-9a-f-]{36})$/.exec(location.hash)?.[1];
-    const s = cancelled && saved(cancelled);
-    if (s) setNotice({ holdId: cancelled, ...s });
+    const savedHold = cancelled && saved(cancelled);
+    if (savedHold) setNotice({ holdId: cancelled, ...savedHold });
     if (cancelled) history.replaceState(null, "", location.pathname);
   }, []);
 
