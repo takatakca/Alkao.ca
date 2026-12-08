@@ -189,9 +189,12 @@ const T = {
     waitTitle: "Séance complète ? Inscrivez-vous à la liste d'attente",
     waitLead: "Si des places se libèrent, nous vous écrivons une fois. Elles vont ensuite au premier qui achète.",
     waitSession: "Séance",
+    waitType: "Type de billet",
+    waitQuantity: "Quantité",
+    waitConsent: "J’accepte de recevoir une seule offre transactionnelle pour cette séance. Si je ne la prends pas avant l’échéance, la réservation sera libérée."
     waitEmail: "Votre courriel",
     waitSend: "M'avertir",
-    waitDone: "C'est noté. Vous recevrez un courriel si des places se libèrent pour cette séance.",
+    waitDone: "Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.",
     waitFree: "Des places viennent de se libérer : choisissez la séance ci-dessus.",
     findTitle: "Vous avez déjà acheté ? Retrouvez vos billets",
     findLead: "Nous les renvoyons à l'adresse utilisée pour l'achat.",
@@ -404,9 +407,12 @@ const T = {
     waitTitle: "Sold out? Join the waitlist",
     waitLead: "If seats open up, we write to you once. They then go to whoever buys first.",
     waitSession: "Session",
+    waitType: "Ticket type",
+    waitQuantity: "Quantity",
+    waitConsent: "I agree to receive one transactional reserved offer for this session. If I do not complete checkout before it expires, the reservation will be released."
     waitEmail: "Your email",
     waitSend: "Notify me",
-    waitDone: "Got it. You will receive an email if seats open up for this session.",
+    waitDone: "You are on the list. If a matching ticket becomes available, it will be temporarily reserved for you by email.",
     waitFree: "Seats have just opened up: choose the session above.",
     findTitle: "Already bought? Find your tickets",
     findLead: "We send them again to the address used for the purchase.",
@@ -1688,7 +1694,7 @@ function EventShop({ config }) {
             : ev.voucher && sessions.length === 1 && validity(sessions[0], tz) ? html`<p class="voucher-window"><${Icon} n="calendar" /><span>${validity(sessions[0], tz)}</span></p><p class="step-hint">${T.voucher.once}</p>`
             : DOOR ? html`<${TimeSlots} sessions=${sessions} tz=${tz} value=${sessionId} onPick=${setSessionId} />`
             : html`<${SessionCalendar} sessions=${sessions} tz=${tz} value=${sessionId} onPick=${setSessionId} />`}
-          ${!DOOR && !passMode && sessions.some((s) => s.available === 0) && html`<${Waitlist} sessions=${sessions.filter((s) => s.available === 0)} tz=${tz} onFree=${load} />`}
+          ${!DOOR && !passMode && sessions.some((s) => s.available === 0) && html`<${Waitlist} sessions=${sessions.filter((s) => s.available === 0)} ticketTypes=${data.ticketTypes.filter((t) => t.kind === "admission" && !t.pass)} tz=${tz} onFree=${load} />`}
         </div>
         ${sessions.length > 0 && html`<div class=${`step${sessionId ? "" : " is-idle"}`}>
           <h3 class="step-title">${stepNo(2)}${ev.voucher ? T.voucher.step2 : T.step2}</h3>
@@ -1776,39 +1782,43 @@ function SaleWindow({ closed, opensAt, tz, eventId, presale, onPresale }) {
 }
 
 // ── Run 71: a sold-out session's waitlist: one e-mail when seats come back ──
-function Waitlist({ sessions, tz, onFree }) {
+function Waitlist({ sessions, ticketTypes, tz, onFree }) {
   const [sessionId, setSessionId] = useState(sessions[0]?.id ?? "");
   const [email, setEmail] = useState("");
+  const [ticketTypeId, setTicketTypeId] = useState(ticketTypes[0]?.id ?? "");
+  const [quantity, setQuantity] = useState(1);
+  const [consent, setConsent] = useState(false);
   const [state, setState] = useState(null);
   const [open, setOpen] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     setState("busy");
     try {
-      await call(`/sessions/${sessionId}/waitlist`, { method: "POST", body: { email: email.trim(), language: LANG === "en" ? "en" : "fr" } });
+      await call(`/sessions/${sessionId}/waitlist`, { method: "POST", body: { email: email.trim(), language: LANG === "en" ? "en" : "fr", ticketTypeId, quantity, consent } });
       setState("sent");
     } catch (err) {
       if (err.code === "session_not_full") { setState("free"); onFree(); } else setState({ error: err });
     }
   };
-  // Run 90: folded under its title until the buyer asks for it.
+  if (!ticketTypes.length) return null;
   return html`<section class=${`waitlist${open ? " open" : ""}`} aria-labelledby="wait-title">
     <h4 id="wait-title"><button type="button" class="wait-toggle" aria-expanded=${open ? "true" : "false"} aria-controls="wait-body" onClick=${() => setOpen(!open)}>${T.waitTitle}<${Icon} n="right" cls="i chev" /></button></h4>
     <div id="wait-body" class="wait-body" hidden=${!open}>
     ${state === "sent" ? html`<div class="alert ok" role="status">${T.waitDone}</div>` : html`
       <p class="muted">${T.waitLead}</p>
       <form onSubmit=${submit}>
-        ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => setSessionId(e.target.value)}>
-          ${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
+        ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => setSessionId(e.target.value)}>${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
+        <label>${T.waitType}<select required value=${ticketTypeId} onChange=${(e) => setTicketTypeId(e.target.value)}>${ticketTypes.map((t) => html`<option value=${t.id}>${t.name}</option>`)}</select></label>
+        <label>${T.waitQuantity}<input type="number" min="1" max="10" required value=${quantity} onInput=${(e) => setQuantity(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
         <label>${T.waitEmail}<input type="email" required autocomplete="email" value=${email} onInput=${(e) => setEmail(e.target.value)} /></label>
-        <button type="submit" class="btn-ghost" disabled=${state === "busy"}>${T.waitSend}</button>
+        <label class="wait-consent"><input type="checkbox" required checked=${consent} onChange=${(e) => setConsent(e.target.checked)} /> ${T.waitConsent}</label>
+        <button type="submit" class="btn-ghost" disabled=${state === "busy" || !ticketTypeId || !consent}>${T.waitSend}</button>
       </form>`}
     </div>
     ${state === "free" && html`<div class="alert" role="status">${T.waitFree}</div>`}
     ${state?.error && html`<div class="alert bad" role="alert">${errText(state.error)}</div>`}
   </section>`;
 }
-
 // ── Run 27: lost the email? The tickets are sent again to the same address ──
 function FindTickets() {
   const [email, setEmail] = useState("");
