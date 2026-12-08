@@ -995,7 +995,8 @@ function ReturnOfferPicker({ api, base, eventId }) {
   const r = state.data?.returnOffer;
   const value = (p) => (p.kind === "percent" ? `−${p.percent} %` : `−${money(p.amountCents)}`);
   const current = picked ?? r?.promoCodeId ?? "";
-  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);\n  const save = async (e) => {
+  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);\n  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);
+  const save = async (e) => {
     e.preventDefault(); setError(null); setSaved(false);
     try { await api(`${base}/events/${eventId}/return-offer`, { method: "PUT", body: { promoCodeId: current || null } }); setSaved(true); setPicked(null); reload(); } catch (err) { setError(err); }
   };
@@ -1254,7 +1255,7 @@ function SeatingEditor({ api, base, eventId, sessions }) {
     try {
       const seats = preview.flatMap((r) => r.seats.map((s) => ({ section, rowLabel: r.row, seatLabel: s.label, x: s.x, y: s.y })));
       const result = await api(`${base}/events/${eventId}/seating-plan`, { method: "PUT", body: { name, seats } });
-      for (const session of sessions ?? []) {
+      for (const session of eligibleSessions) {
         await api(`${base}/sessions/${session.id}/seating-plan`, {
           method: "PUT", body: { seatingPlanId: selected.includes(session.id) ? result.planId : null },
         });
