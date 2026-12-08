@@ -1,5 +1,14 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-08 08:02 EST
+
+- Resume PR #128 `taktak/waitlist-reoffer-120`; current code head at time of note: `c9e7f52025813aede20a715210bf1262d3598cfb`. CI #48065241829 in progress: `npm ci`, Chromium, typecheck, migration check, secrets, Docker/catalog all SUCCESS; `npm test` not yet certified.
+- Two earlier CI failures were SQL authoring issues in the new migration; current file has one clean schema definition and `$waitlist delimiters. Do not infer CI success until run completes.
+- PR #127 seat display and offline scan are already certified by #48015461853 on `54927367`; do not redo.
+- No merges, deployments, production migrations, SMTP/email, SMS, payments or Coolify actions. Both waitlist mail paths are off by default.
+- Next: finish CI; fix failures; add race/idempotency, tenant-scope, retention/erasure coverage; complete full browser offer/decline/withdraw E2E and operations history UI; then re-evaluate #120. #119 is Matt/operator-only.
+
+
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 
 - **High, fixed:** `/health/container` used to answer 200 whenever the database was down, so a new build with a broken migration, started during a blink, could replace a healthy container. Now it answers 200 with the database down only once this process has seen its schema (`schemaConfirmed` in `createApp`) and no startup migration is pending.
