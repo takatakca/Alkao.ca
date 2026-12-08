@@ -9,6 +9,7 @@ let db: TestDatabase;
 let seed: Awaited<ReturnType<typeof seedTwoTenants>>;
 let seatId: string;
 let sessionId: string;
+let passSessionId: string;
 const scope = () => ({ clientId: seed.havana.clientId, brandId: seed.havana.brandId });
 
 beforeAll(async () => {
@@ -32,6 +33,12 @@ beforeAll(async () => {
   await db.pool.query(
     `UPDATE public.ticketing_sessions SET seating_plan_id=$2 WHERE id=$1`, [sessionId, plans[0]!.id],
   );
+  const { rows: passRows } = await db.pool.query<{ id: string }>(
+    `INSERT INTO public.ticketing_sessions(client_id,brand_id,event_id,starts_at,capacity,status,seating_plan_id)
+     VALUES($1,$2,$3,now()+interval '46 days',50,'on_sale',$4) RETURNING id`,
+    [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, plans[0]!.id],
+  );
+  passSessionId = passRows[0]!.id;
   const { rows } = await db.pool.query<{ id: string }>(
     `INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y)
      VALUES($1,$2,$3,$4,'Main','A','1',100,100) RETURNING id`,
@@ -78,6 +85,31 @@ describe("assigned seating", () => {
       [sessionId, seatId],
     );
     expect(rows[0]?.n).toBe(1);
+  });
+
+  it("reserves and releases the selected seat on every festival-pass session", async () => {
+    const hold = await withTransaction(db.pool, async (tx) => {
+      const created = await createHold(tx, {
+        ...scope(), eventId: seed.havana.eventId, sessionId, passSessionIds: [passSessionId],
+        admissions: 1, items: [{ ticketTypeId: seed.havana.types.find((t) => t.kind === "admission")!.id, quantity: 1, unitPriceCents: 1500 }],
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await reserveHoldSeats(tx, scope(), created.id, [seatId]);
+      return created;
+    });
+    const { rows } = await db.pool.query(
+      `SELECT session_id AS "sessionId", status FROM public.ticketing_seat_reservations
+        WHERE hold_id=$1 ORDER BY session_id`, [hold.id],
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.sessionId).sort()).toEqual([sessionId, passSessionId].sort());
+    expect(rows.every((r) => r.status === "held")).toBe(true);
+    await db.pool.query(`UPDATE public.ticketing_holds SET status='released' WHERE id=$1`, [hold.id]);
+    const { rows: released } = await db.pool.query(
+      `SELECT status FROM public.ticketing_seat_reservations WHERE hold_id=$1`, [hold.id],
+    );
+    expect(released).toHaveLength(2);
+    expect(released.every((r) => r.status === "released")).toBe(true);
   });
 
   it("does not accept a seat from another tenant or seating plan", async () => {
