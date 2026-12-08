@@ -18,7 +18,7 @@ function manifest() {
     format: "alkao.scanner.v1",
     validUntil: new Date(now + 600_000).toISOString(),
     keys: [{ kid, publicKey }],
-    credentials: [{ qrId, ticketTypeName: "Admission générale" }],
+    credentials: [{ qrId, ticketTypeName: "Admission générale", seat: { section: "Balcon", rowLabel: "B", seatLabel: "12" } }],
     revoked: [],
     admitted: [],
     session: { admission: {
@@ -59,9 +59,13 @@ describe("Run 83: offline admissions must verify Ed25519", () => {
   it("admits a correctly signed QR once, rejects revoked QR from a refreshed manifest", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const store = newOfflineStore(manifest(), now);
-    expect((await offlineScan(store, payload, now)).result).toBe("admitted");
+    expect(await offlineScan(store, payload, now)).toMatchObject({
+      result: "admitted", ticket: { seat: { section: "Balcon", rowLabel: "B", seatLabel: "12" } },
+    });
     expect(store.localAdmitted).toEqual([qrId]);
-    expect((await offlineScan(store, payload, now + 1000)).result).toBe("already_admitted");
+    expect(await offlineScan(store, payload, now + 1000)).toMatchObject({
+      result: "already_admitted", ticket: { seat: { section: "Balcon", rowLabel: "B", seatLabel: "12" } },
+    });
     const latest = manifest();
     latest.revoked.push({ qrId } as never);
     const afterTransfer = newOfflineStore(latest, now);
