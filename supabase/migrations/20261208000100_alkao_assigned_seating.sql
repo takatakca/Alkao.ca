@@ -27,6 +27,7 @@ CREATE TABLE public.ticketing_seats (
   seat_label text NOT NULL CHECK (length(btrim(seat_label)) BETWEEN 1 AND 24),
   x numeric(8,3) NOT NULL CHECK (x BETWEEN 0 AND 1000),
   y numeric(8,3) NOT NULL CHECK (y BETWEEN 0 AND 1000),
+  active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ticketing_seats_plan_fkey FOREIGN KEY (seating_plan_id, event_id, client_id, brand_id)
     REFERENCES public.ticketing_seating_plans (id, event_id, client_id, brand_id) ON DELETE RESTRICT,
@@ -85,6 +86,9 @@ BEGIN
    FOR UPDATE;
   IF plan_id IS NULL OR plan_id <> NEW.seating_plan_id THEN
     RAISE EXCEPTION 'session_seating_plan_mismatch' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.ticketing_seats seat WHERE seat.id=NEW.seat_id AND seat.active) THEN
+    RAISE EXCEPTION 'seat_not_available' USING ERRCODE = 'check_violation';
   END IF;
   SELECT h.status, h.session_id INTO hold_status, hold_session
     FROM public.ticketing_holds h
