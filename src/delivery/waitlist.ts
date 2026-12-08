@@ -30,19 +30,21 @@ export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p:
       `SELECT se.event_id, ${FREE_SEATS}::int AS free
        FROM public.ticketing_sessions se
        JOIN public.ticketing_events e ON e.id = se.event_id AND e.client_id = se.client_id AND e.brand_id = se.brand_id
-       WHERE se.id = $2 AND se.client_id = $3 AND se.brand_id = $4 AND se.status = 'on_sale' AND se.starts_at > $1 AND e.status = 'published'`,
+       WHERE se.id = $2 AND se.client_id = $3 AND se.brand_id = $4 AND se.status = 'on_sale' AND se.starts_at > $1 AND e.status = 'published'
+         AND (e.sales_open_at IS NULL OR e.sales_open_at <= $1) AND (e.sales_close_at IS NULL OR e.sales_close_at > $1)`,
       [now, sessionId, s.clientId, s.brandId],
     );
     const session = rows[0];
     if (!session) return "session_not_found";
     if (session.free > 0) return "session_not_full";
-    const { rows: types } = await tx.query<{ id: string; kind: string; active: boolean; pass: boolean; max_quantity: number }>(
-      `SELECT id, kind, active, pass, max_quantity FROM public.ticketing_ticket_types
+    const { rows: types } = await tx.query<{ id: string; kind: string; active: boolean; pass: boolean; min_quantity: number; max_quantity: number; sales_start_at: Date | null; sales_end_at: Date | null }>(
+      `SELECT id, kind, active, pass, min_quantity, max_quantity, sales_start_at, sales_end_at FROM public.ticketing_ticket_types
        WHERE id = $1 AND event_id = $2 AND client_id = $3 AND brand_id = $4`,
       [p.ticketTypeId, session.event_id, s.clientId, s.brandId],
     );
     const type = types[0];
-    if (!type || type.kind !== "admission" || !type.active || type.pass || p.quantity > type.max_quantity) return "session_not_found";
+    if (!type || type.kind !== "admission" || !type.active || type.pass || p.quantity < type.min_quantity || p.quantity > type.max_quantity
+      || (type.sales_start_at && type.sales_start_at > now) || (type.sales_end_at && type.sales_end_at <= now)) return "session_not_found";
     await tx.query(
       `INSERT INTO public.ticketing_waitlist
          (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, created_at, next_attempt_at)
