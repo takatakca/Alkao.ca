@@ -490,12 +490,26 @@ export function createApp(deps: AppDeps) {
     const body = api.WaitlistJoin.parse(await readJson(c));
     if (!waitlistByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) return fail(c, 429, "rate_limited");
     const result = await waitlist.joinWaitlist(deps.db, scope, sessionId, body, now());
-    if (result === "session_not_found") return fail(c, 404, "session_not_found");
-    // Seats are there: buy them instead (availability is public).
-    if (result === "session_not_full") return fail(c, 409, "session_not_full");
-    return c.json({ ok: true }, 202);
+    if (result.status === "session_not_found") return fail(c, 404, "session_not_found");
+    if (result.status === "session_not_full") return fail(c, 409, "session_not_full");
+    return c.json({ ok: true, ...(result.manageToken ? { manageToken: result.manageToken } : {}) }, 202);
   });
 
+  // One-time browser-held token lets the registrant withdraw while still waiting.
+  app.post(`${PUBLIC}/sessions/:sessionId/waitlist/withdraw`, publicGate, async (c) => {
+    const scope = c.get("scope");
+    const sessionId = param(c, "sessionId");
+    const token = c.req.header("x-alkao-waitlist-manage-token") ?? "";
+    if (!sessionId || !token || token.length > 100) return fail(c, 404, "waitlist_entry_not_found");
+    const result = await deps.db.query(
+      `UPDATE public.ticketing_waitlist SET status = 'withdrawn', manage_token_hash = NULL
+       WHERE session_id = $1 AND client_id = $2 AND brand_id = $3
+         AND manage_token_hash = $4 AND status = 'waiting' RETURNING id`,
+      [sessionId, scope.clientId, scope.brandId, sha256(token)],
+    );
+    if (!result.rowCount) return fail(c, 409, "waitlist_entry_not_withdrawable");
+    return c.body(null, 204);
+  });
   // Run 27: a buyer who lost the email asks for their tickets again. The answer is the same
   // whether or not the address has orders, so it reveals nothing about who bought.
   app.post(`${PUBLIC}/tickets/resend`, publicGate, async (c) => {
