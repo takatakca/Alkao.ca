@@ -995,7 +995,7 @@ function ReturnOfferPicker({ api, base, eventId }) {
   const r = state.data?.returnOffer;
   const value = (p) => (p.kind === "percent" ? `−${p.percent} %` : `−${money(p.amountCents)}`);
   const current = picked ?? r?.promoCodeId ?? "";
-  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);\n  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);
+  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);
   const save = async (e) => {
     e.preventDefault(); setError(null); setSaved(false);
     try { await api(`${base}/events/${eventId}/return-offer`, { method: "PUT", body: { promoCodeId: current || null } }); setSaved(true); setPicked(null); reload(); } catch (err) { setError(err); }
