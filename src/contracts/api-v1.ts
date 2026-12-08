@@ -611,6 +611,9 @@ export const NewsletterSignup = z.object({
 export const WaitlistJoin = z.object({
   email: z.string().trim().max(320).pipe(z.email()),
   language: z.enum(["fr", "en"]).default("fr"),
+  ticketTypeId: z.uuid(),
+  quantity: z.number().int().min(1).max(10).default(1),
+  consent: z.literal(true),
 });
 export const NewsletterSettings = z.object({
   rewardCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,32}$/).nullable(),
