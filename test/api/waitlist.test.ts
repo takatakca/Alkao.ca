@@ -127,6 +127,42 @@ describe("waitlist of a sold-out session", () => {
     await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
     await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
   });
+  it("lets an offer recipient decline securely and releases capacity to the next FIFO entry", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "decline@example.test");
+    await join(sessionId, "next@example.test");
+    await open(sessionId, 1);
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1 });
+    const { rows: offers } = await db.pool.query<{ id: string; hold_id: string }>(
+      `SELECT id, hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = 'offered'`, [sessionId],
+    );
+    const url = new URL(/https:\/\/[^\\s]+/.exec(outbox.sent[0]!.text)![0]);
+    const token = url.searchParams.get("waitlistKey")!;
+    const response = await call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/waitlist-offers/${offers[0]!.id}/decline`, {
+      headers: { "x-alkao-waitlist-token": token },
+    });
+    expect(response.status).toBe(204);
+    const released = await db.pool.query(`SELECT status FROM public.ticketing_holds WHERE id = $1`, [offers[0]!.hold_id]);
+    expect(released.rows[0].status).toBe("released");
+    expect(await offerWaitlists(db.pool, cfg, new Date(now.getTime() + 1000))).toMatchObject({ offered: 1 });
+    const statuses = await db.pool.query(`SELECT email, status FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at`, [sessionId]);
+    expect(statuses.rows).toEqual([{ email: "decline@example.test", status: "declined" }, { email: "next@example.test", status: "offered" }]);
+    const { rows: held } = await db.pool.query<{ id: string }>(`SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
   it("expires entries of a session that started or was cancelled, and forgets them after 30 days", async () => {
     const s = seed.havana.sessionId;
     const { rows } = await db.pool.query<{ starts_at: Date }>(`SELECT starts_at FROM public.ticketing_sessions WHERE id = $1`, [s]);
