@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
-import { notifyWaitlists } from "../../src/delivery/waitlist.js";
+import { notifyWaitlists, offerWaitlists } from "../../src/delivery/waitlist.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { seedTwoTenants, type SeedResult } from "../helpers/seed.js";
@@ -93,6 +93,28 @@ describe("waitlist of a sold-out session", () => {
     expect((await entries(s)).filter((e) => e.status === "waiting")).toHaveLength(1);
   });
 
+  it("reserves one FIFO offer per session and advances to the next person after expiry", async () => {
+    const sessionId = seed.havana.sessionId;
+    await fill(sessionId);
+    expect((await join(sessionId, "first@example.test")).status).toBe(202);
+    expect((await join(sessionId, "second@example.test")).status).toBe(202);
+    await open(sessionId, 1);
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1, expired: 0 });
+    expect(outbox.sent).toHaveLength(1);
+    expect(outbox.sent[0]!.to).toBe("first@example.test");
+    expect(outbox.sent[0]!.text).toContain("a été réservé pour vous");
+    const first = await db.pool.query(`SELECT w.email, w.status, o.status AS offer_status, h.status AS hold_status
+      FROM public.ticketing_waitlist w JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id
+      JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE w.session_id = $1 ORDER BY w.created_at LIMIT 1`, [sessionId]);
+    expect(first.rows[0]).toMatchObject({ email: "first@example.test", status: "offered", offer_status: "offered", hold_status: "active" });
+    const next = new Date(now.getTime() + 16 * 60_000);
+    expect(await offerWaitlists(db.pool, cfg, next)).toMatchObject({ offered: 1, expired: 1 });
+    expect(outbox.sent.map((m) => m.to)).toEqual(["first@example.test", "second@example.test"]);
+    const statuses = await db.pool.query(`SELECT email, status FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at`, [sessionId]);
+    expect(statuses.rows).toEqual([{ email: "first@example.test", status: "expired" }, { email: "second@example.test", status: "offered" }]);
+  });
   it("expires entries of a session that started or was cancelled, and forgets them after 30 days", async () => {
     const s = seed.havana.sessionId;
     const { rows } = await db.pool.query<{ starts_at: Date }>(`SELECT starts_at FROM public.ticketing_sessions WHERE id = $1`, [s]);
