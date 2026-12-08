@@ -85,6 +85,10 @@ describe("assigned seating", () => {
       [sessionId, seatId],
     );
     expect(rows[0]?.n).toBe(1);
+    const winner = results.find((r) => r.status === "fulfilled");
+    if (winner?.status === "fulfilled") {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status='released' WHERE id=$1`, [winner.value.id]);
+    }
   });
 
   it("reserves and releases the selected seat on every festival-pass session", async () => {
