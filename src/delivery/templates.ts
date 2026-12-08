@@ -695,7 +695,7 @@ export function waitlistOfferEmail(d: WaitlistOfferEmailData): Content {
     ? "You receive this transactional message because you explicitly joined this session's waitlist. No marketing messages are included."
     : "Vous recevez ce message transactionnel parce que vous avez explicitement rejoint la liste d'attente de cette séance. Aucun message marketing n'est inclus.";
   const where = [d.when, d.place].filter(Boolean).join(" · ");
-  const text = [intro, "", where, "", instruction, "", `${buttonText}: ${d.shopUrl}`, "", reason].join("\\n");
+  const text = [intro, "", where, "", instruction, "", `${buttonText}: ${d.shopUrl}`, "", reason].join("\n");
   const html = layout(d.language, d.brandName, title, [
     paragraph(`${esc(intro)}<br><strong>${esc(where)}</strong>`),
     paragraph(esc(instruction)),
