@@ -21,7 +21,7 @@ const FREE_SEATS = `GREATEST(se.capacity - se.sold_count - (se.reserved_count - 
   SELECT sum(p.quantity) FROM public.ticketing_hold_pass_seats p JOIN public.ticketing_holds h ON h.id = p.hold_id
   WHERE p.session_id = se.id AND h.status = 'active' AND h.expires_at <= $1), 0)), 0)`;
 
-export type JoinResult = "joined" | "session_not_found" | "session_not_full";
+export type JoinResult = { status: "joined"; manageToken?: string } | { status: "session_not_found" } | { status: "session_not_full" };
 
 /** Add an address to a full, upcoming session on sale. Joining twice changes nothing. */
 export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p: { email: string; language: "fr" | "en"; ticketTypeId: string; quantity: number; consent: true }, now: Date): Promise<JoinResult> {
@@ -35,8 +35,8 @@ export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p:
       [now, sessionId, s.clientId, s.brandId],
     );
     const session = rows[0];
-    if (!session) return "session_not_found";
-    if (session.free > 0) return "session_not_full";
+    if (!session) return { status: "session_not_found" };
+    if (session.free > 0) return { status: "session_not_full" };
     const { rows: types } = await tx.query<{ id: string; kind: string; active: boolean; pass: boolean; min_quantity: number; max_quantity: number; sales_start_at: Date | null; sales_end_at: Date | null }>(
       `SELECT id, kind, active, pass, min_quantity, max_quantity, sales_start_at, sales_end_at FROM public.ticketing_ticket_types
        WHERE id = $1 AND event_id = $2 AND client_id = $3 AND brand_id = $4`,
@@ -44,18 +44,20 @@ export async function joinWaitlist(db: Db, s: TenantScope, sessionId: string, p:
     );
     const type = types[0];
     if (!type || type.kind !== "admission" || !type.active || type.pass || p.quantity < type.min_quantity || p.quantity > type.max_quantity
-      || (type.sales_start_at && type.sales_start_at > now) || (type.sales_end_at && type.sales_end_at <= now)) return "session_not_found";
-    await tx.query(
+      || (type.sales_start_at && type.sales_start_at > now) || (type.sales_end_at && type.sales_end_at <= now)) return { status: "session_not_found" };
+    const manageToken = randomBytes(32).toString("base64url");
+    const manageHash = createHash("sha256").update(manageToken).digest("hex");
+    const inserted = await tx.query<{ id: string }>(
       `INSERT INTO public.ticketing_waitlist
-         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, created_at, next_attempt_at)
-       VALUES ($1, $2, $3, $4, lower(btrim($5)), $6, $7, $8, $9, $9, $9)
-       ON CONFLICT (session_id, email) WHERE status IN ('waiting', 'offered') DO NOTHING`,
-      [s.clientId, s.brandId, session.event_id, sessionId, p.email, p.language, p.ticketTypeId, p.quantity, now],
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, manage_token_hash, created_at, next_attempt_at)
+       VALUES ($1, $2, $3, $4, lower(btrim($5)), $6, $7, $8, $9, $10, $9, $9)
+       ON CONFLICT (session_id, email) WHERE status IN ('waiting', 'offered') DO NOTHING
+       RETURNING id`,
+      [s.clientId, s.brandId, session.event_id, sessionId, p.email, p.language, p.ticketTypeId, p.quantity, now, manageHash],
     );
-    return "joined";
+    return { status: "joined", ...(inserted.rowCount ? { manageToken } : {}) };
   });
 }
-
 /** How many people wait for each session of an event (for /ops). */
 export async function waitingCounts(db: Db, s: TenantScope, eventId: string): Promise<Map<string, number>> {
   const { rows } = await db.query<{ session_id: string; n: number }>(
