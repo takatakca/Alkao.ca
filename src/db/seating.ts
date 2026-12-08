@@ -18,7 +18,7 @@ export async function getEventSeatingPlan(db: Db, scope: SeatScope, eventId: str
   const { rows: seats } = await db.query(
     `SELECT id, section, row_label AS "rowLabel", seat_label AS "seatLabel", x, y
        FROM public.ticketing_seats
-      WHERE seating_plan_id = $1 AND event_id = $2 AND client_id = $3 AND brand_id = $4
+      WHERE seating_plan_id = $1 AND event_id = $2 AND client_id = $3 AND brand_id = $4 AND active
       ORDER BY section, row_label, seat_label`,
     [plan.id, eventId, scope.clientId, scope.brandId],
   );
@@ -57,16 +57,23 @@ export async function saveEventSeatingPlan(tx: Tx, scope: SeatScope, eventId: st
   );
   if (assigned.length) throw new DomainError("seating_plan_locked_by_sales");
   // Replace the editable layout while preserving seat identities referenced by reservation history.
+  const codes = input.seats.map((seat) => `${seat.section}\u001f${seat.rowLabel}\u001f${seat.seatLabel}`);
+  await tx.query(
+    `UPDATE public.ticketing_seats s SET active=false
+      WHERE s.seating_plan_id=$1 AND s.client_id=$2 AND s.brand_id=$3 AND s.event_id=$4
+        AND NOT (s.section || chr(31) || s.row_label || chr(31) || s.seat_label = ANY($5::text[]))`,
+    [planId, scope.clientId, scope.brandId, eventId, codes],
+  );
   await tx.query(
     `DELETE FROM public.ticketing_seats s WHERE s.seating_plan_id=$1 AND s.client_id=$2 AND s.brand_id=$3 AND s.event_id=$4
-      AND NOT EXISTS (SELECT 1 FROM public.ticketing_seat_reservations r WHERE r.seat_id=s.id)`,
+      AND NOT s.active AND NOT EXISTS (SELECT 1 FROM public.ticketing_seat_reservations r WHERE r.seat_id=s.id)`,
     [planId, scope.clientId, scope.brandId, eventId],
   );
   for (const seat of input.seats) {
     await tx.query(
       `INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       ON CONFLICT (seating_plan_id,section,row_label,seat_label) DO UPDATE SET x=EXCLUDED.x,y=EXCLUDED.y`,
+       ON CONFLICT (seating_plan_id,section,row_label,seat_label) DO UPDATE SET x=EXCLUDED.x,y=EXCLUDED.y,active=true`,
       [planId, scope.clientId, scope.brandId, eventId, seat.section, seat.rowLabel, seat.seatLabel, seat.x, seat.y],
     );
   }
@@ -153,7 +160,7 @@ export async function reserveHoldSeats(tx: Tx, scope: SeatScope, holdId: string,
   const { rows: selected } = await tx.query(
     `SELECT id FROM public.ticketing_seats WHERE seating_plan_id=$${unique.length + 1}
        AND event_id=$${unique.length + 2} AND client_id=$${unique.length + 3} AND brand_id=$${unique.length + 4}
-       AND id IN (SELECT seat_id FROM (VALUES ${placeholders}) v(seat_id)) FOR UPDATE`,
+       AND active AND id IN (SELECT seat_id FROM (VALUES ${placeholders}) v(seat_id)) FOR UPDATE`,
     [...unique, hold.seatingPlanId, hold.eventId, scope.clientId, scope.brandId],
   );
   if (selected.length !== unique.length) throw new DomainError("seat_not_found");
