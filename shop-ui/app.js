@@ -1642,6 +1642,7 @@ function EventShop({ config }) {
             <button type="submit" class="cta wide" disabled=${busy}>${busy && html`<span class="spin" aria-hidden="true"></span>`}${q.totalCents === 0 ? T.getFree : T.pay(money(q.totalCents))}</button>
             ${q.totalCents > 0 && html`<p class="secure"><${Icon} n="lock" />${T.stripe}</p>`}
             <button type="button" class="link-btn change" disabled=${busy} onClick=${async () => { await release(hold); setHold(null); load(); }}><${Icon} n="left" />${T.change}</button>
+            ${hold.waitlistOfferId && html`<button type="button" class="link-btn change" disabled=${busy} onClick=${declineOffer}>${T.waitDecline}</button>`}
           </form>
         </section>
         <aside class="card co-sum" aria-labelledby="sum-title">
