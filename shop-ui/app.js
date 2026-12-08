@@ -194,6 +194,7 @@ const T = {
     waitConsent: "J’accepte de recevoir une seule offre transactionnelle pour cette séance. Si je ne la prends pas avant l’échéance, la réservation sera libérée."
     waitEmail: "Votre courriel",
     waitSend: "M'avertir",
+    waitDecline: "Je ne souhaite plus cette place",
     waitDone: "Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.",
     waitFree: "Des places viennent de se libérer : choisissez la séance ci-dessus.",
     findTitle: "Vous avez déjà acheté ? Retrouvez vos billets",
@@ -412,6 +413,7 @@ const T = {
     waitConsent: "I agree to receive one transactional reserved offer for this session. If I do not complete checkout before it expires, the reservation will be released."
     waitEmail: "Your email",
     waitSend: "Notify me",
+    waitDecline: "Decline this reserved ticket",
     waitDone: "You are on the list. If a matching ticket becomes available, it will be temporarily reserved for you by email.",
     waitFree: "Seats have just opened up: choose the session above.",
     findTitle: "Already bought? Find your tickets",
@@ -1568,6 +1570,16 @@ function EventShop({ config }) {
   const pay = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { await checkout(hold, buyer); } catch (err) { setError(err); setBusy(false); }
+  };
+  const declineOffer = async () => {
+    if (!hold?.waitlistOfferId) return;
+    setBusy(true); setError(null);
+    try {
+      await call(`/waitlist-offers/${hold.waitlistOfferId}/decline`, { method: "POST", headers: { "x-alkao-waitlist-token": hold.token } });
+      setHold(null);
+      load();
+    } catch (err) { setError(err); }
+    finally { setBusy(false); }
   };
   // Run 90: share the page (never the door-sale or campaign address).
   const share = async () => {
