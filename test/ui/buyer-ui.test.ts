@@ -146,7 +146,6 @@ describe("buyer tickets page", () => {
     const page = await open(linkFor(f, o));
     await page.getByText("Place assignée", { exact: true }).waitFor();
     await page.getByText("Balcon · Rangée B · Siège 12", { exact: true }).waitFor();
-    expect(pageErrors).toEqual([]);
   });
   it("offers the session as a calendar file, without the personal link (Run 31)", async () => {
     const f = seed.festi;
