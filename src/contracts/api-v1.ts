@@ -47,7 +47,7 @@ export const SaveSeatingPlan = z.object({
     seatLabel: z.string().trim().min(1).max(24),
     x: z.number().min(0).max(1000),
     y: z.number().min(0).max(1000),
-  })).max(1000),
+  })).min(1).max(1000),
 });
 export const AssignSeatingPlan = z.object({ seatingPlanId: id.nullable() });
 
