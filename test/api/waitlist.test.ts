@@ -19,8 +19,12 @@ let seed: SeedResult;
 let app: TestApp;
 let outbox: Outbox;
 const notify = (at = new Date()) => notifyWaitlists(db.pool, { sender: outbox, publicUrl: "https://billets.alkao.test" }, at);
-const join = (sessionId: string, email: string, language = "fr") =>
-  call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/sessions/${sessionId}/waitlist`, { body: { email, language } });
+const join = (sessionId: string, email: string, language = "fr") => {
+  const ticketType = seed.havana.types.find((t) => t.kind === "admission")!;
+  return call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/sessions/${sessionId}/waitlist`, {
+    body: { email, language, ticketTypeId: ticketType.id, quantity: 1, consent: true },
+  });
+};
 const entries = async (sessionId: string) =>
   (await db.pool.query<{ email: string; status: string; language: string }>(
     `SELECT email, status, language FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at, id`, [sessionId])).rows;
