@@ -995,7 +995,7 @@ function ReturnOfferPicker({ api, base, eventId }) {
   const r = state.data?.returnOffer;
   const value = (p) => (p.kind === "percent" ? `−${p.percent} %` : `−${money(p.amountCents)}`);
   const current = picked ?? r?.promoCodeId ?? "";
-  const save = async (e) => {
+  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);\n  const save = async (e) => {
     e.preventDefault(); setError(null); setSaved(false);
     try { await api(`${base}/events/${eventId}/return-offer`, { method: "PUT", body: { promoCodeId: current || null } }); setSaved(true); setPicked(null); reload(); } catch (err) { setError(err); }
   };
@@ -1243,7 +1243,7 @@ function SeatingEditor({ api, base, eventId, sessions }) {
     }
   }, [loaded.data?.seatingPlan?.id]);
   useEffect(() => {
-    if (sessions?.length && selected.length === 0) setSelected(sessions.map((s) => s.id));
+    if (sessions?.length && selected.length === 0) setSelected(sessions.filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0).map((s) => s.id));
   }, [sessions?.length]);
   const preview = Array.from({ length: rowCount }, (_, ri) => ({
     row: String.fromCharCode(65 + ri),
@@ -1280,7 +1280,7 @@ function SeatingEditor({ api, base, eventId, sessions }) {
           ${preview.map((r) => html`<div class="seat-row"><strong aria-label=${`Rangée ${r.row}`}>${r.row}</strong>${r.seats.map((s) => html`<span class="seat-dot" title=${`Rangée ${r.row}, siège ${s.label}`} aria-label=${`Rangée ${r.row}, siège ${s.label}`}>${s.label}</span>`)}</div>`)}
         </div>
         <h3>Séances utilisant ce plan</h3>
-        <div class="seating-sessions">${(sessions ?? []).map((s) => html`<label class="check"><input type="checkbox" checked=${selected.includes(s.id)} onChange=${(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))} /> ${when(s.startsAt)} · ${s.status}</label>`)}</div>
+        <div class="seating-sessions">${(sessions ?? []).map((s) => html`<label class="check"><input type="checkbox" disabled=${(s.soldCount ?? 0) > 0 || (s.reservedCount ?? 0) > 0} checked=${selected.includes(s.id)} onChange=${(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))} /> ${when(s.startsAt)} · ${s.status}${(s.soldCount ?? 0) > 0 || (s.reservedCount ?? 0) > 0 ? " · verrouillée (vente/réservation existante)" : ""}</label>`)}</div>
         <button type="submit" disabled=${!sessions?.length}>Enregistrer le plan et les séances</button>
       </form>`}
     ${error && html`<${Failure} error=${error} />`}
