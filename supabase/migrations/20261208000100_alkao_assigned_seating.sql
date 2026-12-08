@@ -67,8 +67,8 @@ CREATE TABLE public.ticketing_seat_reservations (
 );
 CREATE UNIQUE INDEX ticketing_seat_reservations_live_seat_key
   ON public.ticketing_seat_reservations(session_id, seat_id) WHERE status IN ('held','assigned');
-CREATE UNIQUE INDEX ticketing_seat_reservations_ticket_key
-  ON public.ticketing_seat_reservations(ticket_id) WHERE ticket_id IS NOT NULL;
+CREATE UNIQUE INDEX ticketing_seat_reservations_session_ticket_key
+  ON public.ticketing_seat_reservations(session_id, ticket_id) WHERE ticket_id IS NOT NULL;
 CREATE INDEX ticketing_seat_reservations_hold_idx
   ON public.ticketing_seat_reservations(hold_id, session_id, status);
 ALTER TABLE public.ticketing_seat_reservations ENABLE ROW LEVEL SECURITY;
@@ -181,12 +181,14 @@ DECLARE
   brand_key uuid;
   expected integer;
   actual integer;
+  hold_state text;
+  valid_tickets integer;
 BEGIN
-  SELECT h.quantity, h.session_id, h.event_id, h.client_id, h.brand_id
-    INTO qty, main_session, event_key, client_key, brand_key
+  SELECT h.quantity, h.session_id, h.event_id, h.client_id, h.brand_id, h.status
+    INTO qty, main_session, event_key, client_key, brand_key, hold_state
     FROM public.ticketing_holds h WHERE h.id = target;
   IF qty IS NULL THEN RETURN NULL; END IF;
-  SELECT CASE WHEN bool_or(s.seating_plan_id IS NOT NULL) THEN qty * count(*)::int ELSE 0 END
+  SELECT CASE WHEN bool_or(s.seating_plan_id IS NOT NULL) THEN count(*) FILTER (WHERE s.seating_plan_id IS NOT NULL)::int ELSE 0 END
     INTO expected
     FROM (
       SELECT main_session AS session_id
@@ -196,6 +198,16 @@ BEGIN
     ) hs
     JOIN public.ticketing_sessions s ON s.id = hs.session_id
    WHERE s.event_id = event_key AND s.client_id = client_key AND s.brand_id = brand_key;
+  IF hold_state = 'active' THEN
+    expected := expected * qty;
+  ELSIF hold_state = 'converted' THEN
+    SELECT count(*)::int INTO valid_tickets FROM public.ticketing_tickets t
+      JOIN public.ticketing_orders o ON o.id=t.order_id AND o.client_id=t.client_id AND o.brand_id=t.brand_id
+     WHERE o.hold_id=target AND t.status='valid';
+    expected := expected * coalesce(valid_tickets,0);
+  ELSE
+    expected := 0;
+  END IF;
   SELECT count(*)::int INTO actual FROM public.ticketing_seat_reservations r
    WHERE r.hold_id = target AND r.status IN ('held','assigned');
   IF expected <> actual THEN
@@ -206,11 +218,11 @@ END;
 $$;
 REVOKE ALL ON FUNCTION alkao_private.check_hold_seat_count() FROM PUBLIC;
 CREATE CONSTRAINT TRIGGER ticketing_holds_seat_count
-  AFTER INSERT OR UPDATE OF status ON public.ticketing_holds
+  AFTER INSERT OR UPDATE ON public.ticketing_holds
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
   EXECUTE FUNCTION alkao_private.check_hold_seat_count();
 CREATE CONSTRAINT TRIGGER ticketing_seat_reservations_seat_count
-  AFTER INSERT OR UPDATE OF status ON public.ticketing_seat_reservations
+  AFTER INSERT OR UPDATE ON public.ticketing_seat_reservations
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
   EXECUTE FUNCTION alkao_private.check_hold_seat_count();
 
