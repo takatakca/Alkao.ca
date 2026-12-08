@@ -593,8 +593,8 @@ export function createApp(deps: AppDeps) {
     const holdId = await holdForToken(c);
     if (!holdId) return fail(c, 404, "hold_not_found");
     const scope = c.get("scope");
-    const { rows } = await deps.db.query<{ status: string; expires_at: Date; session_id: string }>(
-      `SELECT status, expires_at, session_id FROM public.ticketing_holds WHERE id = $1 AND client_id = $2 AND brand_id = $3`,
+    const { rows } = await deps.db.query<{ status: string; expires_at: Date; session_id: string; event_id: string }>(
+      `SELECT status, expires_at, session_id, event_id FROM public.ticketing_holds WHERE id = $1 AND client_id = $2 AND brand_id = $3`,
       [holdId, scope.clientId, scope.brandId],
     );
     const hold = rows[0]!;
@@ -606,7 +606,25 @@ export function createApp(deps: AppDeps) {
       [holdId, scope.clientId, scope.brandId],
     );
     const status = hold.status === "active" && hold.expires_at <= now() ? "expired" : hold.status;
-    return c.json({ hold: { id: holdId, status, expiresAt: hold.expires_at, sessionId: hold.session_id, items } });
+    const event = await catalog.loadPublicEvent(deps.db, scope, hold.event_id);
+    const rules = rulesOnSale(await catalog.loadTicketTypeRules(deps.db, scope, hold.event_id), now());
+    const prices = new Map(items.map((item: { ticketTypeId: string; unitPriceCents: number }) => [item.ticketTypeId, item.unitPriceCents]));
+    const holdRules = rules.map((rule) => ({ ...rule, priceCents: prices.get(rule.id) ?? rule.priceCents }));
+    const quoteResult = event ? buildQuote(holdRules, items.map((item: { ticketTypeId: string; quantity: number }) => ({ ticketTypeId: item.ticketTypeId, quantity: item.quantity })), event.taxRegion) : null;
+    if (!quoteResult || !quoteResult.ok) return fail(c, 409, "hold_not_active");
+    const token = c.req.header("x-alkao-hold-token") ?? "";
+    const { rows: offerRows } = await deps.db.query<{ id: string; email: string }>(
+      `SELECT o.id, w.email FROM public.ticketing_waitlist_offers o
+       JOIN public.ticketing_waitlist w ON w.id = o.waitlist_id AND w.client_id = o.client_id AND w.brand_id = o.brand_id
+       WHERE o.hold_id = $1 AND o.token_hash = $2 AND o.status = 'offered' AND o.expires_at > $3
+         AND o.client_id = $4 AND o.brand_id = $5`,
+      [holdId, sha256(token), now(), scope.clientId, scope.brandId],
+    );
+    const offer = offerRows[0];
+    return c.json({ hold: {
+      id: holdId, status, expiresAt: hold.expires_at, sessionId: hold.session_id, items, quote: quoteResult.quote,
+      ...(offer ? { waitlistOfferId: offer.id, buyerEmail: offer.email } : {}),
+    } });
   });
 
   app.delete(`${PUBLIC}/holds/:holdId`, publicGate, async (c) => {
