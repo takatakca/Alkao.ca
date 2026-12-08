@@ -77,6 +77,10 @@ const EXPECTED: Record<string, Visibility> = {
   ticketing_transfer_invitation_outbox: "none",
   // Run 79: recipient credential access is server-only.
   ticketing_transfer_acceptances: "none",
+  // Run 115: assigned-seat inventory and reservation links are server-only.
+  ticketing_seating_plans: "none",
+  ticketing_seats: "none",
+  ticketing_seat_reservations: "none",
 };
 
 const clientColumn = (table: string) => (table === "ticketing_clients" ? "id" : "client_id");
