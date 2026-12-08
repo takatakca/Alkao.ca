@@ -77,8 +77,8 @@ CREATE TABLE public.ticketing_seat_reservations (
     REFERENCES public.ticketing_seats (id, seating_plan_id, event_id, client_id, brand_id) ON DELETE RESTRICT,
   CONSTRAINT ticketing_seat_reservations_hold_fkey FOREIGN KEY (hold_id, event_id, client_id, brand_id)
     REFERENCES public.ticketing_holds (id, event_id, client_id, brand_id) ON DELETE RESTRICT,
-  CONSTRAINT ticketing_seat_reservations_ticket_fkey FOREIGN KEY (ticket_id)
-    REFERENCES public.ticketing_tickets (id) ON DELETE RESTRICT,
+  CONSTRAINT ticketing_seat_reservations_ticket_fkey FOREIGN KEY (ticket_id, session_id, event_id, client_id, brand_id)
+    REFERENCES public.ticketing_tickets (id, session_id, event_id, client_id, brand_id) ON DELETE RESTRICT,
   CONSTRAINT ticketing_seat_reservations_tenant_key UNIQUE (id, client_id, brand_id)
 );
 CREATE UNIQUE INDEX ticketing_seat_reservations_live_seat_key
@@ -88,6 +88,10 @@ CREATE UNIQUE INDEX ticketing_seat_reservations_session_ticket_key
 CREATE INDEX ticketing_seat_reservations_hold_idx
   ON public.ticketing_seat_reservations(hold_id, session_id, status);
 ALTER TABLE public.ticketing_seat_reservations ENABLE ROW LEVEL SECURITY;
+-- Seat inventory and reservation links are server-only; never expose hold/ticket relations
+-- through PostgREST, even to authenticated merchant members.
+REVOKE ALL ON TABLE public.ticketing_seating_plans, public.ticketing_seats, public.ticketing_seat_reservations
+  FROM PUBLIC, anon, authenticated;
 
 CREATE FUNCTION alkao_private.check_seat_reservation() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
