@@ -1250,6 +1250,7 @@ function SeatingEditor({ api, base, eventId, sessions }) {
     row: String.fromCharCode(65 + ri),
     seats: Array.from({ length: seatsPerRow }, (_, si) => ({ label: String(si + 1), x: (si + 1) * 1000 / (seatsPerRow + 1), y: (ri + 1) * 1000 / (rowCount + 1) })),
   }));
+  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);
   const save = async (e) => {
     e.preventDefault(); setError(null); setMessage(null);
     try {
