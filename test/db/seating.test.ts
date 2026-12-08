@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { seedTwoTenants } from "../helpers/seed.js";
-import { createHold } from "../../src/db/commerce.js";
+import { createHold, createOrderFromHold, recordOrderPaid } from "../../src/db/commerce.js";
+import { getOrder } from "../../src/db/catalog.js";
+import { buildQuote, computeCommission } from "../../src/domain/index.js";
 import { reserveHoldSeats } from "../../src/db/seating.js";
 import { withTransaction } from "../../src/db/pool.js";
 
@@ -116,6 +118,37 @@ describe("assigned seating", () => {
     expect(released.every((r) => r.status === "released")).toBe(true);
   });
 
+  it("assigns the selected seat to the paid ticket on every festival-pass date", async () => {
+    const admission = seed.havana.types.find((t) => t.kind === "admission")!;
+    const result = buildQuote(seed.havana.types, [{ ticketTypeId: admission.id, quantity: 1 }], "CA-QC");
+    if (!result.ok) throw new Error("seat fixture quote invalid");
+    const quote = result.quote;
+    const { holdId, orderId } = await withTransaction(db.pool, async (tx) => {
+      const hold = await createHold(tx, {
+        ...scope(), eventId: seed.havana.eventId, sessionId, passSessionIds: [passSessionId],
+        admissions: quote.admissions,
+        items: quote.lines.map((line) => ({ ticketTypeId: line.ticketTypeId, quantity: line.quantity, unitPriceCents: line.unitPriceCents })),
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await reserveHoldSeats(tx, scope(), hold.id, [seatId]);
+      const order = await createOrderFromHold(tx, {
+        ...scope(), holdId: hold.id, buyer: { email: "seat-pass@example.com", fullName: "Seat Pass" },
+        quote, commissionCents: computeCommission({ rateBps: 500, fixedCentsPerPaidAdmission: 50 }, quote),
+      });
+      await recordOrderPaid(tx, scope(), order.id, new Date());
+      return { holdId: hold.id, orderId: order.id };
+    });
+    const { rows } = await db.pool.query(
+      "SELECT session_id AS \"sessionId\", ticket_id AS \"ticketId\", status FROM public.ticketing_seat_reservations WHERE hold_id=$1 ORDER BY session_id", [holdId],
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.status === "assigned" && row.ticketId)).toBe(true);
+    expect(new Set(rows.map((row) => row.ticketId)).size).toBe(1);
+    const order = await getOrder(db.pool, scope(), orderId);
+    const ticket = (order.tickets as Array<{ seats: Array<{ section: string; rowLabel: string; seatLabel: string }> }>)[0]!;
+    expect(ticket.seats).toHaveLength(2);
+    expect(ticket.seats.every((seat) => seat.section === "Main" && seat.rowLabel === "A" && seat.seatLabel === "1")).toBe(true);
+  });
   it("does not accept a seat from another tenant or seating plan", async () => {
     await expect(withTransaction(db.pool, async (tx) => {
       const hold = await createHold(tx, {
