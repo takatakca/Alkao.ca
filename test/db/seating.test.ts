@@ -83,7 +83,7 @@ describe("assigned seating", () => {
   it("does not accept a seat from another tenant or seating plan", async () => {
     await expect(withTransaction(db.pool, async (tx) => {
       const hold = await createHold(tx, {
-        ...scope(), eventId: seed.havana.eventId, sessionId: seed.havana.sessionId,
+        ...scope(), eventId: seed.havana.eventId, sessionId,
         admissions: 1, items: [{ ticketTypeId: seed.havana.types.find((t) => t.kind === "admission")!.id, quantity: 1, unitPriceCents: 1500 }],
         expiresAt: new Date(Date.now() + 60_000),
       });
