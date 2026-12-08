@@ -1,5 +1,6 @@
 import { DomainError } from "../domain/errors.js";
 import type { Db, Tx } from "./pool.js";
+import { mapDbErrors } from "./errors.js";
 
 export interface SeatScope { clientId: string; brandId: string }
 export interface SeatDefinition { section: string; rowLabel: string; seatLabel: string; x: number; y: number }
@@ -158,11 +159,11 @@ export async function reserveHoldSeats(tx: Tx, scope: SeatScope, holdId: string,
   if (selected.length !== unique.length) throw new DomainError("seat_not_found");
   for (const session of covered) {
     for (const seatId of unique) {
-      await tx.query(
+      await mapDbErrors(() => tx.query(
         `INSERT INTO public.ticketing_seat_reservations(client_id,brand_id,event_id,seating_plan_id,session_id,seat_id,hold_id)
          VALUES($1,$2,$3,$4,$5,$6,$7)`,
         [scope.clientId, scope.brandId, hold.eventId, hold.seatingPlanId, session.id, seatId, holdId],
-      );
+      ));
     }
   }
 }
