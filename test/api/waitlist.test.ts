@@ -163,6 +163,26 @@ describe("waitlist of a sold-out session", () => {
     await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
     await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
   });
+  it("lets a registrant withdraw with the one-time management token without exposing their address", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    const joined = await join(sessionId, "withdraw@example.test");
+    expect(joined.status).toBe(202);
+    const token = joined.body.manageToken as string;
+    expect(token).toBeTruthy();
+    const response = await call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/sessions/${sessionId}/waitlist/withdraw`, {
+      headers: { "x-alkao-waitlist-manage-token": token },
+    });
+    expect(response.status).toBe(204);
+    const rows = await db.pool.query(`SELECT status, manage_token_hash FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    expect(rows.rows).toEqual([{ status: "withdrawn", manage_token_hash: null }]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
   it("expires entries of a session that started or was cancelled, and forgets them after 30 days", async () => {
     const s = seed.havana.sessionId;
     const { rows } = await db.pool.query<{ starts_at: Date }>(`SELECT starts_at FROM public.ticketing_sessions WHERE id = $1`, [s]);
