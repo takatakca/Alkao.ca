@@ -1818,7 +1818,7 @@ function Waitlist({ sessions, ticketTypes, tz, onFree }) {
   const [sessionId, setSessionId] = useState(sessions[0]?.id ?? "");
   const [email, setEmail] = useState("");
   const [ticketTypeId, setTicketTypeId] = useState(ticketTypes[0]?.id ?? "");
-  const [manageToken, setManageToken] = useState(() => sessionStorage.getItem(`alkao-waitlist:${sessions[0]?.id ?? ""}`));
+  const [manageToken, setManageToken] = useState(() => sessionStorage.getItem(`alkao-waitlist:${sessionId}`));
   const [quantity, setQuantity] = useState(1);
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState(null);
@@ -1851,7 +1851,7 @@ function Waitlist({ sessions, ticketTypes, tz, onFree }) {
     ${state === "withdrawn" ? html`<div class="alert ok" role="status">${T.waitWithdrawn}</div>` : state === "sent" ? html`<div class="alert ok" role="status">${T.waitDone}</div>${manageToken && html`<button type="button" class="btn-ghost" disabled=${state === "busy"} onClick=${withdraw}>${T.waitWithdraw}</button>`}` : html`
       <p class="muted">${T.waitLead}</p>
       <form onSubmit=${submit}>
-        ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => setSessionId(e.target.value)}>${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
+        ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => { setSessionId(e.target.value); setManageToken(sessionStorage.getItem(`alkao-waitlist:${e.target.value}`)); }}>${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
         <label>${T.waitType}<select required value=${ticketTypeId} onChange=${(e) => setTicketTypeId(e.target.value)}>${ticketTypes.map((t) => html`<option value=${t.id}>${t.name}</option>`)}</select></label>
         <label>${T.waitQuantity}<input type="number" min="1" max="10" required value=${quantity} onInput=${(e) => setQuantity(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
         <label>${T.waitEmail}<input type="email" required autocomplete="email" value=${email} onInput=${(e) => setEmail(e.target.value)} /></label>
