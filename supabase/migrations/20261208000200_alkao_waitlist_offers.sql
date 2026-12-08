@@ -18,6 +18,9 @@ ALTER TABLE public.ticketing_waitlist
     'waiting', 'notified', 'offered', 'accepted', 'declined', 'withdrawn', 'expired', 'failed'
   ));
 
+DROP INDEX public.ticketing_waitlist_waiting_key;
+CREATE UNIQUE INDEX ticketing_waitlist_active_key
+  ON public.ticketing_waitlist (session_id, email) WHERE status IN ('waiting', 'offered');
 CREATE INDEX ticketing_waitlist_fifo_idx
   ON public.ticketing_waitlist (client_id, brand_id, session_id, created_at, id)
   WHERE status = 'waiting';
