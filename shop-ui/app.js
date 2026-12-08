@@ -1693,7 +1693,7 @@ function EventShop({ config }) {
     <p class="fine">${T.taxesNote}</p>`}</div>`;
 
   const seatReady = seatMap.length === 0 || seatIds.length === wanted;
-  const ready = !busy && !!quote && violations.length === 0 && !tooMany && seatReady;
+  const ready = !busy && !seatMapLoading && !!quote && violations.length === 0 && !tooMany && seatReady;
   const buybar = html`<div class="buybar">
     <div class="bar-sum">
       ${quote ? html`<span class="bar-label">${T.total}</span><span class="bar-amt"><${Money} cents=${quote.totalCents} /></span><span class="bar-note">${T.tickets(wanted)} · ${T.taxesIn}</span>`
