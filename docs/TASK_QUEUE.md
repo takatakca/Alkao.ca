@@ -1,5 +1,13 @@
 # ALKAO — Task queue (priority ordered)
 
+## Run 116 continuation (2026-12-08)
+
+1. Certify current PR #128 CI #48065241829 on code head `c9e7f52025813aede20a715210bf1262d3598cfb`; current static checks pass, full test suite pending.
+2. Fix any CI failures; add simultaneous release/accept/decline tests, tenant isolation, erasure/retention and secure deep-link E2E; finish the operations waitlist history UI.
+3. Keep both waitlist email paths disabled until owner-approved SMTP. No live sends or payment calls.
+4. Keep PR #127 and PR #128 draft/open/unmerged until Matt approves. Resolve P0 #119 only with Matt + Coolify operator and verified backup.
+
+
 ## Run 113b — then the first live sale (2026-12-06)
 
 1. Merge Run 113b once CI `qa` is green. It goes live with the owner's next Redeploy (the `DATABASE_URL` fix, #119).
