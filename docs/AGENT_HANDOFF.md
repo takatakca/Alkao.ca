@@ -1,5 +1,15 @@
 # ALKAO — Agent handoff (mandatory)
 
+## 2026-12-08 — base ALKAO vers PostgreSQL Coolify (ordre de Matt)
+
+Chemin, état vérifié et blocages : [ALKAO_SORTIE_SUPABASE.md](ALKAO_SORTIE_SUPABASE.md).
+
+- **Fait :** `src/ops/transfer-data.ts` + `scripts/transfer-data.ts` + test ; répétition complète sur PostgreSQL 16 local.
+- **Non fait :** aucun changement en production (ni Coolify, ni Supabase). La page Coolify ne s'est pas chargée dans le navigateur ; notes Drive illisibles (connexion à refaire), donc directives Drive reprises des issues #119 et #123 et de PREMIERE_VENTE.md.
+- **À confirmer par Matt :** « garder ALKAO comme projet gratuit » est lu comme : le projet Supabase reste (connexion du personnel, FLEXS), la base de la billetterie passe sur Coolify.
+
+Signature : Claude (Cowork), 2026-12-08.
+
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 
 - **High, fixed:** `/health/container` used to answer 200 whenever the database was down, so a new build with a broken migration, started during a blink, could replace a healthy container. Now it answers 200 with the database down only once this process has seen its schema (`schemaConfirmed` in `createApp`) and no startup migration is pending.
