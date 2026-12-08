@@ -736,8 +736,10 @@ export function createApp(deps: AppDeps) {
       [sessionId, scope.clientId, scope.brandId],
     );
     if (!rows[0]) return fail(c, 404, "session_not_found");
-    await withTransaction(deps.db, (tx) => seating.setSessionSeatingPlan(tx, scope, rows[0]!.event_id, sessionId, body.seatingPlanId));
-    await withTransaction(deps.db, (tx) => catalog.writeAudit(tx, scope, actor(c), "session.seating_plan_changed", { type: "session", id: sessionId }, { seatingPlanId: body.seatingPlanId }));
+    await withTransaction(deps.db, async (tx) => {
+      await seating.setSessionSeatingPlan(tx, scope, rows[0]!.event_id, sessionId, body.seatingPlanId);
+      await catalog.writeAudit(tx, scope, actor(c), "session.seating_plan_changed", { type: "session", id: sessionId }, { seatingPlanId: body.seatingPlanId });
+    });
     return c.json({ ok: true });
   });
 
