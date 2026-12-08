@@ -82,11 +82,12 @@ export async function saveEventSeatingPlan(tx: Tx, scope: SeatScope, eventId: st
 
 export async function setSessionSeatingPlan(tx: Tx, scope: SeatScope, eventId: string, sessionId: string, seatingPlanId: string | null) {
   const { rows: sessions } = await tx.query(
-    `SELECT id FROM public.ticketing_sessions
+    `SELECT id, sold_count, reserved_count FROM public.ticketing_sessions
       WHERE id=$1 AND event_id=$2 AND client_id=$3 AND brand_id=$4 FOR UPDATE`,
     [sessionId, eventId, scope.clientId, scope.brandId],
   );
   if (!sessions[0]) throw new DomainError("session_not_found");
+  if (seatingPlanId && (Number(sessions[0].sold_count) > 0 || Number(sessions[0].reserved_count) > 0)) throw new DomainError("seating_plan_locked_by_sales");
   const { rows: reserved } = await tx.query(
     `SELECT 1 FROM public.ticketing_seat_reservations
       WHERE session_id=$1 AND status IN ('held','assigned') LIMIT 1`,
@@ -114,7 +115,7 @@ export async function listSessionSeats(db: Db, scope: SeatScope, sessionId: stri
             CASE WHEN r.status IN ('held','assigned') THEN 'occupied' ELSE 'available' END AS status
        FROM public.ticketing_sessions se
        JOIN public.ticketing_seats s ON s.seating_plan_id=se.seating_plan_id
-         AND s.event_id=se.event_id AND s.client_id=se.client_id AND s.brand_id=se.brand_id
+         AND s.event_id=se.event_id AND s.client_id=se.client_id AND s.brand_id=se.brand_id AND s.active
        LEFT JOIN public.ticketing_seat_reservations r ON r.session_id=se.id AND r.seat_id=s.id
          AND r.status IN ('held','assigned')
       WHERE se.id=$1 AND se.client_id=$2 AND se.brand_id=$3
