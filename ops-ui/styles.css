@@ -358,3 +358,13 @@ ul.mix-list, ul.mix-list ul { margin: 0; padding: 0; list-style: none; }
 .page-tools { display: flex; gap: .35rem; align-items: center; padding-top: 1.4rem; }
 .page-tools button.secondary { min-width: 2.2rem; padding-inline: .5rem; }
 @media (max-width: 640px) { .page-row { grid-template-columns: 1fr; } .page-tools { padding-top: 0; } }
+
+
+/* Run 115 — accessible seating-plan editor */
+.seating-editor { margin-block: 1.5rem; }
+.seating-editor .stage { max-width: 34rem; margin: 1rem auto; padding: .65rem; border-radius: 999px 999px .4rem .4rem; text-align: center; background: var(--surface-2, #e8edf5); color: var(--text-muted, #40506a); font-size: .8rem; font-weight: 700; letter-spacing: .14em; }
+.seat-editor-grid { display: grid; gap: .55rem; max-width: 52rem; margin: 1rem auto 1.5rem; overflow-x: auto; }
+.seat-row { display: flex; align-items: center; justify-content: center; gap: .45rem; min-width: max-content; }
+.seat-row > strong { width: 1.5rem; text-align: center; }
+.seat-dot { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--border, #8b9ab0); border-radius: .45rem .45rem .25rem .25rem; background: var(--surface, #fff); color: var(--text, #18263d); font-size: .75rem; }
+.seating-sessions { display: grid; gap: .4rem; margin-block: .75rem 1rem; }
