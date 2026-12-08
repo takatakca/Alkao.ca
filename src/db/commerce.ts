@@ -35,6 +35,8 @@ export interface CreateHoldInput extends TenantScope {
    * takes `admissions` seats there too (the database refuses a full one, as for this one).
    */
   passSessionIds?: string[];
+  /** Run 115: seat IDs selected by the buyer; required for sessions with assigned seating. */
+  seatIds?: string[];
 }
 
 /** Expire active holds past their deadline; triggers return their capacity. */
