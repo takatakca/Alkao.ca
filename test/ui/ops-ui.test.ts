@@ -50,7 +50,7 @@ async function signedIn(userId: string): Promise<Page> {
     sessionStorage.setItem("alkao.ops.session", JSON.stringify({ accessToken: t, refreshToken: null, expiresAt: Date.now() + 1_800_000, email: "ops@example.com" }));
   }, token);
   const page = await context.newPage();
-  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("pageerror", (e) => pageErrors.push(e.stack ?? e.message));
   return page;
 }
 
