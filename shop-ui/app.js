@@ -1367,7 +1367,7 @@ function EventShop({ config }) {
   // Run 115: refresh available physical seats whenever the buyer changes session.
   useEffect(() => {
     setSeatIds([]);
-    if (!sessionId) { setSeatMap([]); return; }
+    if (!sessionId) { setSeatMap([]); setSeatMapLoading(false); return; }
     let live = true;
     setSeatMapLoading(true);
     call(`/sessions/${sessionId}/seats`).then(
