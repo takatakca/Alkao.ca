@@ -1,5 +1,13 @@
 # ALKAO — Project status
 
+## Run 116 — seat display certified; FIFO waitlist offers in progress (2026-12-08)
+
+- PR #127: CI #48015461853 SUCCESS on exact head `54927367`; offline scan preserves assigned seat after admission. PR remains draft/open/unmerged. P0 #119 owner/operator-only; production untouched.
+- PR #128 / issue #120: `taktak/waitlist-reoffer-120` draft/open/unmerged. Current code head `c9e7f52025813aede20a715210bf1262d3598cfb`; CI #48065241829 in progress. `npm ci`, Chromium, typecheck, migration check, secrets check, Docker/catalog check passed; full tests pending.
+- Implemented requested ticket type/quantity/consent, hashed management token for withdrawal, FIFO reserved offer holds, one active offer per session, expiry/decline release, acceptance on paid order, secure checkout deep-link, privacy-safe operations counts/history. Legacy and new waitlist email delivery are disabled by default. No live email, SMS, payment, migration, merge or deployment.
+- Outstanding: certify CI; concurrency/idempotency, accepted-payment race, tenant isolation, retention/erasure tests; deeper operations history UI; owner-approved SMTP and #119 production fix.
+
+
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 
 - **État vérifié** (issue #119, relevé externe du 5 décembre au soir) : le Run 113 est en ligne, build `5f3481d`. alkao.ca montre la page de maintenance au lieu d'un 503 nu. `/health/ready` répond `database: down`, `reason: auth_failed`. **La base refuse toujours le mot de passe de `DATABASE_URL` : correction du propriétaire, dans Coolify.**
