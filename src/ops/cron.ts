@@ -28,6 +28,8 @@ export interface CronDeps {
   sms?: SmsDeliveryConfig | null;
   /** Owner-only opt-in after approved SMTP: reserved FIFO waitlist offers. Disabled by default. */
   waitlistOffersEnabled?: boolean;
+  /** Legacy notification-only emails also stay off until owner-approved SMTP is configured. */
+  legacyWaitlistEmailsEnabled?: boolean;
 }
 
 export interface CronResult {
@@ -72,7 +74,7 @@ export async function runBackgroundOnce(db: Db, deps: CronDeps, now = new Date()
         result.campaignEmails = await deliverCampaignEmails(db, deps.email, now);
         if (deps.waitlistOffersEnabled === true) {
           result.waitlistOffers = await offerWaitlists(db, { sender: deps.email.sender, publicUrl: deps.email.publicUrl, enabled: true }, now);
-        } else {
+        } else if (deps.legacyWaitlistEmailsEnabled === true) {
           result.waitlistEmails = await notifyWaitlists(db, deps.email, now);
         }
       }
