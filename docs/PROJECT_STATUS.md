@@ -1,5 +1,16 @@
 # ALKAO — Project status
 
+## Run 115 — assigned seating implementation (2026-12-08; PR #127 draft)
+
+- Branch: `taktak/finalisation-eventbrite-20261207`; PR #127 head at documentation checkpoint `5639b8ed94d26463ec1bc5bf3b0a1a4954f16de2` (subsequent notes commits may advance the head; verify before reporting CI).
+- Added migration `20261208000100_alkao_assigned_seating.sql`: tenant-scoped event plans/seats, per-session plan assignment, unique live seat per session, hold/ticket reservation linkage, deferred seat-count validation, seat release on abandoned holds/refunds and ticket seat assignment.
+- Added DB seating services, admin plan/assignment/seat-availability APIs, public seat availability endpoint, buyer checkout seat picker, /ops rectangular seat-map editor, and PostgreSQL tests for hold release, concurrent double-booking and invalid seat IDs.
+- Guard: assigned seating can only be enabled on a session before sold or reserved inventory exists. Existing sessions remain general admission; no backfill.
+- Competitive benchmark: `docs/COMPETITOR_EVENTBRITE_20261208.md`. Eventbrite's official materials show a much more complete reserved-seating suite (drag/drop venue maps, sections/aisles/accessibility, tiered pricing, manual holds, best-available, printed maps and section analytics). ALKAO Run 115 is a first vertical slice, not feature parity.
+- **Validation:** PR #127 is draft and unmerged. CI was queued for an earlier head; the latest head must be checked again. No local PostgreSQL run or LIVE validation is claimed. Seat assignment display in ticket details/scanner, drag/drop layout, multi-section pricing, seat holds/blocks and section analytics remain.
+- PR #124 and #126 remain open and unchanged. Production HTTP 503 and issue #119 remain owner/operator-only. No Coolify, secrets, live migration, Stripe or merge performed.
+- **Next:** certify latest PR #127 CI, fix failures, preserve Matt's merge decision, then continue FIFO automatic waitlist re-offer #120 on its existing branch.
+
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 
 - **État vérifié** (issue #119, relevé externe du 5 décembre au soir) : le Run 113 est en ligne, build `5f3481d`. alkao.ca montre la page de maintenance au lieu d'un 503 nu. `/health/ready` répond `database: down`, `reason: auth_failed`. **La base refuse toujours le mot de passe de `DATABASE_URL` : correction du propriétaire, dans Coolify.**
