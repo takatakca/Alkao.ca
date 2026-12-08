@@ -13,9 +13,11 @@ const PUBLIC_URL = "https://billets.alkao.test";
 
 class FakeSender implements EmailSender {
   sent: EmailMessage[] = [];
+  attempted: EmailMessage[] = [];
   failWith: EmailSendError | null = null;
   delayMs = 0;
   async send(m: EmailMessage) {
+    this.attempted.push(m);
     if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
     if (this.failWith) throw this.failWith;
     this.sent.push(m);
@@ -139,7 +141,9 @@ describe("tickets email", () => {
     sender.failWith = null;
     expect(await deliver(new Date(Date.now() + 3 * 60_000))).toMatchObject({ sent: 1 });
     // The retry carries the same link and the same idempotency key as the failed attempt.
-    expect(sender.sent[0]!.idempotencyKey).toBe(`alkao-email-${row.id}-1`);
+    expect(sender.sent[0]!.idempotencyKey).toBe(`alkao-email-${row.id}-0`);
+    expect(sender.attempted[0]!.idempotencyKey).toBe(sender.attempted[1]!.idempotencyKey);
+    expect(linkOf(sender.attempted[0]!).k).toBe(linkOf(sender.attempted[1]!).k);
 
     const b = await buy(seed.festi, { GENERAL: 1 }, { email: "nobody@invalid.example" });
     sender.failWith = new EmailSendError("smtp EENVELOPE 550", false);
