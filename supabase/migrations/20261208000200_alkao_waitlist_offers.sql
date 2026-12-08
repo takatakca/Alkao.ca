@@ -55,3 +55,33 @@ CREATE INDEX ticketing_waitlist_offers_due_idx
   ON public.ticketing_waitlist_offers (expires_at, created_at) WHERE status = 'offered';
 ALTER TABLE public.ticketing_waitlist_offers ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.ticketing_waitlist_offers FROM PUBLIC, anon, authenticated;
+
+-- At most one outstanding offer per session: expiry/decline advances the FIFO queue.
+CREATE UNIQUE INDEX ticketing_waitlist_offers_one_active_session_key
+  ON public.ticketing_waitlist_offers (session_id) WHERE status = 'offered';
+
+-- A successful payment, not merely opening checkout, consumes the offer.
+CREATE FUNCTION alkao_private.waitlist_offer_paid() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, alkao_private AS $$
+BEGIN
+  IF OLD.status = 'pending_payment' AND NEW.status IN ('paid', 'partially_refunded') THEN
+    UPDATE public.ticketing_waitlist_offers o
+       SET status = 'accepted', resolved_at = now()
+      FROM public.ticketing_holds h
+     WHERE h.id = NEW.hold_id AND h.client_id = NEW.client_id AND h.brand_id = NEW.brand_id
+       AND o.hold_id = h.id AND o.client_id = NEW.client_id AND o.brand_id = NEW.brand_id
+       AND o.status = 'offered';
+    UPDATE public.ticketing_waitlist w
+       SET status = 'accepted'
+     WHERE w.id IN (
+       SELECT o.waitlist_id FROM public.ticketing_waitlist_offers o
+       JOIN public.ticketing_holds h ON h.id = o.hold_id AND h.client_id = o.client_id AND h.brand_id = o.brand_id
+       WHERE h.id = NEW.hold_id AND o.client_id = NEW.client_id AND o.brand_id = NEW.brand_id
+     ) AND w.status = 'offered';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER ticketing_waitlist_offer_paid
+  AFTER UPDATE OF status ON public.ticketing_orders
+  FOR EACH ROW EXECUTE FUNCTION alkao_private.waitlist_offer_paid();
