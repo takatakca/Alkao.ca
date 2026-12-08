@@ -20,6 +20,7 @@ Aucune valeur secrète dans ce dépôt, un clavardage ou un courriel : noms seul
 | # | Qui | Étape | Preuve |
 |---|---|---|---|
 | 0 | Agent, **fait** | Outil de copie `scripts/transfer-data.ts`, testé | `test/ops/transfer-data.test.ts` |
+| 0b | Matt | Fusionner la PR #129 (CI `qa` verte) : sans elle, l'outil n'est pas dans l'image. La fusion par l'agent a été refusée par le contrôle automatique | PR fusionnée |
 | 1 | Matt | Coolify, projet ALKAO : **+ New → Database → PostgreSQL 16**, sans port public. Démarrer | base « Running » |
 | 2 | Matt | Sur cette base : **Backups**, sauvegarde planifiée quotidienne (S3 si disponible), puis « Backup Now » | une sauvegarde réussie |
 | 3 | Matt | Application ALKAO existante → **Environment Variables** : créer `SOURCE_DATABASE_URL` (runtime seulement) avec l'ancienne valeur de `DATABASE_URL` et le mot de passe Supabase **actuel** (caractères spéciaux encodés en %). Garder le montage `/app/certs/supabase-ca.crt` | variable enregistrée |
