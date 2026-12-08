@@ -118,11 +118,14 @@ describe("hosted ticket shop", () => {
       // Run 90: the form is folded under its title in the purchase panel.
       expect(await box.getByLabel("Votre courriel").isVisible()).toBe(false);
       await box.getByRole("button", { name: "Séance complète ? Inscrivez-vous à la liste d'attente" }).click();
+      await box.getByLabel("Type de billet").selectOption({ index: 0 });
+      await box.getByLabel("Quantité").fill("1");
       await box.getByLabel("Votre courriel").fill("attente@example.test");
+      await box.getByRole("checkbox").check();
       await box.getByRole("button", { name: "M'avertir" }).click();
-      await box.getByText("C'est noté. Vous recevrez un courriel si des places se libèrent pour cette séance.").waitFor();
-      const saved = await db.pool.query(`SELECT email, status FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
-      expect(saved.rows).toEqual([{ email: "attente@example.test", status: "waiting" }]);
+      await box.getByText("Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.").waitFor();
+      const saved = await db.pool.query(`SELECT email, status, ticket_type_id, quantity, consent_at IS NOT NULL AS consented FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
+      expect(saved.rows).toEqual([{ email: "attente@example.test", status: "waiting", ticket_type_id: expect.any(String), quantity: 1, consented: true }]);
       await page.context().close();
     } finally {
       await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
