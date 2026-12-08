@@ -132,6 +132,20 @@ export async function listSessionSeats(db: Db, scope: SeatScope, sessionId: stri
 
 /** Reserve exactly one unique physical seat per admission, for every session covered by a pass. */
 export async function reserveHoldSeats(tx: Tx, scope: SeatScope, holdId: string, seatIds: string[]) {
+  // General-admission carts need no seat locks. In particular, avoid taking a second
+  // session-row lock after the hold inventory trigger has already updated capacity.
+  if (seatIds.length === 0) {
+    const { rows } = await tx.query(
+      `SELECT h.status, s.seating_plan_id AS "seatingPlanId"
+         FROM public.ticketing_holds h JOIN public.ticketing_sessions s ON s.id=h.session_id
+        WHERE h.id=$1 AND h.client_id=$2 AND h.brand_id=$3`,
+      [holdId, scope.clientId, scope.brandId],
+    );
+    const hold = rows[0];
+    if (!hold || hold.status !== "active") throw new DomainError("hold_not_active");
+    if (hold.seatingPlanId) throw new DomainError("seat_selection_count_mismatch");
+    return;
+  }
   const { rows } = await tx.query(
     `SELECT h.id,h.event_id AS "eventId",h.session_id AS "sessionId",h.quantity,h.status,
             s.seating_plan_id AS "seatingPlanId"
