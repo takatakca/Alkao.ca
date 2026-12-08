@@ -58,6 +58,11 @@ CREATE TRIGGER ticketing_sessions_seating_plan_guard
   BEFORE UPDATE OF seating_plan_id ON public.ticketing_sessions
   FOR EACH ROW EXECUTE FUNCTION alkao_private.guard_session_seating_plan();
 
+-- A pass ticket can own one reservation per covered session, so its FK is event/tenant scoped,
+-- not constrained to the ticket's original session_id.
+ALTER TABLE public.ticketing_tickets
+  ADD CONSTRAINT ticketing_tickets_event_tenant_key UNIQUE (id, event_id, client_id, brand_id);
+
 CREATE TABLE public.ticketing_seat_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   client_id uuid NOT NULL,
@@ -77,8 +82,8 @@ CREATE TABLE public.ticketing_seat_reservations (
     REFERENCES public.ticketing_seats (id, seating_plan_id, event_id, client_id, brand_id) ON DELETE RESTRICT,
   CONSTRAINT ticketing_seat_reservations_hold_fkey FOREIGN KEY (hold_id, event_id, client_id, brand_id)
     REFERENCES public.ticketing_holds (id, event_id, client_id, brand_id) ON DELETE RESTRICT,
-  CONSTRAINT ticketing_seat_reservations_ticket_fkey FOREIGN KEY (ticket_id, session_id, event_id, client_id, brand_id)
-    REFERENCES public.ticketing_tickets (id, session_id, event_id, client_id, brand_id) ON DELETE RESTRICT,
+  CONSTRAINT ticketing_seat_reservations_ticket_fkey FOREIGN KEY (ticket_id, event_id, client_id, brand_id)
+    REFERENCES public.ticketing_tickets (id, event_id, client_id, brand_id) ON DELETE RESTRICT,
   CONSTRAINT ticketing_seat_reservations_tenant_key UNIQUE (id, client_id, brand_id)
 );
 CREATE UNIQUE INDEX ticketing_seat_reservations_live_seat_key
