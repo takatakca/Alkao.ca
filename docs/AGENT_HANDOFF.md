@@ -1,5 +1,17 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-09 10:12 EST
+
+- Current `main` observed: `d4987d0a3183841c78e538ac26521ae2ec410bb1` (#129 merged). PostgreSQL 16 dedicated DB and initial backup reported created; restore/copy/cutover and live health not certified. Production last documented 503.
+- PR #128 head `96830b605a33eeb1ef6157b4c9892f6229a12878` after four missing commas fixed in bilingual waitlist copy. Prior CI #48065894258 failed in npm test with browser `Invalid or unexpected token`; new exact-head CI not yet observed. Continue from this head and inspect all page errors.
+- PR #127 exact head `54927367` CI #48015461853 passed 815/815; draft/open/unmerged.
+- PR #126 SMTP-only exact head `b5df6ce7bbf652be0bb72ae582f6f78db8e1049e`; workflow #47955102223 passed 807/807; still open/unmerged. Do not send real email; SMTP configuration and first send require owner approval.
+- #119/#123 are Matt/operator-only. Existing Coolify ALKAO app settings, `SOURCE_DATABASE_URL`, private `DATABASE_URL`, backup/restore and transfer require Matt/operator. Do not access or guess ALKAO #16 credentials. No production mutations or deployments.
+- No first sale proof: no connected merchant account, paid order, ticket issuance or scanner acceptance.
+- Next: CI #128, full browser offer link/decline/withdraw; concurrency/idempotency and tenant isolation; erasure/retention; complete /ops history; reconcile branches with main; update GitHub + Drive. No merges/deploys until owner authorization.
+
+# ALKAO — Agent handoff (mandatory)
+
 ## 2026-12-08 — base ALKAO vers PostgreSQL Coolify (ordre de Matt)
 
 Chemin, état vérifié et blocages : [ALKAO_SORTIE_SUPABASE.md](ALKAO_SORTIE_SUPABASE.md).
