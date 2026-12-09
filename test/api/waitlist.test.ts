@@ -111,6 +111,14 @@ describe("waitlist of a sold-out session", () => {
     expect(outbox.sent).toHaveLength(1);
     expect(outbox.sent[0]!.to).toBe("first@example.test");
     expect(outbox.sent[0]!.text).toContain("a été réservé pour vous");
+    const offerUrl = new URL(/https:\\/\\/[^\\s]+/.exec(outbox.sent[0]!.text)![0]);
+    const offeredHoldId = offerUrl.searchParams.get("waitlistOffer")!;
+    const offeredToken = offerUrl.searchParams.get("waitlistKey")!;
+    const resumed = await call(app, "GET", `${pub(seed.havana.clientId, seed.havana.brandId)}/holds/${offeredHoldId}`, {
+      headers: { "x-alkao-hold-token": offeredToken },
+    });
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.hold).toMatchObject({ status: "active", buyerEmail: "first@example.test" });
     const first = await db.pool.query(`SELECT w.email, w.status, o.status AS offer_status, h.status AS hold_status
       FROM public.ticketing_waitlist w JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id
       JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE w.session_id = $1 ORDER BY w.created_at LIMIT 1`, [sessionId]);
@@ -239,7 +247,7 @@ describe("waitlist of a sold-out session", () => {
   it("expires and purges old offers, tokens and waitlist personal data after 30 days", async () => {
     const { rows: made } = await db.pool.query<{ id: string }>(
       `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
-       VALUES ($1, $2, $3, now() - interval '31 days', 1, 'closed') RETURNING id`,
+       VALUES ($1, $2, $3, now() - interval '31 days', 1, 'on_sale') RETURNING id`,
       [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
     );
     const sessionId = made[0]!.id;
