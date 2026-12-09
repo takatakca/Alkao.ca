@@ -198,7 +198,8 @@ describe("waitlist of a sold-out session", () => {
     const { rows: offers } = await db.pool.query<{ id: string; hold_id: string }>(
       `SELECT id, hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = 'offered'`, [sessionId],
     );
-    const url = new URL(/https:\/\/[^\\s]+/.exec(outbox.sent[0]!.text)![0]);
+    const offerUrlText = outbox.sent[0]!.text.slice(outbox.sent[0]!.text.indexOf("https://")).split(/\s/)[0]!;
+    const url = new URL(offerUrlText);
     const token = url.searchParams.get("waitlistKey")!;
     // A valid bearer token cannot cross the tenant boundary.
     const foreign = await call(app, "POST", `${pub(seed.festi.clientId, seed.festi.brandId)}/waitlist-offers/${offers[0]!.id}/decline`, {
