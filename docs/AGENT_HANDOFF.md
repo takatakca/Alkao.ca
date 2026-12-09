@@ -1,5 +1,14 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-09 14:02 EST — CI green
+
+- Exact tested head: 1c1a9627ca948da4e4ed069da387e21e16cc165a. CI #48380210687 SUCCESS; npm ci, Chromium, typecheck, migrations, secrets, Docker/catalog passed; Vitest 115/115 files, 816/816 tests, 137.64s.
+- Corrected Buffer-vs-text hashing: waitlist management and offer hashes are hex text; ticketing_access_tokens hashes are Buffer/bytea (32 bytes). Added GET hold resume assertion for the offer link.
+- Added server-only RLS catalogue coverage, concurrent FIFO worker and retry idempotency tests, concurrent decline and cross-tenant denial, 30-day waitlist/offer/token retention, and buyer erasure scoped to Client+Brand+email. Fixed a date-dependent session-batch fixture collision.
+- Main 720e823 was merged into the branch; PR #128 remains open/unmerged. This CI green SHA predates the documentation-only checkpoint commit now being written; re-run CI on the final docs commit before certification.
+- Still outstanding for full issue #120: explicit paid-order acceptance transition/race test and deeper /ops history UI review. SMTP/checkout LIVE are not authorized here. No production, Coolify, secret, payment, migration LIVE or external email.
+- PR #127 seats CI #48015461853 remains certified 815/815 on 54927367; do not merge either PR.
+
 ## Handoff — 2026-12-09 13:45 EST
 
 - Main at merge: 720e823b35b15dee5749ec343c0d765a8719e9fd; merged into PR #128 branch with a two-parent commit. Branch remains taktak/waitlist-reoffer-120 and PR #128 remains open; keep it unmerged and do not touch production.
