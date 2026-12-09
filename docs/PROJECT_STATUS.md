@@ -1,5 +1,12 @@
 # ALKAO — Project status
 
+## Business / restore blockers confirmed — 2026-12-09 10:18 EST
+
+- Issue #121: Havana's owner-requested commission is 0% + 0 CAD, while the stored client rate is 300 bps (3%). No direct SQL change; reconcile via signed `control:apply` after checking the TAKATAK master and permissions. The existing ALKAO owner membership remains untouched. The TAKATAK Auth user `takatak.ca@gmail.com` is absent from Havana's ALKAO memberships; do not add or replace an owner without Matt's confirmation and the authorized signed flow.
+- Issue #124: isolated restore verifier exists, but needs an approved ALKAO-only archive. Actual restore and source manifest reconciliation are not certified.
+
+# ALKAO — Project status
+
 ## Checkpoint ChatGPT — 2026-12-09 10:12 EST
 
 - PR #128 `taktak/waitlist-reoffer-120`: previous CI #48065894258 FAILED during `npm test` with browser `Invalid or unexpected token` page errors. Review identified four missing commas in the bilingual `shop-ui/app.js` waitlist translation object; corrected and pushed exact head `96830b605a33eeb1ef6157b4c9892f6229a12878`. New CI not yet observed. PR remains draft/open/unmerged.
