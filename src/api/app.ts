@@ -126,6 +126,7 @@ const PUBLIC = "/v1/public/clients/:clientId/brands/:brandId";
 const ADMIN = "/v1/admin/clients/:clientId/brands/:brandId";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
+// Waitlist token hashes are stored as hexadecimal text; access-token hashes remain bytea.
 
 export function createApp(deps: AppDeps) {
   const now = deps.now ?? (() => new Date());
@@ -505,7 +506,7 @@ export function createApp(deps: AppDeps) {
       `UPDATE public.ticketing_waitlist SET status = 'withdrawn', manage_token_hash = NULL
        WHERE session_id = $1 AND client_id = $2 AND brand_id = $3
          AND manage_token_hash = $4 AND status = 'waiting' RETURNING id`,
-      [sessionId, scope.clientId, scope.brandId, sha256(token)],
+      [sessionId, scope.clientId, scope.brandId, sha256(token).toString("hex")],
     );
     if (!result.rowCount) return fail(c, 409, "waitlist_entry_not_withdrawable");
     return c.body(null, 204);
@@ -632,7 +633,7 @@ export function createApp(deps: AppDeps) {
        JOIN public.ticketing_waitlist w ON w.id = o.waitlist_id AND w.client_id = o.client_id AND w.brand_id = o.brand_id
        WHERE o.hold_id = $1 AND o.token_hash = $2 AND o.status = 'offered' AND o.expires_at > $3
          AND o.client_id = $4 AND o.brand_id = $5`,
-      [holdId, sha256(token), now(), scope.clientId, scope.brandId],
+      [holdId, sha256(token).toString("hex"), now(), scope.clientId, scope.brandId],
     );
     const offer = offerRows[0];
     return c.json({ hold: {
@@ -652,7 +653,7 @@ export function createApp(deps: AppDeps) {
         `SELECT hold_id, waitlist_id FROM public.ticketing_waitlist_offers
          WHERE id = $1 AND client_id = $2 AND brand_id = $3 AND token_hash = $4
            AND status = 'offered' AND expires_at > $5`,
-        [offerId, scope.clientId, scope.brandId, sha256(token), now()],
+        [offerId, scope.clientId, scope.brandId, sha256(token).toString("hex"), now()],
       );
       const offer = rows[0];
       if (!offer) return false;
