@@ -1,5 +1,13 @@
 # ALKAO — Project status
 
+## Run 116 continuation — 2026-12-09 14:02 EST — CI green
+
+- Exact tested head 1c1a9627ca948da4e4ed069da387e21e16cc165a; CI #48380210687 SUCCESS. npm ci, Chromium, typecheck, migration check, secret check, Docker/catalog check all green; Vitest 115/115 files and 816/816 tests passed in 137.64s.
+- Fixes: text token hashes use hex; ticketing_access_tokens bytea uses a 32-byte Buffer; secure offer link resumes hold and returns buyer email. RLS coverage lists ticketing_waitlist_offers as server-only.
+- Added concurrent FIFO offer/retry idempotency, concurrent decline, cross-tenant denial, 30-day retention/purge and buyer-erasure tests. Buyer erasure releases active offer holds and removes same-Brand waitlist/offer/access-token data.
+- PR #128 remains open/unmerged. This note is a docs-only commit after tested head; final certification requires a fresh green CI on the resulting documentation commit.
+- Still outstanding: paid-order acceptance race test and deeper /ops history UI review. No SMTP, production, Coolify, payments, migrations LIVE or deployment. P0/LIVE reserved for Matt/operator.
+
 ## Run 116 continuation — 2026-12-09 13:45 EST
 
 - PR #128 branch taktak/waitlist-reoffer-120 now includes fixes for PostgreSQL text token hashes: the Node digest Buffer is hex-encoded for the three text-hash comparisons (waitlist withdrawal, offer deep-link lookup, offer decline); ticketing_access_tokens bytea hashes stay Buffer.
