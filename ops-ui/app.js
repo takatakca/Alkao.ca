@@ -1226,6 +1226,7 @@ function EventPageEditor({ api, base, eventId, event, assistant }) {
 function EventDetail({ api, base, eventId, assistant }) {
   const [ev, reloadEvent] = useLoad(() => api(`${base}/events/${eventId}`), [base, eventId]);
   const [sessions, reloadSessions] = useLoad(() => api(`${base}/events/${eventId}/sessions`), [base, eventId]);
+  const [waitlistHistory, reloadWaitlistHistory] = useLoad(() => api(`${base}/events/${eventId}/waitlist`), [base, eventId]);
   const [types, reloadTypes] = useLoad(() => api(`${base}/events/${eventId}/ticket-types`), [base, eventId]);
   const [error, setError] = useState(null);
   const [sess, setSess] = useState({ startsAt: "", capacity: 100 });
@@ -1414,6 +1415,29 @@ function EventDetail({ api, base, eventId, assistant }) {
           <button class="link" onClick=${act(() => download(api, `${base}/reports/attendees.csv?sessionId=${s.id}`, `alkao-participants-${s.id}.csv`))}>Participants (CSV)</button>
           ${s.status !== "cancelled" && html`<button class="danger" onClick=${cancelSession(s)}>Annuler la séance</button>`}
         </td></tr>`)}</tbody></table>`}
+    <h2>Historique de la liste d’attente</h2>
+    <div class="row">
+      <p class="muted">250 inscriptions récentes au maximum. Les adresses des participants ne sont jamais affichées ici.</p>
+      <button type="button" class="secondary" onClick=${() => reloadWaitlistHistory()}>Actualiser</button>
+    </div>
+    ${waitlistHistory.error && html`<${Failure} error=${waitlistHistory.error} />`}
+    ${waitlistHistory.loading ? html`<${Loading} />` : html`
+      <table aria-label="Historique de la liste d’attente">
+        <thead><tr><th>Billet</th><th>Quantité</th><th>État</th><th>Inscription</th><th>Offre</th><th>Échéance</th><th>Résolution</th></tr></thead>
+        <tbody>
+          ${(waitlistHistory.data?.entries ?? []).map((entry) => html`<tr>
+            <td>${entry.ticketType ?? "—"}</td>
+            <td>${entry.quantity}</td>
+            <td><${Badge} status=${entry.status} /></td>
+            <td>${when(entry.createdAt)}</td>
+            <td>${entry.offeredAt ? when(entry.offeredAt) : "—"}</td>
+            <td>${entry.offerExpiresAt ? when(entry.offerExpiresAt) : "—"}</td>
+            <td>${entry.resolvedAt ? when(entry.resolvedAt) : "—"}</td>
+          </tr>`)}
+        </tbody>
+      </table>
+      ${(waitlistHistory.data?.entries ?? []).length === 0 && html`<p class="muted">Aucune inscription pour cet événement.</p>`}
+    `}
     ${cancelling && html`<div class="card" role="status" aria-label="Annulation de séance">
       <strong>${cancelling.status === "completed" ? "Séance annulée : tout le monde est remboursé." : "Annulation en cours…"}</strong>
       <p class="muted">${cancelling.orders.refunded} commande(s) remboursée(s) · ${money(cancelling.refundedCents)} · ${cancelling.orders.voided} gratuite(s) annulée(s)${cancelling.orders.pending ? ` · ${cancelling.orders.pending} en attente` : ""}</p>
