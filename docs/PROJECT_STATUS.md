@@ -1,5 +1,17 @@
 # ALKAO — Project status
 
+## Checkpoint ChatGPT — 2026-12-09 10:12 EST
+
+- PR #128 `taktak/waitlist-reoffer-120`: previous CI #48065894258 FAILED during `npm test` with browser `Invalid or unexpected token` page errors. Review identified four missing commas in the bilingual `shop-ui/app.js` waitlist translation object; corrected and pushed exact head `96830b605a33eeb1ef6157b4c9892f6229a12878`. New CI not yet observed. PR remains draft/open/unmerged.
+- PR #127 seat assignment: CI #48015461853 SUCCESS, 815/815 tests and 115/115 files on `54927367`; draft/open/unmerged. No live seating activation.
+- PR #126 SMTP-only: 807/807 tests, workflow #47955102223 SUCCESS; remains open/unmerged. SMTP secrets and real send remain owner-gated.
+- `main` latest observed `d4987d0a3183841c78e538ac26521ae2ec410bb1` after #129. PR #129 merged; PostgreSQL 16 dedicated base and initial backup reported created, but no verified restore, data copy, cutover, or production health. `/health` last documented 503.
+- P0 #119 and #123 remain Matt/operator-only: configure `SOURCE_DATABASE_URL` and private `DATABASE_URL` in existing Coolify app, keep workers/operational API off during rehearsal/copy, execute transfer only after owner step, verify restore and readiness. Do not infer that database creation/backup equals migration completion.
+- First sale remains unproven: no merchant payment account, paid order, issued ticket or scanner acceptance. No deployment, migration, external email, payment, merge, or production write in this checkpoint.
+- Next: inspect CI on `96830b6`; resolve all tests, concurrency/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, operations history; reconcile/rebase branches against latest main; owner approval before merging.
+
+# ALKAO — Project status
+
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 
 - **État vérifié** (issue #119, relevé externe du 5 décembre au soir) : le Run 113 est en ligne, build `5f3481d`. alkao.ca montre la page de maintenance au lieu d'un 503 nu. `/health/ready` répond `database: down`, `reason: auth_failed`. **La base refuse toujours le mot de passe de `DATABASE_URL` : correction du propriétaire, dans Coolify.**
