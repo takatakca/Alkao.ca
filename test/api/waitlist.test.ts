@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
-import { createHold } from "../../src/db/commerce.js";
+import { createHold, createOrderFromHold, recordOrderPaid } from "../../src/db/commerce.js";
+import { buildQuote } from "../../src/domain/pricing.js";
 import { withTransaction } from "../../src/db/pool.js";
 import { notifyWaitlists, offerWaitlists } from "../../src/delivery/waitlist.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
@@ -72,6 +73,49 @@ describe("waitlist of a sold-out session", () => {
     expect(list.body.sessions.find((x: { id: string }) => x.id === s).waitlistCount).toBe(2);
   });
 
+  it("returns tenant-scoped operations history without attendee email addresses", async () => {
+    const type = seed.havana.types.find((item) => item.kind === "admission")!;
+    const local = await db.pool.query<{ id: string }>(
+      "INSERT INTO public.ticketing_waitlist (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, status, offered_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, seed.havana.sessionId, "private-history@example.test", "fr", type.id, 2, new Date(), "offered", new Date()],
+    );
+    const foreignType = seed.festi.types.find((item) => item.kind === "admission")!;
+    await db.pool.query(
+      "INSERT INTO public.ticketing_waitlist (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [seed.festi.clientId, seed.festi.brandId, seed.festi.eventId, seed.festi.sessionId, "private-history@example.test", "fr", foreignType.id, 1, new Date()],
+    );
+    const owner = await tokenFor(seed.users.havanaOwner);
+    const response = await call(app, "GET", `${adm(seed.havana.clientId, seed.havana.brandId)}/events/${seed.havana.eventId}/waitlist`, { token: owner });
+    expect(response.status).toBe(200);
+    expect(response.body.entries).toHaveLength(1);
+    expect(response.body.entries[0]).toMatchObject({ id: local.rows[0]!.id, sessionId: seed.havana.sessionId, status: "offered", quantity: 2, ticketType: type.name });
+    expect(response.body.entries[0]).not.toHaveProperty("email");
+    await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE id = $1", [local.rows[0]!.id]);
+    await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE email = $1 AND client_id = $2", ["private-history@example.test", seed.festi.clientId]);
+  });
+
+  it("marks a reserved offer accepted only after its linked order is paid", async () => {
+    const made = await db.pool.query<{ id: string }>("INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1,$2,$3,now() + $4::interval,0,$5) RETURNING id", [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, "26 days", "on_sale"]);
+    const sessionId = made.rows[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "paid-offer@example.test");
+    await open(sessionId, 1);
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1 });
+    const offered = await db.pool.query<{ hold_id: string }>("SELECT hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = $2", [sessionId, "offered"]);
+    const type = seed.havana.types.find((item) => item.kind === "admission")!;
+    const quoteResult = buildQuote(seed.havana.types, [{ ticketTypeId: type.id, quantity: 1 }], "CA-QC");
+    if (!quoteResult.ok) throw new Error("waitlist offer quote invalid");
+    const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
+    const orderId = await withTransaction(db.pool, async (tx) => {
+      const order = await createOrderFromHold(tx, { ...scope, holdId: offered.rows[0]!.hold_id, buyer: { email: "paid-offer@example.test", fullName: "Waitlist Buyer" }, quote: quoteResult.quote, commissionCents: 0 });
+      await recordOrderPaid(tx, scope, order.id, new Date());
+      return order.id;
+    });
+    const result = await db.pool.query("SELECT o.status AS order_status, f.status AS offer_status, w.status AS waitlist_status FROM public.ticketing_orders o JOIN public.ticketing_waitlist_offers f ON f.hold_id = o.hold_id JOIN public.ticketing_waitlist w ON w.id = f.waitlist_id WHERE o.id = $1 AND o.client_id = $2 AND o.brand_id = $3", [orderId, scope.clientId, scope.brandId]);
+    expect(result.rows).toEqual([{ order_status: "paid", offer_status: "accepted", waitlist_status: "accepted" }]);
+  });
   it("writes to the people waiting, oldest first and once, when seats come back", async () => {
     const s = seed.havana.sessionId;
     // Still full: nobody is told.
