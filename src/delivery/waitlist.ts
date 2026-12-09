@@ -235,6 +235,7 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
       }, now);
       const token = randomBytes(32).toString("base64url");
       const tokenHash = createHash("sha256").update(token).digest("hex");
+      const accessTokenHash = Buffer.from(tokenHash, "hex"); // ticketing_access_tokens.token_hash is bytea (32 bytes).
       const { rows: offers } = await tx.query<{ id: string }>(
         `INSERT INTO public.ticketing_waitlist_offers
            (client_id, brand_id, event_id, session_id, waitlist_id, hold_id, token_hash, expires_at)
@@ -245,7 +246,7 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
       await tx.query(
         `INSERT INTO public.ticketing_access_tokens (token_hash, client_id, brand_id, subject_type, subject_id, expires_at)
          VALUES ($1,$2,$3,'hold',$4,$5)`,
-        [tokenHash, row.client_id, row.brand_id, hold.id, expiresAt],
+        [accessTokenHash, row.client_id, row.brand_id, hold.id, expiresAt],
       );
       await tx.query(
         `UPDATE public.ticketing_waitlist SET status = 'offered', offered_at = $2 WHERE id = $1 AND status = 'waiting'`,
