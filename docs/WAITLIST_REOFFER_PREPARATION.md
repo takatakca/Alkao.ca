@@ -1,3 +1,7 @@
+## Reprise ChatGPT — 2026-12-09 14:02 EST — CI green
+
+CI #48380210687 SUCCESS on 1c1a9627ca948da4e4ed069da387e21e16cc165a: 115/115 test files, 816/816 tests, 137.64s; all static checks and Docker/catalog passed. Token encoding corrected for text hashes vs bytea access-token hashes. Added concurrent FIFO/idempotency, concurrent decline, cross-tenant, secure hold-link resume, 30-day retention and buyer-erasure coverage. PR #128 open/unmerged. Documentation checkpoint now requires a fresh CI on its final commit. Still to do: paid-order acceptance race test and deeper /ops history UI. No production/LIVE/SMTP/payment/migration actions.
+
 ## Reprise ChatGPT — 2026-12-09 13:45 EST
 
 PR #128 continuation on taktak/waitlist-reoffer-120 (head before main merge 5addf505). Fixed PostgreSQL invalid UTF-8 caused by comparing Node Buffer SHA-256 digests to text token-hash columns: convert only waitlist management/offer hashes to hex; leave ticketing_access_tokens bytea unchanged. Added RLS catalogue entry for ticketing_waitlist_offers, concurrency/idempotency and cross-tenant decline tests, 30-day retention cleanup of waitlist/offer/token data, and buyer erasure scoped to Client+Brand+email. Fresh CI has not yet been triggered or certified. Main 720e823 was merged into the branch; PR stays open/unmerged. No production, SMTP, payment, migration, Coolify or external communication. Next: fresh CI, fix all failures, finish checkout/ops E2E and certify #120.
