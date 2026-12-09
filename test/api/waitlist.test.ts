@@ -111,7 +111,8 @@ describe("waitlist of a sold-out session", () => {
     expect(outbox.sent).toHaveLength(1);
     expect(outbox.sent[0]!.to).toBe("first@example.test");
     expect(outbox.sent[0]!.text).toContain("a été réservé pour vous");
-    const offerUrl = new URL(/https:\\/\\/[^\\s]+/.exec(outbox.sent[0]!.text)![0]);
+    const offerUrlText = outbox.sent[0]!.text.slice(outbox.sent[0]!.text.indexOf("https://")).split(/\\s/)[0]!;
+    const offerUrl = new URL(offerUrlText);
     const offeredHoldId = offerUrl.searchParams.get("waitlistOffer")!;
     const offeredToken = offerUrl.searchParams.get("waitlistKey")!;
     const resumed = await call(app, "GET", `${pub(seed.havana.clientId, seed.havana.brandId)}/holds/${offeredHoldId}`, {
