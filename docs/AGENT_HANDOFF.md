@@ -1,13 +1,51 @@
 # ALKAO — Agent handoff (mandatory)
 
-## Handoff — 2026-12-08 08:02 EST
+## Handoff — 2026-12-09 13:45 EST
 
-- Resume PR #128 `taktak/waitlist-reoffer-120`; current code head at time of note: `c9e7f52025813aede20a715210bf1262d3598cfb`. CI #48065241829 in progress: `npm ci`, Chromium, typecheck, migration check, secrets, Docker/catalog all SUCCESS; `npm test` not yet certified.
-- Two earlier CI failures were SQL authoring issues in the new migration; current file has one clean schema definition and `$waitlist delimiters. Do not infer CI success until run completes.
-- PR #127 seat display and offline scan are already certified by #48015461853 on `54927367`; do not redo.
-- No merges, deployments, production migrations, SMTP/email, SMS, payments or Coolify actions. Both waitlist mail paths are off by default.
-- Next: finish CI; fix failures; add race/idempotency, tenant-scope, retention/erasure coverage; complete full browser offer/decline/withdraw E2E and operations history UI; then re-evaluate #120. #119 is Matt/operator-only.
+- Main at merge: 720e823b35b15dee5749ec343c0d765a8719e9fd; merged into PR #128 branch with a two-parent commit. Branch remains taktak/waitlist-reoffer-120 and PR #128 remains open; keep it unmerged and do not touch production.
+- PR #128: waitlist text hashes are compared as hexadecimal strings for manage_token_hash and ticketing_waitlist_offers.token_hash; ticketing_access_tokens.token_hash remains bytea/Buffer. This fixes PostgreSQL invalid-UTF8 failures on withdrawal, offer-link lookup and decline.
+- Added ticketing_waitlist_offers to the RLS catalogue as server-only. Added concurrent FIFO worker/idempotent retry coverage, concurrent decline with cross-tenant denial, 30-day offer/token/waitlist retention cleanup, and Law 25 buyer-erasure cleanup scoped to one Brand.
+- The retention worker expires offers when sessions start/cancel/close, invalidates hold tokens, and removes offers plus waitlist personal data after 30 days. Buyer anonymization releases outstanding offer holds and deletes waitlist/offer/token data only for the same Client+Brand+email.
+- New exact branch CI is not yet observed. Previous #48065894258 failed before the hex-token fix; do not reuse it as proof. Trigger fresh CI on the merged head and inspect all test jobs/logs.
+- PR #127 seats: #48015461853 SUCCESS, 815/815 on 54927367; still open/unmerged. PR #126 SMTP remains owner-gated; no live SMTP/send.
+- No external email, SMS, payment, migration, deployment, Coolify, production action or PR merge. Both waitlist email modes remain disabled by default. P0 #119/#123, restore and first-sale proof remain Matt/operator-only.
+- Complete remaining offer-checkout deep-link/payment acceptance race, browser decline/withdraw and deeper /ops history UI; verify erasure and retention tests on CI. Update PR description and issue #120 only after evidence. Keep this PR open and in draft after CI is triggered if feasible.
 
+## Handoff — 2026-12-09 10:28 EST
+
+- Latest observed `main`: `a4617256e3bfc39fdf3021712506c8fabd40daf5` (documentation commits after #129). PR #128 still points to old base SHA `5289782e`; do not merge before reconciling/rebasing on current main and running fresh CI.
+- PR #128 head `96830b605a33eeb1ef6157b4c9892f6229a12878`; four missing commas in bilingual waitlist strings fixed. Prior CI #48065894258 failed in browser tests with `Invalid or unexpected token`. No workflow run for corrected SHA was visible at last check; do not mark green. Continue CI investigation and complete race/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, and /ops history tests.
+- PR #127 head `54927367`, CI #48015461853 PASS 815/815; still draft/open/unmerged. PR #126 SMTP-only, CI #47955102223 PASS 807/807; still open/unmerged, no SMTP secrets or live send.
+- #129 merged. Dedicated PostgreSQL 16 database and initial backup reported created. No approved ALKAO-only archive for #124 restore verification, no actual restore, data transfer, cutover, or production readiness proof. Last known production state: 503; fresh HTTP probe was inaccessible from this browser.
+- #119/#123 require Matt/operator in existing Coolify ALKAO app: source/target DB variables and healthcheck, transfer after rehearsal, restore verification and `/health/ready`. Never guess ALKAO app #16 credentials or request/retrieve the owner's reserved credential location.
+- #121: owner-requested Havana commission 0% + 0 CAD vs stored 3%; reconcile only through signed `control:apply` after master/permission review. Do not SQL-edit. Preserve current owner membership; TAKATAK Auth user is absent from Havana ALKAO membership, do not alter owner roles without Matt's approval.
+- No first-sale proof: no connected merchant account, paid order, issued ticket or scan. No deployment, live migration, external email, SMS, payment or merge.
+- Eventbrite benchmark: Dec 1, 2026 automatic waitlist by ticket type/quantity is LIVE; Canadian pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order. ALKAO's #127/#128 are not live. Remaining gaps: advanced venue map/sections/accessibility, price tiers by section, VIP holds, best-available, printable map, section analytics, discovery/marketing/add-ons.
+- GitHub WORKLOG/PROJECT_STATUS and Drive master `00 — ALKAO — LIRE EN PREMIER` updated through this checkpoint. No `TERMINÉ` email: work remains incomplete and no external send has been authorized for this checkpoint.
+
+# ALKAO — Agent handoff (mandatory)
+
+## Handoff — 2026-12-09 10:12 EST
+
+- Current `main` observed: `d4987d0a3183841c78e538ac26521ae2ec410bb1` (#129 merged). PostgreSQL 16 dedicated DB and initial backup reported created; restore/copy/cutover and live health not certified. Production last documented 503.
+- PR #128 head `96830b605a33eeb1ef6157b4c9892f6229a12878` after four missing commas fixed in bilingual waitlist copy. Prior CI #48065894258 failed in npm test with browser `Invalid or unexpected token`; new exact-head CI not yet observed. Continue from this head and inspect all page errors.
+- PR #127 exact head `54927367` CI #48015461853 passed 815/815; draft/open/unmerged.
+- PR #126 SMTP-only exact head `b5df6ce7bbf652be0bb72ae582f6f78db8e1049e`; workflow #47955102223 passed 807/807; still open/unmerged. Do not send real email; SMTP configuration and first send require owner approval.
+- #119/#123 are Matt/operator-only. Existing Coolify ALKAO app settings, `SOURCE_DATABASE_URL`, private `DATABASE_URL`, backup/restore and transfer require Matt/operator. Do not access or guess ALKAO #16 credentials. No production mutations or deployments.
+- No first sale proof: no connected merchant account, paid order, ticket issuance or scanner acceptance.
+- Next: CI #128, full browser offer link/decline/withdraw; concurrency/idempotency and tenant isolation; erasure/retention; complete /ops history; reconcile branches with main; update GitHub + Drive. No merges/deploys until owner authorization.
+
+# ALKAO — Agent handoff (mandatory)
+
+## 2026-12-08 — base ALKAO vers PostgreSQL Coolify (ordre de Matt)
+
+Chemin, état vérifié et blocages : [ALKAO_SORTIE_SUPABASE.md](ALKAO_SORTIE_SUPABASE.md).
+
+- **Fait :** `src/ops/transfer-data.ts` + `scripts/transfer-data.ts` + test ; répétition complète sur PostgreSQL 16 local.
+- **Non fait :** aucun changement en production (ni Coolify, ni Supabase). La page Coolify ne s'est pas chargée dans le navigateur ; notes Drive illisibles (connexion à refaire), donc directives Drive reprises des issues #119 et #123 et de PREMIERE_VENTE.md.
+- **À confirmer par Matt :** « garder ALKAO comme projet gratuit » est lu comme : le projet Supabase reste (connexion du personnel, FLEXS), la base de la billetterie passe sur Coolify.
+
+Signature : Claude (Cowork), 2026-12-08.
 
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 

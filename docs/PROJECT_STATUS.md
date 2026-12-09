@@ -1,12 +1,37 @@
 # ALKAO — Project status
 
-## Run 116 — seat display certified; FIFO waitlist offers in progress (2026-12-08)
+## Run 116 continuation — 2026-12-09 13:45 EST
 
-- PR #127: CI #48015461853 SUCCESS on exact head `54927367`; offline scan preserves assigned seat after admission. PR remains draft/open/unmerged. P0 #119 owner/operator-only; production untouched.
-- PR #128 / issue #120: `taktak/waitlist-reoffer-120` draft/open/unmerged. Current code head `c9e7f52025813aede20a715210bf1262d3598cfb`; CI #48065241829 in progress. `npm ci`, Chromium, typecheck, migration check, secrets check, Docker/catalog check passed; full tests pending.
-- Implemented requested ticket type/quantity/consent, hashed management token for withdrawal, FIFO reserved offer holds, one active offer per session, expiry/decline release, acceptance on paid order, secure checkout deep-link, privacy-safe operations counts/history. Legacy and new waitlist email delivery are disabled by default. No live email, SMS, payment, migration, merge or deployment.
-- Outstanding: certify CI; concurrency/idempotency, accepted-payment race, tenant isolation, retention/erasure tests; deeper operations history UI; owner-approved SMTP and #119 production fix.
+- PR #128 branch taktak/waitlist-reoffer-120 now includes fixes for PostgreSQL text token hashes: the Node digest Buffer is hex-encoded for the three text-hash comparisons (waitlist withdrawal, offer deep-link lookup, offer decline); ticketing_access_tokens bytea hashes stay Buffer.
+- test/db/rls.test.ts now includes ticketing_waitlist_offers: none (server-only). New tests exercise four concurrent offer workers and retry idempotency, simultaneous decline (one 204, one 409), cross-tenant denial, 30-day offer/token/PII retention and buyer anonymization of same-Brand waitlist entries without deleting another tenant's data.
+- offerWaitlists now expires outstanding offers when sessions start/cancel/close and purges waitlist personal data, offer rows and hold bearer tokens after 30 days; buyer anonymization removes matching waitlist data and releases active reserved holds.
+- Main 720e823b35b15dee5749ec343c0d765a8719e9fd was merged into the branch; PR stays open/unmerged. No CI for the latest code head is yet visible. Certification is pending; no claim of green tests.
+- No production, Coolify, secrets, live migrations, payment or outbound messages. Email flags remain off. P0 #119/#123 and all LIVE work remain with Matt/operator.
 
+## Benchmark Eventbrite — 2026-12-09
+
+Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by ticket type and requested quantity. Its Canadian organizer pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order for payment processing, and highlights marketplace discovery, ads, email campaigns, audience/reporting tools, add-ons and mobile check-in. Its reserved-seating feature page advertises venue maps, sections/rows/aisles/accessibility, ticket tiers, holds, assigned-seat check-in and section analytics. ALKAO's #128 waitlist and #127 assigned-seating work are not live; the remaining parity backlog includes advanced visual map editing, section price tiers, VIP holds, best-available allocation, printable maps, section analytics and stronger event discovery/marketing/add-ons. Do not claim parity until code is certified and deployed.
+
+# ALKAO — Project status
+
+## Business / restore blockers confirmed — 2026-12-09 10:18 EST
+
+- Issue #121: Havana's owner-requested commission is 0% + 0 CAD, while the stored client rate is 300 bps (3%). No direct SQL change; reconcile via signed `control:apply` after checking the TAKATAK master and permissions. The existing ALKAO owner membership remains untouched. The TAKATAK Auth user `takatak.ca@gmail.com` is absent from Havana's ALKAO memberships; do not add or replace an owner without Matt's confirmation and the authorized signed flow.
+- Issue #124: isolated restore verifier exists, but needs an approved ALKAO-only archive. Actual restore and source manifest reconciliation are not certified.
+
+# ALKAO — Project status
+
+## Checkpoint ChatGPT — 2026-12-09 10:12 EST
+
+- PR #128 `taktak/waitlist-reoffer-120`: previous CI #48065894258 FAILED during `npm test` with browser `Invalid or unexpected token` page errors. Review identified four missing commas in the bilingual `shop-ui/app.js` waitlist translation object; corrected and pushed exact head `96830b605a33eeb1ef6157b4c9892f6229a12878`. New CI not yet observed. PR remains draft/open/unmerged.
+- PR #127 seat assignment: CI #48015461853 SUCCESS, 815/815 tests and 115/115 files on `54927367`; draft/open/unmerged. No live seating activation.
+- PR #126 SMTP-only: 807/807 tests, workflow #47955102223 SUCCESS; remains open/unmerged. SMTP secrets and real send remain owner-gated.
+- `main` latest observed `d4987d0a3183841c78e538ac26521ae2ec410bb1` after #129. PR #129 merged; PostgreSQL 16 dedicated base and initial backup reported created, but no verified restore, data copy, cutover, or production health. `/health` last documented 503.
+- P0 #119 and #123 remain Matt/operator-only: configure `SOURCE_DATABASE_URL` and private `DATABASE_URL` in existing Coolify app, keep workers/operational API off during rehearsal/copy, execute transfer only after owner step, verify restore and readiness. Do not infer that database creation/backup equals migration completion.
+- First sale remains unproven: no merchant payment account, paid order, issued ticket or scanner acceptance. No deployment, migration, external email, payment, merge, or production write in this checkpoint.
+- Next: inspect CI on `96830b6`; resolve all tests, concurrency/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, operations history; reconcile/rebase branches against latest main; owner approval before merging.
+
+# ALKAO — Project status
 
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 

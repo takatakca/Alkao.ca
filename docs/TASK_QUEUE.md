@@ -1,5 +1,13 @@
 # ALKAO — Task queue (priority ordered)
 
+## Run 116 continuation — 2026-12-09 13:45 EST
+
+1. Trigger and certify fresh CI on the latest PR #128 head after merging current main; inspect every job and full failure logs. The old #48065894258 is not valid proof for current code.
+2. Fix any remaining typecheck, migration, RLS, API, browser, accessibility or test failures. Do not weaken existing security or regression assertions.
+3. Complete secure offer deep-link checkout, payment acceptance race, concurrent release/decline/withdraw, tenant isolation, retention/erasure and deeper /ops history E2E. Re-run full CI until green.
+4. Keep PR #128 open and unmerged; return it to draft after CI trigger if possible. No SMTP, SMS, payment, migration, deployment, Coolify or production work. Both waitlist email flags remain off until owner-approved SMTP.
+5. P0 #119/#123, PostgreSQL cutover/restore, and first-sale checks remain Matt/operator-only.
+
 ## Run 116 continuation (2026-12-08)
 
 1. Certify current PR #128 CI #48065241829 on code head `c9e7f52025813aede20a715210bf1262d3598cfb`; current static checks pass, full test suite pending.
