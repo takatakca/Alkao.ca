@@ -191,12 +191,12 @@ const T = {
     waitSession: "Séance",
     waitType: "Type de billet",
     waitQuantity: "Quantité",
-    waitConsent: "J’accepte de recevoir une seule offre transactionnelle pour cette séance. Si je ne la prends pas avant l’échéance, la réservation sera libérée."
+    waitConsent: "J’accepte de recevoir une seule offre transactionnelle pour cette séance. Si je ne la prends pas avant l’échéance, la réservation sera libérée.",
     waitEmail: "Votre courriel",
     waitSend: "M'avertir",
     waitDecline: "Je ne souhaite plus cette place",
     waitWithdraw: "Me retirer de la liste d’attente",
-    waitWithdrawn: "Votre inscription à la liste d’attente a été retirée."
+    waitWithdrawn: "Votre inscription à la liste d’attente a été retirée.",
     waitDone: "Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.",
     waitFree: "Des places viennent de se libérer : choisissez la séance ci-dessus.",
     findTitle: "Vous avez déjà acheté ? Retrouvez vos billets",
@@ -412,12 +412,12 @@ const T = {
     waitSession: "Session",
     waitType: "Ticket type",
     waitQuantity: "Quantity",
-    waitConsent: "I agree to receive one transactional reserved offer for this session. If I do not complete checkout before it expires, the reservation will be released."
+    waitConsent: "I agree to receive one transactional reserved offer for this session. If I do not complete checkout before it expires, the reservation will be released.",
     waitEmail: "Your email",
     waitSend: "Notify me",
     waitDecline: "Decline this reserved ticket",
     waitWithdraw: "Remove me from the waitlist",
-    waitWithdrawn: "You have been removed from the waitlist."
+    waitWithdrawn: "You have been removed from the waitlist.",
     waitDone: "You are on the list. If a matching ticket becomes available, it will be temporarily reserved for you by email.",
     waitFree: "Seats have just opened up: choose the session above.",
     findTitle: "Already bought? Find your tickets",
