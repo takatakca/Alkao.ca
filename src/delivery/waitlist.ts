@@ -96,9 +96,76 @@ export interface WaitlistOfferConfig extends WaitlistDeliveryConfig {
  * unless an owner-approved SMTP sender is supplied.
  */
 export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new Date(), limit = 50) {
-  const result = { offered: 0, expired: 0, retried: 0, failed: 0 };
+  const result = { offered: 0, expired: 0, retried: 0, failed: 0, purged: 0 };
   if (cfg.enabled !== true) return result;
   const offerMs = Math.max(5, Math.min(60, cfg.offerMinutes ?? 15)) * 60_000;
+
+  // End sessions cannot keep active offers or bearer links. Purge personal waitlist data
+  // 30 days after the session, including its offer/token rows, in one transaction.
+  const lifecycle = await withTransaction(db, async (tx) => {
+    const endedOffers = await tx.query<{ waitlist_id: string; hold_id: string }>(
+      `UPDATE public.ticketing_waitlist_offers o SET status = 'expired', resolved_at = $1
+       FROM public.ticketing_sessions se
+       WHERE se.id = o.session_id AND se.client_id = o.client_id AND se.brand_id = o.brand_id
+         AND o.status = 'offered' AND (se.starts_at <= $1 OR se.status IN ('cancelled', 'closed'))
+       RETURNING o.waitlist_id, o.hold_id`,
+      [now],
+    );
+    const endedHoldIds = [...new Set(endedOffers.rows.map((row) => row.hold_id))];
+    if (endedHoldIds.length) {
+      await tx.query(
+        `UPDATE public.ticketing_holds SET status = 'expired', closed_at = $1
+         WHERE id = ANY($2::uuid[]) AND status = 'active'`,
+        [now, endedHoldIds],
+      );
+      await tx.query(
+        `DELETE FROM public.ticketing_access_tokens
+         WHERE subject_type = 'hold' AND subject_id = ANY($1::uuid[])`,
+        [endedHoldIds],
+      );
+    }
+    const endedWaiters = await tx.query(
+      `UPDATE public.ticketing_waitlist w SET status = 'expired', offered_at = NULL, manage_token_hash = NULL
+       FROM public.ticketing_sessions se
+       WHERE se.id = w.session_id AND se.client_id = w.client_id AND se.brand_id = w.brand_id
+         AND w.status IN ('waiting', 'offered') AND (se.starts_at <= $1 OR se.status IN ('cancelled', 'closed'))`,
+      [now],
+    );
+
+    const stale = await tx.query<{ id: string }>(
+      `SELECT w.id FROM public.ticketing_waitlist w
+       JOIN public.ticketing_sessions se ON se.id = w.session_id AND se.client_id = w.client_id AND se.brand_id = w.brand_id
+       WHERE se.starts_at < $1::timestamptz - make_interval(days => ${KEEP_DAYS})
+       ORDER BY se.starts_at, w.created_at, w.id LIMIT $2
+       FOR UPDATE OF w SKIP LOCKED`,
+      [now, limit],
+    );
+    const staleIds = stale.rows.map((row) => row.id);
+    if (staleIds.length) {
+      const { rows: oldOffers } = await tx.query<{ hold_id: string }>(
+        `SELECT hold_id FROM public.ticketing_waitlist_offers WHERE waitlist_id = ANY($1::uuid[])`,
+        [staleIds],
+      );
+      const oldHoldIds = [...new Set(oldOffers.map((row) => row.hold_id))];
+      if (oldHoldIds.length) {
+        await tx.query(
+          `UPDATE public.ticketing_holds SET status = 'expired', closed_at = $1
+           WHERE id = ANY($2::uuid[]) AND status = 'active'`,
+          [now, oldHoldIds],
+        );
+        await tx.query(
+          `DELETE FROM public.ticketing_access_tokens
+           WHERE subject_type = 'hold' AND subject_id = ANY($1::uuid[])`,
+          [oldHoldIds],
+        );
+      }
+      await tx.query(`DELETE FROM public.ticketing_waitlist_offers WHERE waitlist_id = ANY($1::uuid[])`, [staleIds]);
+      await tx.query(`DELETE FROM public.ticketing_waitlist WHERE id = ANY($1::uuid[])`, [staleIds]);
+    }
+    return { expired: endedWaiters.rowCount ?? 0, purged: staleIds.length };
+  });
+  result.expired = lifecycle.expired;
+  result.purged = lifecycle.purged;
 
   const { rows: expired } = await db.query<{ id: string; hold_id: string; waitlist_id: string; client_id: string; brand_id: string }>(
     `SELECT id, hold_id, waitlist_id, client_id, brand_id FROM public.ticketing_waitlist_offers
