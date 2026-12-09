@@ -1,5 +1,12 @@
 # ALKAO — Task queue (priority ordered)
 
+## Run 116 continuation — 2026-12-09 14:02 EST
+
+1. Keep PR #128 open/unmerged. Re-run the full CI after the documentation checkpoint commit and verify the exact final SHA is green.
+2. Complete explicit paid-order acceptance transition/race coverage and deeper /ops waitlist history UI review; then update issue #120 with evidence.
+3. No SMTP, SMS, payment LIVE, migration LIVE, Coolify or production action. Both waitlist email modes remain disabled pending owner-approved SMTP.
+4. P0 #119/#123, PostgreSQL cutover/restore and first-sale checks remain Matt/operator-only.
+
 ## Run 116 continuation — 2026-12-09 13:45 EST
 
 1. Trigger and certify fresh CI on the latest PR #128 head after merging current main; inspect every job and full failure logs. The old #48065894258 is not valid proof for current code.
