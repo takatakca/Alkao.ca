@@ -44,7 +44,7 @@ export interface CronResult {
   signupEmails: { sent: number; skipped: number; retried: number; failed: number } | null;
   /** Run 71: the waitlists of sold-out sessions. */
   waitlistEmails: { sent: number; expired: number; retried: number; failed: number; purged: number } | null;
-  waitlistOffers: { offered: number; expired: number; retried: number; failed: number } | null;
+  waitlistOffers: { offered: number; expired: number; retried: number; failed: number; purged: number } | null;
   /** Run 46: campaign texts (deferred: waiting for 9:00). */
   campaignSms: { sent: number; skipped: number; retried: number; failed: number; deferred: number } | null;
   cancellationJobs: number | null;
