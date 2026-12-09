@@ -1,5 +1,11 @@
 # ALKAO — Project status
 
+## Benchmark Eventbrite — 2026-12-09
+
+Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by ticket type and requested quantity. Its Canadian organizer pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order for payment processing, and highlights marketplace discovery, ads, email campaigns, audience/reporting tools, add-ons and mobile check-in. Its reserved-seating feature page advertises venue maps, sections/rows/aisles/accessibility, ticket tiers, holds, assigned-seat check-in and section analytics. ALKAO's #128 waitlist and #127 assigned-seating work are not live; the remaining parity backlog includes advanced visual map editing, section price tiers, VIP holds, best-available allocation, printable maps, section analytics and stronger event discovery/marketing/add-ons. Do not claim parity until code is certified and deployed.
+
+# ALKAO — Project status
+
 ## Business / restore blockers confirmed — 2026-12-09 10:18 EST
 
 - Issue #121: Havana's owner-requested commission is 0% + 0 CAD, while the stored client rate is 300 bps (3%). No direct SQL change; reconcile via signed `control:apply` after checking the TAKATAK master and permissions. The existing ALKAO owner membership remains untouched. The TAKATAK Auth user `takatak.ca@gmail.com` is absent from Havana's ALKAO memberships; do not add or replace an owner without Matt's confirmation and the authorized signed flow.
