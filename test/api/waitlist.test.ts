@@ -255,7 +255,7 @@ describe("waitlist of a sold-out session", () => {
     const hold = await withTransaction(db.pool, (tx) => createHold(tx, {
       clientId: seed.havana.clientId, brandId: seed.havana.brandId, eventId: seed.havana.eventId, sessionId,
       admissions: 1, items: [{ ticketTypeId: ticketType.id, quantity: 1, unitPriceCents: ticketType.priceCents }],
-      expiresAt: new Date(Date.now() - 30 * 86_400_000),
+      expiresAt: new Date(Date.now() + 15 * 60_000),
     }));
     await db.pool.query(
       `INSERT INTO public.ticketing_waitlist_offers
