@@ -1,5 +1,15 @@
 # ALKAO — Task queue (priority ordered)
 
+## Current P0 checkpoint — 2026-12-10
+
+1. **Matt/operator — #119:** repair the existing Coolify application's private database connection and `/health/container` check; configure scoped deploy secrets; demand stable readiness and strict exact-SHA verification. The 17:20 EST checks were intermittent, so keep #119 open.
+2. **Matt + agent — #123/#124/#131:** provide the approved ALKAO-only backup and manifest from the same snapshot; complete a real isolated PostgreSQL 16 restore and count/migration reconciliation; only then perform the owner-run source/target configuration, copy and rollback-capable cutover. Synthetic CI restore is not a production restore.
+3. **Matt — #121:** approve and execute signed `control:apply` reconciliation for the requested 0% + 0 CAD commission and membership after verifying TAKATAK master identity; do not edit SQL or remove the existing owner.
+4. **Review only — #126/#127/#128/#132:** latest CI is green, but SMTP, assigned seating, waitlist re-offer and signed-owner test PRs remain open/unmerged. No live email, seating assignment, commission change or member change until review and owner authorization.
+5. **First sale:** follow `docs/PREMIERE_VENTE.md` only after the P0 database/deployment work; Stripe Connect, SMTP settings, merchant onboarding, acceptance purchase/refund, QR and gate tests require the owner's explicit participation.
+
+Do not mark production LIVE on CI alone or on one successful health request. Require sustained `/health/ready`, all aliases/catalog, the exact `main` SHA through the strict Verify deployment workflow, and a completed first-sale acceptance test.
+
 ## Run 113b — then the first live sale (2026-12-06)
 
 1. Merge Run 113b once CI `qa` is green. It goes live with the owner's next Redeploy (the `DATABASE_URL` fix, #119).
