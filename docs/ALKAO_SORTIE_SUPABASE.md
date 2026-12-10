@@ -4,6 +4,32 @@ Ordre de Matt, 2026-12-08. Suit les issues #119 et #123. Jamais de MongoDB. Aucu
 le projet Supabase reste tel quel (FLEXS y vit, et la connexion du personnel y reste).
 Aucune valeur secrète dans ce dépôt, un clavardage ou un courriel : noms seulement.
 
+## Reprise du 8 décembre 2026, 15 h à 15 h 25 (Montréal) — fait foi sur le tableau plus bas
+
+**Le site répond encore 503.** Il reste deux collages au propriétaire (un agent ne saisit pas de mot de passe).
+
+Fait et vérifié :
+- PR #129 fusionnée (`d4987d0`) ; `CI` et `Package` verts sur ce commit. `Deploy` (GitHub) en échec.
+- Base `alkao-postgres` (PostgreSQL 16) créée dans Coolify, ALKAO / production, sur vps1, accès privé, « Running ».
+- Sauvegarde quotidienne (locale seulement, pas de S3) ; une sauvegarde manuelle réussie (base vide).
+- `ALKAO_RUN_WORKERS=false` et `ALKAO_OPERATIONAL_API_ENABLED=false` pour la copie (avant : `true` les deux).
+- `ALKAO_MIGRATE_ON_START` était déjà `true` ; le `HEALTHCHECK` du Dockerfile vise `/health/container`.
+- Le déploiement automatique de `d4987d0` a échoué : image construite, `/health/container` en 503.
+  Cause probable : `DATABASE_URL` vise encore l'ancienne base. Aucun redéploiement lancé depuis.
+
+Reste au propriétaire (Coolify → `alkao-production` → Environment Variables, section Production) :
+1. Créer `SOURCE_DATABASE_URL` (runtime seulement) : l'ancienne valeur de `DATABASE_URL` avec le mot de passe
+   Supabase **actuel** (caractères spéciaux encodés en %). **Ne pas réinitialiser ce mot de passe** (FLEXS).
+2. Remplacer `DATABASE_URL` par « Postgres URL (internal) » (`alkao-postgres` → General → Access).
+
+Sans le mot de passe Supabase, le geste 2 seul remet le site en ligne sur une base vide, ventes fermées.
+
+Ensuite (agent) : redéployer, vérifier `/health` et `/health/ready`, lancer la copie (répétition puis
+`--apply`), retirer `SOURCE_DATABASE_URL`, remettre les deux réglages à `true`, redéployer, fermer #119.
+
+À éclaircir : le projet Coolify ALKAO contient aussi un service Supabase auto-hébergé (« Running », vps2),
+absent de ces notes ; non touché. L'application est sur vps1, alors que d'anciennes notes disent vps2.
+
 ## État vérifié le 8 décembre 2026 (vers 14 h, Montréal)
 
 | Quoi | État | Preuve |
