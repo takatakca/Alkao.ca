@@ -66,6 +66,46 @@ describe("control:apply provisioning", () => {
     expect(again.results.map((r) => r.outcome)).toEqual(Array(6).fill("duplicate"));
   });
 
+  it("applies a signed zero-commission update and adds a second owner without replacing the first", async () => {
+    const clientId = randomUUID();
+    const originalOwner = randomUUID();
+    const additionalOwner = randomUUID();
+    const client = { clientId, name: "Test organizer" };
+    const initial = ProvisioningPlan.parse({ clients: [{
+      ...client, commission: { rateBps: 300, fixedCentsPerPaidAdmission: 0 },
+      members: [{ userId: originalOwner, role: "owner" }],
+    }] });
+    const update = ProvisioningPlan.parse({ clients: [{
+      ...client, commission: { rateBps: 0, fixedCentsPerPaidAdmission: 0 },
+      members: [{ userId: additionalOwner, role: "owner" }],
+    }] });
+
+    const version = Date.now();
+    expect((await applyProvisioning(target, buildProvisioningEvents(initial, version), viaApp())).ok).toBe(true);
+    const events = buildProvisioningEvents(update, version + 1);
+    const applied = await applyProvisioning(target, events, viaApp());
+    expect(applied.results.map((r) => r.outcome)).toEqual(["applied", "applied"]);
+    const replay = await applyProvisioning(target, events, viaApp());
+    expect(replay.results.map((r) => r.outcome)).toEqual(["duplicate", "duplicate"]);
+
+    const fees = await db.pool.query(
+      `SELECT commission_rate_bps, commission_fixed_cents FROM public.ticketing_clients WHERE id = $1`, [clientId],
+    );
+    expect(fees.rows).toEqual([{ commission_rate_bps: 0, commission_fixed_cents: 0 }]);
+    for (const id of [originalOwner, additionalOwner]) {
+      const me = await call(app, "GET", "/v1/admin/me", { token: await tokenFor(id) });
+      expect(me.status).toBe(200);
+      expect(me.body.memberships).toMatchObject([{ clientId, role: "owner" }]);
+    }
+    const audit = await db.pool.query(
+      `SELECT action FROM public.ticketing_audit_log WHERE client_id = $1 ORDER BY id`, [clientId],
+    );
+    expect(audit.rows.map((row) => row.action)).toEqual([
+      "control.client_upserted", "control.membership_upserted",
+      "control.client_upserted", "control.membership_upserted",
+    ]);
+  });
+
   it("lets a newer plan win and never lets an older one come back", async () => {
     const { p, ids } = plan();
     const t0 = Date.now();
