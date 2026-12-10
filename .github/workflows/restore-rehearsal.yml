@@ -1,0 +1,33 @@
+name: Isolated restore rehearsal
+on:
+  pull_request:
+    paths:
+      - scripts/verify-postgres-restore.sh
+      - .github/workflows/restore-rehearsal.yml
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rehearse synthetic archive and reject foreign table
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull postgres:16
+          docker run --network none --name alkao-fixture -e POSTGRES_HOST_AUTH_METHOD=trust -d postgres:16
+          trap 'docker rm -f alkao-fixture >/dev/null 2>&1 || true' EXIT
+          for i in {1..60}; do
+            if docker exec alkao-fixture pg_isready -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA alkao_meta; CREATE TABLE alkao_meta.schema_migrations (name text); CREATE TABLE public.ticketing_fixture (id int primary key); ALTER TABLE public.ticketing_fixture ENABLE ROW LEVEL SECURITY;'
+          docker exec alkao-fixture pg_dump -U postgres -Fc postgres > /tmp/alkao-fixture.dump
+          bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump
+          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.foreign_fixture (id int);'
+          docker exec alkao-fixture pg_dump -U postgres -Fc postgres > /tmp/alkao-foreign.dump
+          if bash scripts/verify-postgres-restore.sh /tmp/alkao-foreign.dump; then
+            echo 'Unexpected foreign table accepted' >&2
+            exit 1
+          fi
