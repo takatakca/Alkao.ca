@@ -1,5 +1,29 @@
 # ALKAO face aux grandes billetteries — banc d'essai et écarts
 
+## Mise à jour de vérification — 2026-12-10
+
+### Eventbrite — nouveautés du 1er décembre
+
+La page officielle « Product Updates » annonce « Waitlist, rebuilt » en date du 1er décembre 2026 : quand une place se libère, une offre est automatiquement envoyée à la personne suivante, selon le type de billet et la quantité demandée. La page canadienne des tarifs indique 3,7 % + 1,79 CAD de frais de service par billet payé et 2,9 % par commande; les frais sont imputés à l'acheteur par défaut, l'organisateur pouvant choisir de les absorber. Les pages officielles mettent également en avant la découverte, les annonces commanditées, les campagnes courriel, les outils d'audience/rapports, les add-ons et le check-in mobile.
+
+### ALKAO — état réel de l'écart
+
+- PR #128 porte la réoffre FIFO, par type et quantité, avec réservation temporaire, refus/expiration et historique de gestion. Sa dernière CI observée (#485) est verte, mais la PR reste ouverte et en brouillon : cette fonction n'est pas déclarée en production.
+- PR #127 apporte une première tranche de plans de salle, réservations atomiques et éditeur; CI #489 verte, mais PR ouverte/en brouillon et aucun plan n'a été affecté à une séance en production.
+- ALKAO conserve un avantage de transparence tarifaire prévu par sa conception : aucun frais ALKAO ajouté au prix du billet; les taxes s'ajoutent. Cela ne constitue pas un avantage commercial exploitable tant que la disponibilité et la première vente ne sont pas vérifiées.
+- Écarts restants : éditeur visuel avancé des sections/allées et places accessibles, tarifs par section, VIP holds, meilleure place disponible, cartes imprimables, analyses par section, découverte/marketing et add-ons. Ne pas revendiquer la parité Eventbrite sur la base de PR non fusionnées.
+
+### Règles québécoises à conserver dans le périmètre
+
+Les mesures de l'OPC entrées en vigueur le 12 septembre 2026 renforcent la transparence sur la revente : avis de plateforme, propriétaire précédent, billetterie officielle/prix, place ou siège et ventilation du prix; une revente au-dessus du prix officiel exige l'accord écrit pertinent. Le vendeur ou revendeur doit aussi informer rapidement l'acheteur d'une annulation ou d'un changement d'horaire ou de lieu. ALKAO n'est pas déclaré comme plateforme de revente; toute future fonction de revente doit recevoir une revue de conformité distincte. Les notifications de changement d'événement doivent rester dans le parcours de vente officiel.
+
+Sources officielles consultées le 10 décembre 2026 :
+- https://www.eventbrite.com/product-updates/
+- https://www.eventbrite.ca/organizer/pricing/
+- https://www.eventbrite.com/features/waitlist/
+- https://www.opc.gouv.qc.ca/commercant/nouvelles-obligations
+- https://www.opc.gouv.qc.ca/commercant/secteur/billet-spectacle/revente
+
 Date : 2026-10-13. Pages publiques seulement, sans connexion. ALKAO lu dans `README.md` (Runs 01–63), `docs/` et la PR #76 (accueil).
 
 ## Résumé
