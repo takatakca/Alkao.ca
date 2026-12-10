@@ -53,3 +53,9 @@ Une fois des ventes faites sur la nouvelle base, ne plus revenir en arrière san
 Lecture seule sur la source (une seule photo cohérente), cible obligatoirement vide, aucune suppression,
 tout ou rien, comparaison ligne à ligne, et seuls les noms de tables et les comptes sont affichés.
 Le rôle de la cible doit être superutilisateur (c'est le cas du `postgres` créé par Coolify).
+
+## Comparer une restauration à la source approuvée
+
+Pendant la fenêtre approuvée, suspendre les écritures et les migrations de la source pendant la création du manifeste et de l’archive. Utiliser le même état de la base pour les deux. Avec une connexion privée en lecture seule ayant accès à toutes les lignes ALKAO, exécuter `psql -XqAt -v ON_ERROR_STOP=1 -f scripts/postgres-restore-manifest.sql` et rediriger la sortie dans un fichier privé (umask 077). Ce manifeste contient les noms de migrations et le nombre de lignes de chaque table ALKAO. Une table partitionnée et ses partitions sont comptées séparément.
+
+Conserver le manifeste avec le reçu de la sauvegarde. Exécuter `bash scripts/verify-postgres-restore.sh ALKAO_ONLY.dump APPROVED_SOURCE_MANIFEST` sur l’hôte de répétition isolé. Une différence bloque la comparaison. Avec l’archive seule, le vérificateur effectue uniquement les contrôles structurels. Une concordance des nombres de lignes ne vérifie pas les valeurs individuelles.
