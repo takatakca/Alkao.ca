@@ -1,3 +1,11 @@
+## Finalisation checkpoint — 2026-12-10 01:24 EST
+
+- Freshly verified docs-head CI #48451580257: **COMPLETED / SUCCESS** on documentation head `974e0ddb1724b3ff190a4be92b86298cee1336c7`.
+- Code certification remains CI #48439060049 **SUCCESS** on exact code head `57a2431abe61f881db238c0a47eaca88c093a719`: 115/115 test files, 820/820 tests.
+- PR #128 remains OPEN, DRAFT and UNMERGED for Matt's approval. No merge/deploy/live action has been performed.
+- Project-level completion is still blocked by owner/operator work: PostgreSQL/Coolify backup-restore-cutover and health (#119/#123); approved ALKAO-only archive and isolated restore (#124); signed commission/identity decision (#121); SMTP credentials and explicitly approved send (#126); owner review of seating PR #127; first paid sale/ticket/scan evidence. The broader Eventbrite parity backlog is not part of the certified #128 code scope.
+- No production write, migration, Coolify operation, SMTP/SMS, Stripe/payment or deployment was performed. Green CI is source certification only.
+
 ## Run 116 final CI certification — 2026-12-09 19:25 EST
 
 - Exact tested head: `57a2431abe61f881db238c0a47eaca88c093a719`; GitHub Actions CI #48439060049 **SUCCESS**.
