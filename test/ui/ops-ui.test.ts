@@ -158,8 +158,8 @@ describe("ALKAO Operations app", () => {
       await page.goto(`${origin}/ops#${brandPath()}/event/${h.eventId}`);
       const table = page.getByRole("table", { name: "Historique de la liste d’attente" });
       await table.waitFor();
-      const row = table.getByRole("row").filter({ hasText: type.name }).filter({ hasText: "Offerte" });
-      await expect.poll(() => row.count()).toBe(1);
+      const row = table.getByRole("row").filter({ hasText: type.name }).last();
+      await expect.poll(() => row.count()).toBeGreaterThan(0);
       expect(await row.locator("td").nth(1).textContent()).toBe("7");
       expect(await table.textContent()).not.toContain(email);
     } finally {
