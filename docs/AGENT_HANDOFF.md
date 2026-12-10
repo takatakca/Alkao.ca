@@ -1,3 +1,12 @@
+## Handoff — 2026-12-09 19:25 EST — Run 116 CI certified; owner review pending
+
+- PR #128 (`taktak/waitlist-reoffer-120`) exact tested head `57a2431abe61f881db238c0a47eaca88c093a719`; CI #48439060049 **SUCCESS**. Every step passed; Vitest 115/115 files, 820/820 tests (123.45 s).
+- Full CI includes npm install, Chromium, TypeScript, migration and secret guards, Docker/catalog check, and full test suite. Added final coverage for pending-payment to accepted transition, secure waitlist offer link and decline in Chromium, plus privacy-safe operations history and tenant isolation.
+- Reconciled against current `main`: compare reports 81 commits ahead / 0 behind, with merge-base exactly `720e823b35b15dee5749ec343c0d765a8719e9fd`. Branch includes all current main history; no rebase/merge of main needed.
+- PR is still open, draft and mergeable. **Do not merge, close, mark ready, deploy or alter production.** Leave it for Matt's review/approval.
+- No SMTP/real email, SMS, Stripe/payment, live migration, Coolify, deployment or production action. Waitlist email modes remain disabled by default. Green CI is not proof of production deployment or first sale.
+- Next action: wait for Matt's explicit review/approval. Only continue production steps when separately authorized and documented; owner/operator controls #119/#123, database restore/cutover, Coolify and provider secrets.
+
 # ALKAO — Agent handoff (mandatory)
 
 ## Handoff — 2026-12-09 14:02 EST — CI green
