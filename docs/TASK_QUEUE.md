@@ -1,3 +1,12 @@
+## Finalisation checkpoint — 2026-12-10 01:24 EST
+
+1. **Certified:** code head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS, 115/115 files and 820/820 tests.
+2. **Certified:** docs head `974e0ddb1724b3ff190a4be92b86298cee1336c7`, CI #48451580257 COMPLETED/SUCCESS.
+3. **Owner gate:** PR #128 remains open/draft/unmerged for Matt's approval. No merge or deployment.
+4. **Not LIVE:** no Coolify, production database, migration, SMTP/SMS, Stripe/payment or deployment action.
+5. **Still blocked:** #119/#123 DB restore/cutover/health; #124 approved isolated restore archive; #121 signed commission/identity; #126 SMTP owner approval; #127 seating owner review; first-sale proof. Broader Eventbrite parity items remain backlog.
+6. Next: await Matt's explicit PR approval and owner/operator execution of the separately gated production tasks.
+
 ## Run 116 — PR #128 certified; awaiting Matt — 2026-12-09 19:25 EST
 
 1. **Done:** exact head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS; all checks passed; Vitest 115/115 files and 820/820 tests passed.
