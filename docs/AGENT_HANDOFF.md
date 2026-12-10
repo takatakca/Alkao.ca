@@ -1,5 +1,41 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-09 10:28 EST
+
+- Latest observed `main`: `a4617256e3bfc39fdf3021712506c8fabd40daf5` (documentation commits after #129). PR #128 still points to old base SHA `5289782e`; do not merge before reconciling/rebasing on current main and running fresh CI.
+- PR #128 head `96830b605a33eeb1ef6157b4c9892f6229a12878`; four missing commas in bilingual waitlist strings fixed. Prior CI #48065894258 failed in browser tests with `Invalid or unexpected token`. No workflow run for corrected SHA was visible at last check; do not mark green. Continue CI investigation and complete race/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, and /ops history tests.
+- PR #127 head `54927367`, CI #48015461853 PASS 815/815; still draft/open/unmerged. PR #126 SMTP-only, CI #47955102223 PASS 807/807; still open/unmerged, no SMTP secrets or live send.
+- #129 merged. Dedicated PostgreSQL 16 database and initial backup reported created. No approved ALKAO-only archive for #124 restore verification, no actual restore, data transfer, cutover, or production readiness proof. Last known production state: 503; fresh HTTP probe was inaccessible from this browser.
+- #119/#123 require Matt/operator in existing Coolify ALKAO app: source/target DB variables and healthcheck, transfer after rehearsal, restore verification and `/health/ready`. Never guess ALKAO app #16 credentials or request/retrieve the owner's reserved credential location.
+- #121: owner-requested Havana commission 0% + 0 CAD vs stored 3%; reconcile only through signed `control:apply` after master/permission review. Do not SQL-edit. Preserve current owner membership; TAKATAK Auth user is absent from Havana ALKAO membership, do not alter owner roles without Matt's approval.
+- No first-sale proof: no connected merchant account, paid order, issued ticket or scan. No deployment, live migration, external email, SMS, payment or merge.
+- Eventbrite benchmark: Dec 1, 2026 automatic waitlist by ticket type/quantity is LIVE; Canadian pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order. ALKAO's #127/#128 are not live. Remaining gaps: advanced venue map/sections/accessibility, price tiers by section, VIP holds, best-available, printable map, section analytics, discovery/marketing/add-ons.
+- GitHub WORKLOG/PROJECT_STATUS and Drive master `00 — ALKAO — LIRE EN PREMIER` updated through this checkpoint. No `TERMINÉ` email: work remains incomplete and no external send has been authorized for this checkpoint.
+
+# ALKAO — Agent handoff (mandatory)
+
+## Handoff — 2026-12-09 10:12 EST
+
+- Current `main` observed: `d4987d0a3183841c78e538ac26521ae2ec410bb1` (#129 merged). PostgreSQL 16 dedicated DB and initial backup reported created; restore/copy/cutover and live health not certified. Production last documented 503.
+- PR #128 head `96830b605a33eeb1ef6157b4c9892f6229a12878` after four missing commas fixed in bilingual waitlist copy. Prior CI #48065894258 failed in npm test with browser `Invalid or unexpected token`; new exact-head CI not yet observed. Continue from this head and inspect all page errors.
+- PR #127 exact head `54927367` CI #48015461853 passed 815/815; draft/open/unmerged.
+- PR #126 SMTP-only exact head `b5df6ce7bbf652be0bb72ae582f6f78db8e1049e`; workflow #47955102223 passed 807/807; still open/unmerged. Do not send real email; SMTP configuration and first send require owner approval.
+- #119/#123 are Matt/operator-only. Existing Coolify ALKAO app settings, `SOURCE_DATABASE_URL`, private `DATABASE_URL`, backup/restore and transfer require Matt/operator. Do not access or guess ALKAO #16 credentials. No production mutations or deployments.
+- No first sale proof: no connected merchant account, paid order, ticket issuance or scanner acceptance.
+- Next: CI #128, full browser offer link/decline/withdraw; concurrency/idempotency and tenant isolation; erasure/retention; complete /ops history; reconcile branches with main; update GitHub + Drive. No merges/deploys until owner authorization.
+
+# ALKAO — Agent handoff (mandatory)
+
+## 2026-12-08 — base ALKAO vers PostgreSQL Coolify (ordre de Matt)
+
+Chemin, état vérifié et blocages : [ALKAO_SORTIE_SUPABASE.md](ALKAO_SORTIE_SUPABASE.md).
+
+- **Fait :** `src/ops/transfer-data.ts` + `scripts/transfer-data.ts` + test ; répétition complète sur PostgreSQL 16 local.
+- **Non fait :** aucun changement en production (ni Coolify, ni Supabase). La page Coolify ne s'est pas chargée dans le navigateur ; notes Drive illisibles (connexion à refaire), donc directives Drive reprises des issues #119 et #123 et de PREMIERE_VENTE.md.
+- **À confirmer par Matt :** « garder ALKAO comme projet gratuit » est lu comme : le projet Supabase reste (connexion du personnel, FLEXS), la base de la billetterie passe sur Coolify.
+
+Signature : Claude (Cowork), 2026-12-08.
+
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 
 - **High, fixed:** `/health/container` used to answer 200 whenever the database was down, so a new build with a broken migration, started during a blink, could replace a healthy container. Now it answers 200 with the database down only once this process has seen its schema (`schemaConfirmed` in `createApp`) and no startup migration is pending.
