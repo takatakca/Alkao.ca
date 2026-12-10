@@ -1,3 +1,12 @@
+## Run 116 — PR #128 certified; awaiting Matt — 2026-12-09 19:25 EST
+
+1. **Done:** exact head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS; all checks passed; Vitest 115/115 files and 820/820 tests passed.
+2. **Done:** paid-order acceptance precondition/transition coverage; Chromium secure offer-link resume and decline; `/ops` waitlist-history UI test; tenant-isolation history test; previous FIFO concurrency/idempotency, retention, erasure and RLS coverage retained.
+3. **Done:** branch reconciled with main (`81 ahead / 0 behind`; merge-base equals main `720e823b35b15dee5749ec343c0d765a8719e9fd`).
+4. **Owner gate:** PR #128 stays open, draft and unmerged for Matt's review/approval. Do not merge, deploy or mark ready without explicit approval.
+5. **No LIVE action:** no Coolify, production DB migration/restore, SMTP/SMS send, Stripe/payment call or production change. Waitlist email flags remain default-off pending approved SMTP.
+6. Next: Matt reviews PR #128. Separate P0 #119/#123 database restore/cutover and production readiness remain owner/operator tasks; green CI is not live certification.
+
 # ALKAO — Task queue (priority ordered)
 
 ## Run 116 continuation — 2026-12-09 14:02 EST
