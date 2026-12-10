@@ -1,3 +1,15 @@
+## Run 116 final CI certification — 2026-12-09 19:25 EST
+
+- Exact tested head: `57a2431abe61f881db238c0a47eaca88c093a719`; GitHub Actions CI #48439060049 **SUCCESS**.
+- All workflow steps passed: `npm ci`, Chromium install, `npm run typecheck`, `npm run check:migrations`, `npm run check:secrets`, Docker/Halloween catalog check, and full `npm test`.
+- Vitest: **115/115 files, 820/820 tests passed**, 123.45 s. This certifies the final code head including the additional payment acceptance, secure offer-link/decline browser and operations-history UI tests.
+- Waitlist delivery: FIFO reservation offers use existing holds; secure tenant-scoped offer links resume holds and prefill buyer email; explicit decline releases the reserved hold; successful payment transitions the offer and waitlist to accepted. The test confirms the order remains `pending_payment` and the offer remains offered until payment.
+- Operations history: event-scoped history endpoint and `/ops` table expose ticket type, quantity, state and offer/resolution times, not attendee email. Chromium verifies the UI; API tests verify tenant separation.
+- Other regression coverage includes concurrent FIFO workers/retry idempotency, concurrent decline, cross-tenant denial, retention/erasure, and RLS server-only offer table.
+- Branch reconciliation: compare `main...taktak/waitlist-reoffer-120` reports **81 ahead, 0 behind**; merge base equals main tip `720e823b35b15dee5749ec343c0d765a8719e9fd`. No main commits are missing from the PR branch.
+- PR #128 remains **open, draft, mergeable and unmerged**, awaiting Matt's review/approval. No merge or deployment was performed.
+- No live database migration, Coolify action, SMTP send, SMS, Stripe/payment call, or production change. Waitlist email flags remain default-off pending owner-approved SMTP. This is source/CI certification, not production/live certification.
+
 # ALKAO — Project status
 
 ## Run 116 continuation — 2026-12-09 14:02 EST — CI green
