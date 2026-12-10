@@ -331,6 +331,8 @@ describe("waitlist of a sold-out session", () => {
     const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
     const orderId = await withTransaction(db.pool, async (tx) => {
       const order = await createOrderFromHold(tx, { ...scope, holdId: offered.rows[0]!.hold_id, buyer: { email: "paid-offer@example.test", fullName: "Waitlist Buyer" }, quote: quoteResult.quote, commissionCents: 0 });
+      const beforePayment = await tx.query("SELECT o.status AS order_status, f.status AS offer_status, w.status AS waitlist_status FROM public.ticketing_orders o JOIN public.ticketing_waitlist_offers f ON f.hold_id = o.hold_id JOIN public.ticketing_waitlist w ON w.id = f.waitlist_id WHERE o.id = $1", [order.id]);
+      expect(beforePayment.rows).toEqual([{ order_status: "pending_payment", offer_status: "offered", waitlist_status: "offered" }]);
       await recordOrderPaid(tx, scope, order.id, new Date());
       return order.id;
     });
