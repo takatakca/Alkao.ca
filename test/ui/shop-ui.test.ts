@@ -141,7 +141,7 @@ describe("hosted ticket shop", () => {
       await nextBox.getByLabel("Quantité").fill("1");
       await nextBox.getByLabel("Votre courriel").fill("offerte@example.test");
       await nextBox.getByRole("checkbox").check();
-      await nextBox.getByRole("button", { name: "M’avertir" }).click();
+      await nextBox.getByRole("button", { name: "M'avertir" }).click();
       await nextBox.getByText("Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.").waitFor();
       await db.pool.query("UPDATE public.ticketing_sessions SET capacity = 1 WHERE id = $1", [rows[0]!.id]);
       const sent: EmailMessage[] = [];
