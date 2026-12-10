@@ -1,3 +1,12 @@
+## Handoff — 2026-12-10 01:24 EST — documentation CI green; Matt approval pending
+
+- Re-read GitHub instructions and current Drive master note. Docs-head CI #48451580257 completed **SUCCESS** for `974e0ddb1724b3ff190a4be92b86298cee1336c7`.
+- Exact code head `57a2431abe61f881db238c0a47eaca88c093a719` remains certified by CI #48439060049 **SUCCESS**, 115/115 files and 820/820 tests.
+- PR #128 is confirmed OPEN, DRAFT and UNMERGED. Preserve this state for Matt; do not mark ready, merge, close or deploy.
+- No production/Coolify/database mutation, migration, SMTP/SMS, Stripe/payment or outbound send occurred.
+- Outstanding owner/operator gates: #119/#123 PostgreSQL/Coolify restore and cutover; #124 approved ALKAO-only archive and isolated restore; #121 signed commission/identity reconciliation; #126 SMTP configuration and approved first send; #127 owner review; first-sale proof. Do not represent these as completed.
+- Next: Matt's explicit approval of #128; separately obtain operator/owner authorization for production gates. Green CI is not LIVE certification.
+
 ## Handoff — 2026-12-09 19:25 EST — Run 116 CI certified; owner review pending
 
 - PR #128 (`taktak/waitlist-reoffer-120`) exact tested head `57a2431abe61f881db238c0a47eaca88c093a719`; CI #48439060049 **SUCCESS**. Every step passed; Vitest 115/115 files, 820/820 tests (123.45 s).
