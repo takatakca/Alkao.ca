@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - scripts/verify-postgres-restore.sh
+      - scripts/postgres-restore-manifest.sql
       - .github/workflows/restore-rehearsal.yml
 permissions:
   contents: read
@@ -23,8 +24,23 @@ jobs:
             sleep 1
           done
           docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA alkao_meta; CREATE TABLE alkao_meta.schema_migrations (name text); CREATE TABLE public.ticketing_fixture (id int primary key); ALTER TABLE public.ticketing_fixture ENABLE ROW LEVEL SECURITY;'
+          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c "INSERT INTO alkao_meta.schema_migrations VALUES ('migration-a'); INSERT INTO public.ticketing_fixture VALUES (1);"
+          docker exec -i alkao-fixture psql -U postgres -XqAt -v ON_ERROR_STOP=1 < scripts/postgres-restore-manifest.sql > /tmp/alkao-source.manifest
           docker exec alkao-fixture pg_dump -U postgres -Fc postgres > /tmp/alkao-fixture.dump
           bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump
+          bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump /tmp/alkao-source.manifest
+          reject_mismatch() {
+            docker exec -i alkao-fixture psql -U postgres -XqAt -v ON_ERROR_STOP=1 < scripts/postgres-restore-manifest.sql > /tmp/alkao-changed.manifest
+            if bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump /tmp/alkao-changed.manifest > /tmp/alkao-restore.log 2>&1; then
+              echo 'Unexpected manifest match' >&2
+              exit 1
+            fi
+            grep -F 'differ from the approved source manifest' /tmp/alkao-restore.log
+          }
+          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE alkao_meta.schema_migrations SET name = 'migration-b';"
+          reject_mismatch
+          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE alkao_meta.schema_migrations SET name = 'migration-a'; INSERT INTO public.ticketing_fixture VALUES (2);"
+          reject_mismatch
           docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.foreign_fixture (id int);'
           docker exec alkao-fixture pg_dump -U postgres -Fc postgres > /tmp/alkao-foreign.dump
           if bash scripts/verify-postgres-restore.sh /tmp/alkao-foreign.dump; then
