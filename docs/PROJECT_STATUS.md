@@ -1,5 +1,30 @@
 # ALKAO — Project status
 
+## Benchmark Eventbrite — 2026-12-09
+
+Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by ticket type and requested quantity. Its Canadian organizer pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order for payment processing, and highlights marketplace discovery, ads, email campaigns, audience/reporting tools, add-ons and mobile check-in. Its reserved-seating feature page advertises venue maps, sections/rows/aisles/accessibility, ticket tiers, holds, assigned-seat check-in and section analytics. ALKAO's #128 waitlist and #127 assigned-seating work are not live; the remaining parity backlog includes advanced visual map editing, section price tiers, VIP holds, best-available allocation, printable maps, section analytics and stronger event discovery/marketing/add-ons. Do not claim parity until code is certified and deployed.
+
+# ALKAO — Project status
+
+## Business / restore blockers confirmed — 2026-12-09 10:18 EST
+
+- Issue #121: Havana's owner-requested commission is 0% + 0 CAD, while the stored client rate is 300 bps (3%). No direct SQL change; reconcile via signed `control:apply` after checking the TAKATAK master and permissions. The existing ALKAO owner membership remains untouched. The TAKATAK Auth user `takatak.ca@gmail.com` is absent from Havana's ALKAO memberships; do not add or replace an owner without Matt's confirmation and the authorized signed flow.
+- Issue #124: isolated restore verifier exists, but needs an approved ALKAO-only archive. Actual restore and source manifest reconciliation are not certified.
+
+# ALKAO — Project status
+
+## Checkpoint ChatGPT — 2026-12-09 10:12 EST
+
+- PR #128 `taktak/waitlist-reoffer-120`: previous CI #48065894258 FAILED during `npm test` with browser `Invalid or unexpected token` page errors. Review identified four missing commas in the bilingual `shop-ui/app.js` waitlist translation object; corrected and pushed exact head `96830b605a33eeb1ef6157b4c9892f6229a12878`. New CI not yet observed. PR remains draft/open/unmerged.
+- PR #127 seat assignment: CI #48015461853 SUCCESS, 815/815 tests and 115/115 files on `54927367`; draft/open/unmerged. No live seating activation.
+- PR #126 SMTP-only: 807/807 tests, workflow #47955102223 SUCCESS; remains open/unmerged. SMTP secrets and real send remain owner-gated.
+- `main` latest observed `d4987d0a3183841c78e538ac26521ae2ec410bb1` after #129. PR #129 merged; PostgreSQL 16 dedicated base and initial backup reported created, but no verified restore, data copy, cutover, or production health. `/health` last documented 503.
+- P0 #119 and #123 remain Matt/operator-only: configure `SOURCE_DATABASE_URL` and private `DATABASE_URL` in existing Coolify app, keep workers/operational API off during rehearsal/copy, execute transfer only after owner step, verify restore and readiness. Do not infer that database creation/backup equals migration completion.
+- First sale remains unproven: no merchant payment account, paid order, issued ticket or scanner acceptance. No deployment, migration, external email, payment, merge, or production write in this checkpoint.
+- Next: inspect CI on `96830b6`; resolve all tests, concurrency/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, operations history; reconcile/rebase branches against latest main; owner approval before merging.
+
+# ALKAO — Project status
+
 ## Run 114 — courriel par SMTP seulement (2026-12-06)
 
 Directive du propriétaire du 6 décembre (issue #122) : ALKAO envoie ses courriels par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés.
