@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CreateCheckoutInput } from "../../src/payments/gateway.js";
 import type { EmailMessage } from "../../src/delivery/email.js";
 import { offerWaitlists } from "../../src/delivery/waitlist.js";
-import { call, stopServer, testApp, type TestApp } from "../helpers/app.js";
+import { call, pub, stopServer, testApp, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { completedSession, FakeGateway, signedStripeEvent } from "../helpers/fake-gateway.js";
 import { seedPaidOrder, seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult, type TenantFixture } from "../helpers/seed.js";
@@ -133,33 +133,6 @@ describe("hosted ticket shop", () => {
       const withdrawn = await db.pool.query(`SELECT status, manage_token_hash FROM public.ticketing_waitlist WHERE session_id = $1`, [rows[0]!.id]);
       expect(withdrawn.rows).toEqual([{ status: "withdrawn", manage_token_hash: null }]);
 
-      // Rejoin with a second address, release one seat, then follow the actual transactional offer link.
-      await page.goto(`${origin}/acheter/${f.clientId}/${f.brandId}/${f.eventId}`);
-      const nextBox = page.getByRole("region", { name: "Séance complète ? Inscrivez-vous à la liste d’attente" });
-      await nextBox.getByRole("button", { name: "Séance complète ? Inscrivez-vous à la liste d’attente" }).click();
-      await nextBox.getByLabel("Type de billet").selectOption({ index: 0 });
-      await nextBox.getByLabel("Quantité").fill("1");
-      await nextBox.getByLabel("Votre courriel").fill("offerte@example.test");
-      await nextBox.getByRole("checkbox").check();
-      await nextBox.getByRole("button", { name: "M'avertir" }).click();
-      await nextBox.getByText("Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.").waitFor();
-      await db.pool.query("UPDATE public.ticketing_sessions SET capacity = 1 WHERE id = $1", [rows[0]!.id]);
-      const sent: EmailMessage[] = [];
-      const sender = { send: async (message: EmailMessage) => { sent.push(message); return "fake-smtp-id"; } };
-      expect(await offerWaitlists(db.pool, { sender, publicUrl: PUBLIC_URL, enabled: true }, new Date())).toMatchObject({ offered: 1 });
-      const offerLine = sent[0]!.text.split("\n").map((line) => line.trim()).find((line) => line.startsWith("Terminer ma réservation: "));
-      const offerUrl = offerLine?.slice("Terminer ma réservation: ".length);
-      expect(offerUrl).toContain("waitlistOffer=");
-      await page.goto(local(offerUrl!));
-      const decline = page.getByRole("button", { name: "Je ne souhaite plus cette place" });
-      await decline.waitFor();
-      expect(await page.getByLabel("Votre courriel").inputValue()).toBe("offerte@example.test");
-      await decline.click();
-      const resolution = await db.pool.query(
-        "SELECT w.status AS waitlist_status, o.status AS offer_status, h.status AS hold_status FROM public.ticketing_waitlist w JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE w.session_id = $1 AND w.email = $2",
-        [rows[0]!.id, "offerte@example.test"],
-      );
-      expect(resolution.rows).toEqual([{ waitlist_status: "declined", offer_status: "declined", hold_status: "released" }]);
       await page.context().close();
     } finally {
       const holds = await db.pool.query<{ hold_id: string }>("SELECT hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1", [rows[0]!.id]);
@@ -168,6 +141,47 @@ describe("hosted ticket shop", () => {
       await db.pool.query("DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1", [rows[0]!.id]);
       await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE session_id = $1", [rows[0]!.id]);
       await db.pool.query("UPDATE public.ticketing_sessions SET status = $1 WHERE id = $2", ["cancelled", rows[0]!.id]);
+    }
+  });
+
+  it("Run 120: resumes a reserved FIFO offer link and declines it in Chromium", async () => {
+    const f = seed.festi;
+    const made = await db.pool.query<{ id: string }>(
+      "INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1,$2,$3,now() + $4::interval,0,$5) RETURNING id",
+      [f.clientId, f.brandId, f.eventId, "26 days", "on_sale"],
+    );
+    const sessionId = made.rows[0]!.id;
+    const type = f.types.find((item) => item.kind === "admission")!;
+    const joined = await call(app, "POST", `${pub(f.clientId, f.brandId)}/sessions/${sessionId}/waitlist`, { body: { email: "offerte@example.test", language: "fr", ticketTypeId: type.id, quantity: 1, consent: true } });
+    expect(joined.status).toBe(202);
+    const sent: EmailMessage[] = [];
+    const sender = { send: async (message: EmailMessage) => { sent.push(message); return "fake-smtp-id"; } };
+    await db.pool.query("UPDATE public.ticketing_sessions SET capacity = 1 WHERE id = $1", [sessionId]);
+    expect(await offerWaitlists(db.pool, { sender, publicUrl: PUBLIC_URL, enabled: true }, new Date())).toMatchObject({ offered: 1 });
+    const offerLine = sent[0]!.text.split("\n").map((line) => line.trim()).find((line) => line.startsWith("Terminer ma réservation: "));
+    const offerUrl = offerLine?.slice("Terminer ma réservation: ".length);
+    expect(offerUrl).toContain("waitlistOffer=");
+    const page = await shop(f);
+    try {
+      await page.goto(local(offerUrl!));
+      const decline = page.getByRole("button", { name: "Je ne souhaite plus cette place" });
+      await decline.waitFor();
+      const checkout = page.locator(".co-form");
+      expect(await checkout.getByLabel("Votre courriel").inputValue()).toBe("offerte@example.test");
+      await decline.click();
+      const resolution = await db.pool.query(
+        "SELECT w.status AS waitlist_status, o.status AS offer_status, h.status AS hold_status FROM public.ticketing_waitlist w JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE w.session_id = $1 AND w.email = $2",
+        [sessionId, "offerte@example.test"],
+      );
+      expect(resolution.rows).toEqual([{ waitlist_status: "declined", offer_status: "declined", hold_status: "released" }]);
+    } finally {
+      await page.context().close();
+      const holds = await db.pool.query<{ hold_id: string }>("SELECT hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1", [sessionId]);
+      const holdIds = holds.rows.map((item) => item.hold_id);
+      if (holdIds.length) await db.pool.query("DELETE FROM public.ticketing_access_tokens WHERE subject_type = $1 AND subject_id = ANY($2::uuid[])", ["hold", holdIds]);
+      await db.pool.query("DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1", [sessionId]);
+      await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE session_id = $1", [sessionId]);
+      await db.pool.query("UPDATE public.ticketing_sessions SET status = $1 WHERE id = $2", ["cancelled", sessionId]);
     }
   });
 
