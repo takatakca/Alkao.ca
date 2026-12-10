@@ -167,7 +167,7 @@ describe("hosted ticket shop", () => {
       const decline = page.getByRole("button", { name: "Je ne souhaite plus cette place" });
       await decline.waitFor();
       const checkout = page.locator(".co-form");
-      expect(await checkout.getByLabel("Votre courriel").inputValue()).toBe("offerte@example.test");
+      expect(await checkout.getByLabel(/Courriel/).inputValue()).toBe("offerte@example.test");
       await decline.click();
       const resolution = await db.pool.query(
         "SELECT w.status AS waitlist_status, o.status AS offer_status, h.status AS hold_status FROM public.ticketing_waitlist w JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE w.session_id = $1 AND w.email = $2",
