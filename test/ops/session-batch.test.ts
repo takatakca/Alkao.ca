@@ -122,7 +122,7 @@ describe("putting a whole event on sale or on pause", () => {
   it("moves only the upcoming sessions in the given status", async () => {
     const f = seed.festi;
     const owner = seed.users.festiOwner;
-    const created = await batch(f, { fromDate: "2027-01-08", toDate: "2027-01-09", firstStart: "17:00", lastStart: "17:15", everyMinutes: 15, capacity: 30 }, owner);
+    const created = await batch(f, { fromDate: "2035-01-08", toDate: "2035-01-09", firstStart: "17:00", lastStart: "17:15", everyMinutes: 15, capacity: 30 }, owner);
     expect(created.body.created).toBe(4);
     const { rows: past } = await db.pool.query<{ id: string }>(
       `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() - interval '3 days', 5, 'draft') RETURNING id`,
@@ -134,7 +134,7 @@ describe("putting a whole event on sale or on pause", () => {
     const open = await call(app, "POST", `${adm(f.clientId, f.brandId)}/events/${f.eventId}/sessions/status`, { token: await tokenFor(owner), body: { from: "draft", to: "on_sale" } });
     expect(open).toEqual({ status: 200, body: { updated: 4 } });
     expect(await statusOf(past[0]!.id)).toBe("draft"); // already over: untouched
-    expect((await sessionsBetween(f.eventId, "2027-01-08", "2027-01-10")).map((s) => s.status)).toEqual(["on_sale", "on_sale", "on_sale", "on_sale"]);
+    expect((await sessionsBetween(f.eventId, "2035-01-08", "2035-01-10")).map((s) => s.status)).toEqual(["on_sale", "on_sale", "on_sale", "on_sale"]);
 
     const pause = await call(app, "POST", `${adm(f.clientId, f.brandId)}/events/${f.eventId}/sessions/status`, { token: await tokenFor(owner), body: { from: "on_sale", to: "paused" } });
     expect(pause.body.updated).toBe(4 + onSaleBefore.length);
