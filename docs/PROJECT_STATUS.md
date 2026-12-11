@@ -1,5 +1,15 @@
 # ALKAO — Project status
 
+## Continuation checkpoint — 2026-12-11 09:25 EST
+
+- `main` remains `720e823b35b15dee5749ec343c0d765a8719e9fd`. PR #133 remains open/draft on the same base; do not merge while #119 P0 is unresolved because a merge to main can invoke automatic deployment.
+- PR #133 CI run `48666390680` failed only in `test/ops/session-batch.test.ts`: 810/811 tests passed. The single assertion was time-dependent: the test's fixed 8–9 January 2027 sessions overlapped the fixture's `now() + 30 days` on-sale session, so some generated sessions were already past at the CI execution time (2026-12-10 22:57 UTC). Typecheck, migration checks, secret checks and catalog check all passed.
+- Corrected the test only: moved the status-batch fixture to 8–9 January 2035 and added a comment explaining it must remain well beyond the seed fixture's relative +30-day session. Fix commits: `4ad8c10ce7c83e5d0ff4ce8f63f2731a792c87b2` and `ec111dae501f8f0a72369f94dac233da57575152`. No application code or production behavior changed. Latest CI for the exact new head has not yet completed; do not claim green until the exact SHA is validated.
+- Fresh public-page probe on 2026-12-11: `https://alkao.ca/` returned the public ALKAO homepage, but the page currently says no organizer is listing an event. Direct public fetch of `/health`, `/health/ready` and `/offres` was not accessible through this read-only web vantage. This proves one successful homepage request only, not healthy database readiness, full alias availability or ticket sales.
+- Google Drive was checked through integration discovery: its connector is `DISABLED_BY_ADMIN` and `NOT_AVAILABLE` in this workspace. No Google Drive file was read or changed. Continue GitHub notes; the exact Drive blocker requires an administrator to enable the integration and then the owner to connect the intended account.
+- No email sent, no email action taken, no payment/purchase/refund, no password or database reset, no DNS/Coolify/secrets/production mutation, no customer data access, no PR merge or deployment. The previous Gmail draft has not been sent.
+- Next: confirm latest CI for the new PR #133 head; retain it as a draft and do not merge until owner/operator resolves #119/#123 and the release gate is safe. After authorized restore/cutover and stable `/health/ready`, require strict exact-SHA Verify deployment and a completed, owner-authorized first-sale acceptance test.
+
 ## Checkpoint de rotation — 2026-12-10 17:41 EST
 
 - Repository selected after the accessible-repository inventory and direct fetch: `takatakca/Alkao.ca`; only this repository was worked on. Current `main`: `720e823b35b15dee5749ec343c0d765a8719e9fd`.
