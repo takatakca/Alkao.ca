@@ -179,14 +179,18 @@ When an order becomes paid, a database trigger queues a "your tickets" email in 
 transaction, whichever path marked the order paid: the Stripe webhook, a free order, or a
 Flex Météo exchange order, which gets its own "Vos nouveaux billets" email.
 
-**Sending.** `npm run worker:email` sends the queue over SMTP (Run 114; Resend before). The
-worker refuses to start without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`, `ALKAO_PUBLIC_URL` (HTTPS) and
-`ALKAO_CREDENTIAL_MASTER_SECRET`. Nothing is sent until it runs. Delivery rules:
+**Sending.** `npm run worker:email` sends the queue through SMTP TLS only (Run 114).
+The worker refuses to start without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`,
+`ALKAO_EMAIL_FROM`, `ALKAO_PUBLIC_URL` (HTTPS) and `ALKAO_CREDENTIAL_MASTER_SECRET`.
+`SMTP_PORT` defaults to 587; `SMTP_SECURE=false` means STARTTLS is mandatory, while
+`SMTP_SECURE=true` uses TLS from the first byte. Nothing is sent until the worker or cron runs.
 
 - One row per transaction with `FOR UPDATE SKIP LOCKED`: two workers never send the same email.
-- The idempotency key is the same across a crashed attempt and its retry.
-- Temporary failures (429, 5xx, network) are retried with backoff, 8 times at most.
-- Permanent 4xx failures stop at once (`failed`).
+- The idempotency key is stable across a failed attempt and its retry. A deliberate re-send gets
+  a new delivery generation and therefore a new key. SMTP `Message-ID` is derived from that key.
+- HTML/text, campaign headers such as `List-Unsubscribe`, and CID QR images are preserved.
+- SMTP 4xx replies and network failures retry with backoff, at most 8 attempts.
+- SMTP 5xx replies and authentication/configuration/envelope/message failures stop at once.
 - An email is **skipped**, never sent, if the order no longer has a valid ticket, or if it
   waited more than `ALKAO_EMAIL_MAX_AGE_HOURS` (default 72). Starting the worker late never
   sends old emails.
