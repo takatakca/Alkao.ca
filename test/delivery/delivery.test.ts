@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { EmailSendError, ResendEmailSender, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
+import { EmailSendError, SmtpEmailSender, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
 import { emailLinkToken } from "../../src/delivery/links.js";
 import { refundEmail, ticketsEmail } from "../../src/delivery/templates.js";
 import { deliverTicketEmails } from "../../src/delivery/worker.js";
@@ -242,40 +242,46 @@ describe("staff: tickets email status and resend", () => {
   });
 });
 
-describe("Resend sender", () => {
+describe("SMTP sender", () => {
   const message: EmailMessage = { to: "a@example.com", fromName: 'FESTI-ICE "Québec"\r\nBcc: x', subject: "S", text: "T", html: "<p>H</p>", idempotencyKey: "k-1" };
-  const fakeFetch = (status: number, body: unknown, seen: Request[] = []) =>
-    (async (input: string | URL | Request, init?: RequestInit) => {
-      seen.push(new Request(input, init));
-      return new Response(JSON.stringify(body), { status });
-    }) as typeof fetch;
+  const options = { host: "smtp.example.com", port: 587, secure: false, user: "mailer", password: "smtp-secret", fromAddress: "billets@alkao.ca" };
 
-  it("posts one message with the idempotency key and a safe display name", async () => {
-    const seen: Request[] = [];
-    const id = await new ResendEmailSender("re_test_key", "billets@alkao.ca", fakeFetch(200, { id: "em_1" }, seen)).send(message);
-    expect(id).toBe("em_1");
-    const req = seen[0]!;
-    expect(req.url).toBe("https://api.resend.com/emails");
-    expect(req.headers.get("authorization")).toBe("Bearer re_test_key");
-    expect(req.headers.get("idempotency-key")).toBe("k-1");
-    const body = (await req.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ to: ["a@example.com"], subject: "S", text: "T", html: "<p>H</p>" });
-    expect(body.from).toBe('"FESTI-ICE Québec Bcc: x" <billets@alkao.ca>');
+  it("keeps a stable message id, custom headers and a safe display name", async () => {
+    const seen: unknown[] = [];
+    const id = await new SmtpEmailSender(options, async (mail) => {
+      seen.push(mail);
+      return { messageId: mail.messageId };
+    }).send({ ...message, headers: { "List-Unsubscribe": "<https://alkao.ca/desabonnement>" } });
+    expect(id).toMatch(/^<alkao-[0-9a-f]{64}@alkao\.ca>$/);
+    const mail = seen[0] as {
+      from: string; to: string; subject: string; text: string; html: string; messageId: string; headers: Record<string, string>;
+    };
+    expect(mail).toMatchObject({ to: "a@example.com", subject: "S", text: "T", html: "<p>H</p>" });
+    expect(mail.from).toBe('"FESTI-ICE Québec Bcc: x" <billets@alkao.ca>');
+    expect(mail.messageId).toBe(id);
+    expect(mail.headers["List-Unsubscribe"]).toBe("<https://alkao.ca/desabonnement>");
+    expect(mail.headers["X-ALKAO-Idempotency-Key"]).toBe("k-1");
+    const id2 = await new SmtpEmailSender(options, async (mail2) => ({ messageId: mail2.messageId })).send(message);
+    expect(id2).toBe(id);
   });
 
-  it("retries on 429 and 5xx and on network errors, not on 4xx", async () => {
-    const err = async (f: typeof fetch): Promise<EmailSendError> => {
+  it("retries SMTP 4xx/network failures, not 5xx/auth/envelope failures, and redacts credentials", async () => {
+    const err = async (error: Error & { responseCode?: number; code?: string }): Promise<EmailSendError> => {
       try {
-        await new ResendEmailSender("re_test_key", "billets@alkao.ca", f).send(message);
+        await new SmtpEmailSender(options, async () => { throw error; }).send(message);
       } catch (e) {
         return e as EmailSendError;
       }
       throw new Error("expected a failure");
     };
-    expect((await err(fakeFetch(500, {}))).retryable).toBe(true);
-    expect((await err(fakeFetch(429, {}))).retryable).toBe(true);
-    expect((await err(fakeFetch(422, { name: "validation_error" }))).retryable).toBe(false);
-    expect((await err((async () => { throw new TypeError("fetch failed"); }) as typeof fetch)).retryable).toBe(true);
+    expect((await err(Object.assign(new Error("temporary"), { responseCode: 421 }))).retryable).toBe(true);
+    expect((await err(Object.assign(new Error("mailbox unavailable"), { responseCode: 550 }))).retryable).toBe(false);
+    expect((await err(Object.assign(new Error("auth failed for mailer smtp-secret"), { code: "EAUTH" }))).retryable).toBe(false);
+    const network = await err(Object.assign(new Error("socket timeout"), { code: "ETIMEDOUT" }));
+    expect(network.retryable).toBe(true);
+    const auth = await err(Object.assign(new Error("auth failed for mailer smtp-secret"), { code: "EAUTH" }));
+    expect(auth.message).not.toContain("mailer");
+    expect(auth.message).not.toContain("smtp-secret");
   });
 });
 
