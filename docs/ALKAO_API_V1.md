@@ -24,7 +24,7 @@ Feature OFF by default, even when standard ticketing works. Requires `ALKAO_TRAN
 - Admin `GET/PUT /v1/admin/clients/:clientId/brands/:brandId/settings/transfers`: TAKATAK owner/admin only (`ticketing.keys.manage`); GET `{transfers:{enabled,available}}`, PUT `{enabled:boolean}`, audit. Enabling when global release is OFF returns 409.
 - Recipient route `/billets/transfert#c=...&b=...&r=...&k=...` keeps proof in URL fragment; after acceptance the browser replaces `k` with distinct personal access `a`, then displays signed QR via `/ticket`. FR/EN mobile interface, no indexing or third-party scripts.
 
-Source CI 38854862144 and Package 38854861945 passed for `e085b59f`; this is not live proof. Do not activate before the strict Coolify SHA check and actual Resend, refund, scanner/offline-device acceptance. API source presence is not evidence of production release.
+Source CI 38854862144 and Package 38854861945 passed for `e085b59f`; this is not live proof. Do not activate before the strict Coolify SHA check and actual SMTP TLS, refund, scanner/offline-device acceptance. API source presence is not evidence of production release.
 
 
 Request schemas: [`src/contracts/api-v1.ts`](../src/contracts/api-v1.ts). Unknown body fields are
@@ -179,14 +179,20 @@ When an order becomes paid, a database trigger queues a "your tickets" email in 
 transaction, whichever path marked the order paid: the Stripe webhook, a free order, or a
 Flex Météo exchange order, which gets its own "Vos nouveaux billets" email.
 
-**Sending.** `npm run worker:email` sends the queue through Resend. The worker refuses to
-start without `RESEND_API_KEY`, `ALKAO_EMAIL_FROM`, `ALKAO_PUBLIC_URL` (HTTPS) and
-`ALKAO_CREDENTIAL_MASTER_SECRET`. Nothing is sent until it runs. Delivery rules:
+**Sending.** `npm run worker:email` sends the queue through SMTP TLS only. The worker refuses to
+start without `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`,
+`ALKAO_EMAIL_FROM`, `ALKAO_PUBLIC_URL` (HTTPS) and `ALKAO_CREDENTIAL_MASTER_SECRET`.
+`SMTP_SECURE=true` uses implicit TLS; `false` still requires STARTTLS. There is no HTTP
+e-mail-provider fallback. Nothing is sent until the worker or cron runs. Delivery rules:
 
 - One row per transaction with `FOR UPDATE SKIP LOCKED`: two workers never send the same email.
-- The idempotency key is the same across a crashed attempt and its retry.
-- Temporary failures (429, 5xx, network) are retried with backoff, 8 times at most.
-- Permanent 4xx failures stop at once (`failed`).
+- The outbox idempotency key stays stable across a crashed attempt and its retry. The SMTP
+  transport derives a deterministic `Message-ID` from it and also sends
+  `X-ALKAO-Idempotency-Key`.
+- HTML/text, campaign headers such as `List-Unsubscribe`, and QR images referenced by CID are
+  preserved by the SMTP transport.
+- Temporary SMTP 4xx replies and network errors are retried with backoff, 8 times at most.
+- Permanent SMTP 5xx replies and authentication/envelope/message errors stop at once (`failed`).
 - An email is **skipped**, never sent, if the order no longer has a valid ticket, or if it
   waited more than `ALKAO_EMAIL_MAX_AGE_HOURS` (default 72). Starting the worker late never
   sends old emails.
@@ -963,51 +969,20 @@ link. There is no subject, heading or image: `subject` and `heading` take the ca
 - Tests and the buyers' own e-mails never wait for this pace.
 - A campaign is marked `sent` once nothing is left to send.
 
-**Bounces and spam complaints (Run 48).**
+**Delivery failures, bounces and complaints (Run 48).**
 
-Resend reports what happens after a message leaves to `POST /v1/webhooks/resend`.
+The former provider-specific Resend webhook was removed when ALKAO moved to SMTP-only delivery.
+There is no `/v1/webhooks/resend` route and no Resend signing secret.
 
-- **Signature:** the request is signed the Svix way (`svix-id`, `svix-timestamp`,
-  `svix-signature`, with the secret `RESEND_WEBHOOK_SECRET`). A delivery more than 5 minutes
-  old is refused, with `403`.
-- **Before it is set up:** the route answers 404 until the secret is configured.
-- **Events to choose in Resend:** `email.bounced`, `email.complained`, `email.suppressed`.
-  The rest are answered `200` and ignored.
-
-How each event is handled:
-
-| Event | What ALKAO does |
-|---|---|
-| `email.bounced` with `bounce.type: "Permanent"`, or `email.suppressed` | The message gets `bounced_at`. Every customer with that address, in every Brand's file, gets `emailBouncedAt`; their `emailPermission` becomes `bounced` and they leave the audiences. A waiting message to that address is skipped (`bounced`). A ticket e-mail that bounced shows in "À traiter" (`emails[].bouncedAt`). The journal records `customer.email_bounced`, by the system. |
-| `email.bounced`, temporary | Nothing: a full mailbox may work tomorrow. |
-| `email.complained` | The message gets `complained_at`. The customer is unsubscribed from marketing e-mail, in every Brand's file. The journal records `customer.spam_complaint`. |
-
-**Why every Brand.** Resend no longer delivers to such an address from this sender anyway,
-since one sending address serves every Brand. Texts work the same way.
-
-**Getting the address back.** A new e-mail address on the customer clears `emailBouncedAt`,
-whether it comes from an import, a ticket purchase or a confirmed newsletter sign-up (the
-link was opened from that mailbox).
-
-**Held campaigns.**
-
-- **When:** mailbox providers judge the sender on bounces (keep them under 4 %) and on spam
-  complaints. A one-time campaign that is sending, or an automation that is on, is
-  **held** in two cases:
-  - more than 4 % of what it sent bounced, once it has sent 100;
-  - or it got 3 complaints, and more than 0.2 % of what it sent.
-- **While held:**
-  - Nothing more of it goes out. Automations queue nothing.
-  - The campaign shows `heldAt` and `heldReason` (`bounces` or `complaints`).
-  - The journal records `campaign.held`, with the counts, and `check:golive` names it.
-- **Resuming:** `POST /v1/admin/…/campaigns/:id/resume` (`campaigns.manage`). It answers
-  `409 campaign_not_held` if the campaign is not held. Only what is sent from then on counts
-  toward holding it again. Waiting messages older than 7 days are still dropped.
-
-`GET /campaigns` and `GET /campaigns/:id` also count `bounced` and `complained`.
-
-The tables `ticketing_campaigns` and `ticketing_campaign_messages` are server-only: RLS on, no
-grant, no policy.
+- Synchronous SMTP refusals are handled directly by the outbox: transient 4xx/network failures
+  retry, while permanent 5xx/authentication/envelope/message failures mark the item failed.
+- The database still keeps provider-neutral bounce/complaint fields and the existing audience
+  suppression and campaign-hold rules. A trusted future delivery-status process may record
+  normalized `bounce` or `complaint` events without coupling ALKAO to one mail vendor.
+- No asynchronous SMTP DSN ingestion is claimed by this API today. Operators must not treat
+  absence of a provider webhook as proof that a mailbox accepted or displayed a message.
+- Unsubscribe links, double opt-in, campaign pacing and the anti-spam controls remain independent
+  of the SMTP transport.
 
 ### Newsletter sign-up, confirmed by e-mail (Run 44)
 
