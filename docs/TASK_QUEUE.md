@@ -1,5 +1,15 @@
 # ALKAO — Task queue (priority ordered)
 
+## Continuation — 2026-12-11
+
+1. Verify exact-head CI for PR #133 after the isolated fixture-date fix. Last completed run #48666390680 had one time-dependent session-batch assertion failure (810/811); corrected in commits `4ad8c10` and `ec111dae`; do not report success until the newest exact SHA passes.
+2. Keep PR #133 draft/unmerged while P0 #119/#123 are open. A merge to `main` can start automatic deployment; do not trigger a production release against an intermittent / unproven target.
+3. Owner/operator: supply the approved ALKAO-only backup and matching manifest; verify isolated PostgreSQL 16 restore/reconciliation, then perform the documented Coolify copy/cutover and rollback checks.
+4. Confirm sustained `/health/ready`, catalog and all public aliases; then run strict `Verify deployment` for the exact `main` SHA and complete the owner-authorized commercial acceptance flow.
+5. Google Drive update is blocked because the workspace connector is `DISABLED_BY_ADMIN` / `NOT_AVAILABLE`. Ask the workspace administrator to enable it, then connect the intended Drive account before editing the ALKAO master note.
+
+No email, purchase, refund, reset or production mutation is authorized or performed in this continuation.
+
 ## Current P0 checkpoint — 2026-12-10
 
 1. **Matt/operator — #119:** repair the existing Coolify application's private database connection and `/health/container` check; configure scoped deploy secrets; demand stable readiness and strict exact-SHA verification. The 17:20 EST checks were intermittent, so keep #119 open.
