@@ -2,9 +2,9 @@
  * Run 48: an e-mail that bounced for good, or that its recipient marked as spam. Those
  * addresses leave every audience (src/db/campaigns.ts recordEmailEvent).
  *
- * Run 114: e-mail goes out over SMTP only (owner's directive, issue #122), so Resend's signed
- * webhook, which used to report these, is gone. Nothing feeds recordEmailEvent today; a later
- * reader of the SMTP server's bounce reports (DSN) will. Until then, a campaign's bounces are
+ * Run 114: e-mail goes out over SMTP only (owner's directive, issue #122), so the former
+ * provider-specific webhook is gone. Nothing feeds recordEmailEvent today; a later trusted
+ * reader of SMTP bounce reports (DSN) may. Until then, a campaign's bounces are
  * not counted automatically: staff stop a bad address by hand (/ops → Clients → « Désabonner
  * des courriels »).
  */
