@@ -82,7 +82,7 @@ Le compte Stripe de la plateforme est celui de **GROUPE TAKATAK**, avec Connect 
 
 ## Étape 5 — Courriels par SMTP (agent, puis Matt)
 
-Directive du 6 décembre : SMTP seulement. Le code envoie encore par Resend (`src/delivery/email.ts`).
+Directive du 6 décembre : SMTP seulement. La branche `fix/alkao-smtp-only-20261211` remplace le transport fournisseur par SMTP TLS; la mise en production et les secrets restent séparément soumis à validation.
 1. **Agent (issue #122) :** un envoi SMTP en TLS (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`). Il garde les codes QR en pièces jointes, le désabonnement, la file d'envoi et les reprises. Aucun courriel réel pendant le développement.
 2. **Matt :** le serveur SMTP et une adresse d'envoi de son domaine (par exemple `billets@promohavana.ca`), mis dans Coolify → ALKAO, puis Redeploy.
 
