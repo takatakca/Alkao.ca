@@ -108,23 +108,28 @@ export function checkEnvironment(env: NodeJS.ProcessEnv): Check[] {
     ? ok(area.qr, `Adresse publique : ${new URL(publicUrl).origin}`)
     : fail(area.qr, "ALKAO_PUBLIC_URL manque ou n'est pas en https:// : liens des courriels et retour de paiement impossibles"));
 
-  out.push(has("RESEND_API_KEY") && has("ALKAO_EMAIL_FROM")
-    ? ok(area.email, `Expéditeur : ${env.ALKAO_EMAIL_FROM!.trim()}`)
-    : warn(area.email, "RESEND_API_KEY ou ALKAO_EMAIL_FROM manque ici", "À définir là où tourne npm run worker:email : sans elles, aucun courriel de billets n'est envoyé."));
-  // Run 48: without the webhook, dead addresses keep getting mail and the sender's reputation drops.
-  const resendHook = `${publicUrl ? new URL(publicUrl).origin : "https://…"}/v1/webhooks/resend`;
-  if (has("RESEND_WEBHOOK_SECRET")) {
-    out.push(ok(area.email, `Rebonds et plaintes suivis (webhook ${resendHook})`));
-  } else if (has("RESEND_API_KEY")) {
-    out.push(warn(area.email, "RESEND_WEBHOOK_SECRET manque : les adresses qui rebondissent et les plaintes pour pourriel ne sont pas retirées",
-      `Resend → Webhooks : ajoutez ${resendHook} avec email.bounced, email.complained et email.suppressed, puis mettez son secret de signature dans RESEND_WEBHOOK_SECRET, là où tourne le serveur.`));
+  const smtpRequired = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASSWORD", "ALKAO_EMAIL_FROM"] as const;
+  const smtpMissing = smtpRequired.filter((name) => !has(name));
+  const smtpPort = Number(env.SMTP_PORT?.trim());
+  const smtpSecure = env.SMTP_SECURE?.trim();
+  let smtpReady = false;
+  if (smtpMissing.length) {
+    out.push(warn(area.email, `SMTP incomplet : ${smtpMissing.join(", ")} manque(nt) ici`,
+      "À définir uniquement dans le gestionnaire de secrets de l'hôte. Sans ces réglages, aucun courriel ne part."));
+  } else if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    out.push(fail(area.email, "SMTP_PORT doit être un entier entre 1 et 65535"));
+  } else if (!["true", "false", "1", "0"].includes(smtpSecure ?? "")) {
+    out.push(fail(area.email, "SMTP_SECURE doit valoir true/false ou 1/0"));
+  } else {
+    smtpReady = true;
+    out.push(ok(area.email,
+      `SMTP TLS configuré : ${env.SMTP_HOST!.trim()}:${smtpPort} (${smtpSecure === "true" || smtpSecure === "1" ? "TLS implicite" : "STARTTLS requis"}), expéditeur ${env.ALKAO_EMAIL_FROM!.trim()}`));
   }
-  // npm run cron reads the e-mail settings together: one bad value there and no e-mail leaves.
   const pace = Number(env.ALKAO_CAMPAIGN_EMAILS_PER_HOUR?.trim() || 300);
   if (!Number.isInteger(pace) || pace < 1 || pace > 100_000) {
     out.push(fail(area.email, "ALKAO_CAMPAIGN_EMAILS_PER_HOUR n'est pas un nombre entier de 1 à 100000 : npm run cron n'envoie alors aucun courriel, billets compris",
       "Retirez-la (300 par heure) ou donnez-lui un nombre entier."));
-  } else if (has("RESEND_API_KEY")) {
+  } else if (smtpReady) {
     out.push(ok(area.email, `Campagnes : au plus ${pace} courriels par heure (ALKAO_CAMPAIGN_EMAILS_PER_HOUR)`));
   }
 
