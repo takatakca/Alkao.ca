@@ -6,6 +6,7 @@ import { getOrder } from "../../src/db/catalog.js";
 import { buildQuote, computeCommission } from "../../src/domain/index.js";
 import { reserveHoldSeats } from "../../src/db/seating.js";
 import { withTransaction } from "../../src/db/pool.js";
+import { SaveSeatingPlan } from "../../src/contracts/api-v1.js";
 
 let db: TestDatabase;
 let seed: Awaited<ReturnType<typeof seedTwoTenants>>;
@@ -62,6 +63,20 @@ async function createReservedHold() {
     return hold;
   });
 }
+
+describe("seating plan contract", () => {
+  it("rejects duplicate section/row/seat labels instead of silently collapsing them", () => {
+    const parsed = SaveSeatingPlan.safeParse({
+      name: "Main floor",
+      seats: [
+        { section: "Main", rowLabel: "A", seatLabel: "1", x: 10, y: 10 },
+        { section: "Main", rowLabel: "A", seatLabel: "1", x: 20, y: 20 },
+      ],
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) expect(parsed.error.issues.some((issue) => issue.message === "duplicate seat label")).toBe(true);
+  });
+});
 
 describe("assigned seating", () => {
   it("reserves one seat atomically and releases it when the hold is released", async () => {
