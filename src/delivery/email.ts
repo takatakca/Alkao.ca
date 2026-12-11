@@ -74,8 +74,9 @@ export function smtpSettingsFrom(env: NodeJS.ProcessEnv): SmtpSettings | null {
   return { host: e.SMTP_HOST, port: e.SMTP_PORT, secure: e.SMTP_SECURE === "true", user: e.SMTP_USER, password: e.SMTP_PASSWORD, from: e.ALKAO_EMAIL_FROM };
 }
 
-/** Connection-level and temporary failures: the outbox tries again (Run 06). */
-const RETRYABLE_CODES = new Set(["ECONNECTION", "ETIMEDOUT", "ESOCKET", "EDNS", "ETLS", "EPROTOCOL", "EAUTH", "ENOAUTH", "ECONFIG", "EPROXY", "ECONNRESET", "ECONNREFUSED"]);
+/** Connection-level failures without an SMTP reply: the outbox tries again (Run 06). */
+const RETRYABLE_CODES = new Set(["ECONNECTION", "ETIMEDOUT", "ESOCKET", "EDNS", "ETLS", "EPROTOCOL", "EPROXY", "ECONNRESET", "ECONNREFUSED"]);
+const PERMANENT_CODES = new Set(["EAUTH", "ENOAUTH", "ECONFIG", "EENVELOPE", "EMESSAGE"]);
 
 export class SmtpEmailSender implements EmailSender {
   private readonly transport: Transporter;
@@ -126,16 +127,16 @@ export class SmtpEmailSender implements EmailSender {
 
 /**
  * The failure as a short, safe line (no server text: it can quote the recipient's address).
- * Connection, TLS and login problems wait for the network or a setting: retried, whatever
- * reply code comes with them. Otherwise a 4xx reply is retried and a 5xx reply is final; a
- * refused envelope or message without a reply is final too.
+ * SMTP 4xx replies are temporary; 5xx replies are final. Without a reply, network/TLS
+ * failures retry, while authentication/configuration/envelope/message errors are final.
  */
 export function smtpError(error: unknown): EmailSendError {
   const e = error as { code?: unknown; responseCode?: unknown };
   const code = typeof e?.code === "string" ? e.code : "error";
   const reply = typeof e?.responseCode === "number" ? e.responseCode : null;
   const label = `smtp ${code}${reply ? ` ${reply}` : ""}`;
+  if (reply !== null) return new EmailSendError(label, reply >= 400 && reply < 500);
+  if (PERMANENT_CODES.has(code)) return new EmailSendError(label, false);
   if (RETRYABLE_CODES.has(code)) return new EmailSendError(label, true);
-  if (reply !== null) return new EmailSendError(label, reply < 500);
-  return new EmailSendError(label, !["EENVELOPE", "EMESSAGE"].includes(code));
+  return new EmailSendError(label, true);
 }
