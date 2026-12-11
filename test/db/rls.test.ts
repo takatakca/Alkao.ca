@@ -69,6 +69,8 @@ const EXPECTED: Record<string, Visibility> = {
   ticketing_session_changes: "none",
   // Run 71: the waitlist of sold-out sessions, server only.
   ticketing_waitlist: "none",
+  // Issue 120: reserved offers and bearer-token hashes are server-only.
+  ticketing_waitlist_offers: "none",
   // Run 72: presale codes, server only.
   ticketing_presale_codes: "none",
   // Run 77: recipient contacts and claim hashes never exposed via PostgREST.

@@ -1,4 +1,42 @@
+## Handoff — 2026-12-10 01:24 EST — documentation CI green; Matt approval pending
+
+- Re-read GitHub instructions and current Drive master note. Docs-head CI #48451580257 completed **SUCCESS** for `974e0ddb1724b3ff190a4be92b86298cee1336c7`.
+- Exact code head `57a2431abe61f881db238c0a47eaca88c093a719` remains certified by CI #48439060049 **SUCCESS**, 115/115 files and 820/820 tests.
+- PR #128 is confirmed OPEN, DRAFT and UNMERGED. Preserve this state for Matt; do not mark ready, merge, close or deploy.
+- No production/Coolify/database mutation, migration, SMTP/SMS, Stripe/payment or outbound send occurred.
+- Outstanding owner/operator gates: #119/#123 PostgreSQL/Coolify restore and cutover; #124 approved ALKAO-only archive and isolated restore; #121 signed commission/identity reconciliation; #126 SMTP configuration and approved first send; #127 owner review; first-sale proof. Do not represent these as completed.
+- Next: Matt's explicit approval of #128; separately obtain operator/owner authorization for production gates. Green CI is not LIVE certification.
+
+## Handoff — 2026-12-09 19:25 EST — Run 116 CI certified; owner review pending
+
+- PR #128 (`taktak/waitlist-reoffer-120`) exact tested head `57a2431abe61f881db238c0a47eaca88c093a719`; CI #48439060049 **SUCCESS**. Every step passed; Vitest 115/115 files, 820/820 tests (123.45 s).
+- Full CI includes npm install, Chromium, TypeScript, migration and secret guards, Docker/catalog check, and full test suite. Added final coverage for pending-payment to accepted transition, secure waitlist offer link and decline in Chromium, plus privacy-safe operations history and tenant isolation.
+- Reconciled against current `main`: compare reports 81 commits ahead / 0 behind, with merge-base exactly `720e823b35b15dee5749ec343c0d765a8719e9fd`. Branch includes all current main history; no rebase/merge of main needed.
+- PR is still open, draft and mergeable. **Do not merge, close, mark ready, deploy or alter production.** Leave it for Matt's review/approval.
+- No SMTP/real email, SMS, Stripe/payment, live migration, Coolify, deployment or production action. Waitlist email modes remain disabled by default. Green CI is not proof of production deployment or first sale.
+- Next action: wait for Matt's explicit review/approval. Only continue production steps when separately authorized and documented; owner/operator controls #119/#123, database restore/cutover, Coolify and provider secrets.
+
 # ALKAO — Agent handoff (mandatory)
+
+## Handoff — 2026-12-09 14:02 EST — CI green
+
+- Exact tested head: 1c1a9627ca948da4e4ed069da387e21e16cc165a. CI #48380210687 SUCCESS; npm ci, Chromium, typecheck, migrations, secrets, Docker/catalog passed; Vitest 115/115 files, 816/816 tests, 137.64s.
+- Corrected Buffer-vs-text hashing: waitlist management and offer hashes are hex text; ticketing_access_tokens hashes are Buffer/bytea (32 bytes). Added GET hold resume assertion for the offer link.
+- Added server-only RLS catalogue coverage, concurrent FIFO worker and retry idempotency tests, concurrent decline and cross-tenant denial, 30-day waitlist/offer/token retention, and buyer erasure scoped to Client+Brand+email. Fixed a date-dependent session-batch fixture collision.
+- Main 720e823 was merged into the branch; PR #128 remains open/unmerged. This CI green SHA predates the documentation-only checkpoint commit now being written; re-run CI on the final docs commit before certification.
+- Still outstanding for full issue #120: explicit paid-order acceptance transition/race test and deeper /ops history UI review. SMTP/checkout LIVE are not authorized here. No production, Coolify, secret, payment, migration LIVE or external email.
+- PR #127 seats CI #48015461853 remains certified 815/815 on 54927367; do not merge either PR.
+
+## Handoff — 2026-12-09 13:45 EST
+
+- Main at merge: 720e823b35b15dee5749ec343c0d765a8719e9fd; merged into PR #128 branch with a two-parent commit. Branch remains taktak/waitlist-reoffer-120 and PR #128 remains open; keep it unmerged and do not touch production.
+- PR #128: waitlist text hashes are compared as hexadecimal strings for manage_token_hash and ticketing_waitlist_offers.token_hash; ticketing_access_tokens.token_hash remains bytea/Buffer. This fixes PostgreSQL invalid-UTF8 failures on withdrawal, offer-link lookup and decline.
+- Added ticketing_waitlist_offers to the RLS catalogue as server-only. Added concurrent FIFO worker/idempotent retry coverage, concurrent decline with cross-tenant denial, 30-day offer/token/waitlist retention cleanup, and Law 25 buyer-erasure cleanup scoped to one Brand.
+- The retention worker expires offers when sessions start/cancel/close, invalidates hold tokens, and removes offers plus waitlist personal data after 30 days. Buyer anonymization releases outstanding offer holds and deletes waitlist/offer/token data only for the same Client+Brand+email.
+- New exact branch CI is not yet observed. Previous #48065894258 failed before the hex-token fix; do not reuse it as proof. Trigger fresh CI on the merged head and inspect all test jobs/logs.
+- PR #127 seats: #48015461853 SUCCESS, 815/815 on 54927367; still open/unmerged. PR #126 SMTP remains owner-gated; no live SMTP/send.
+- No external email, SMS, payment, migration, deployment, Coolify, production action or PR merge. Both waitlist email modes remain disabled by default. P0 #119/#123, restore and first-sale proof remain Matt/operator-only.
+- Complete remaining offer-checkout deep-link/payment acceptance race, browser decline/withdraw and deeper /ops history UI; verify erasure and retention tests on CI. Update PR description and issue #120 only after evidence. Keep this PR open and in draft after CI is triggered if feasible.
 
 ## Handoff — 2026-12-09 10:28 EST
 

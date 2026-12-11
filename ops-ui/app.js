@@ -1226,6 +1226,7 @@ function EventPageEditor({ api, base, eventId, event, assistant }) {
 function EventDetail({ api, base, eventId, assistant }) {
   const [ev, reloadEvent] = useLoad(() => api(`${base}/events/${eventId}`), [base, eventId]);
   const [sessions, reloadSessions] = useLoad(() => api(`${base}/events/${eventId}/sessions`), [base, eventId]);
+  const [waitlistHistory, reloadWaitlistHistory] = useLoad(() => api(`${base}/events/${eventId}/waitlist`), [base, eventId]);
   const [types, reloadTypes] = useLoad(() => api(`${base}/events/${eventId}/ticket-types`), [base, eventId]);
   const [error, setError] = useState(null);
   const [sess, setSess] = useState({ startsAt: "", capacity: 100 });
@@ -1407,13 +1408,36 @@ function EventDetail({ api, base, eventId, assistant }) {
     ${sessions.loading ? html`<${Loading} />` : html`<table><thead><tr><th>Début</th><th>Statut</th><th class="num">Capacité</th><th class="num">Vendus</th><th class="num">Réservés</th><th class="num">En attente</th><th></th></tr></thead>
       <tbody>${(sessions.data?.sessions ?? []).map((s) => html`<tr>
         <td>${when(s.startsAt)}</td><td><${Badge} status=${s.status} /></td>
-        <td class="num"><button class="link" onClick=${setCapacity(s.id, s.capacity)}>${s.capacity}</button></td><td class="num">${s.soldCount}</td><td class="num">${s.reservedCount}</td><td class="num" title="Liste d'attente : ces personnes reçoivent un courriel dès que des places se libèrent">${s.waitlistCount ?? 0}</td>
+        <td class="num"><button class="link" onClick=${setCapacity(s.id, s.capacity)}>${s.capacity}</button></td><td class="num">${s.soldCount}</td><td class="num">${s.reservedCount}</td><td class="num" title=${`Attente : ${s.waitlistStatuses?.waiting ?? 0} · Offre : ${s.waitlistStatuses?.offered ?? 0} · Acceptées : ${s.waitlistStatuses?.accepted ?? 0} · Refusées : ${s.waitlistStatuses?.declined ?? 0} · Expirées : ${s.waitlistStatuses?.expired ?? 0} · Retirées : ${s.waitlistStatuses?.withdrawn ?? 0}`}>${s.waitlistCount ?? 0}</td>
         <td class="row">
           ${s.status !== "on_sale" && html`<button onClick=${setSessionStatus(s.id, "on_sale")}>Mettre en vente</button>`}
           ${s.status === "on_sale" && html`<button class="secondary" onClick=${setSessionStatus(s.id, "paused")}>Pause</button>`}
           <button class="link" onClick=${act(() => download(api, `${base}/reports/attendees.csv?sessionId=${s.id}`, `alkao-participants-${s.id}.csv`))}>Participants (CSV)</button>
           ${s.status !== "cancelled" && html`<button class="danger" onClick=${cancelSession(s)}>Annuler la séance</button>`}
         </td></tr>`)}</tbody></table>`}
+    <h2>Historique de la liste d’attente</h2>
+    <div class="row">
+      <p class="muted">250 inscriptions récentes au maximum. Les adresses des participants ne sont jamais affichées ici.</p>
+      <button type="button" class="secondary" onClick=${() => reloadWaitlistHistory()}>Actualiser</button>
+    </div>
+    ${waitlistHistory.error && html`<${Failure} error=${waitlistHistory.error} />`}
+    ${waitlistHistory.loading ? html`<${Loading} />` : html`
+      <table aria-label="Historique de la liste d’attente">
+        <thead><tr><th>Billet</th><th>Quantité</th><th>État</th><th>Inscription</th><th>Offre</th><th>Échéance</th><th>Résolution</th></tr></thead>
+        <tbody>
+          ${(waitlistHistory.data?.entries ?? []).map((entry) => html`<tr>
+            <td>${entry.ticketType ?? "—"}</td>
+            <td>${entry.quantity}</td>
+            <td><${Badge} status=${entry.status} /></td>
+            <td>${when(entry.createdAt)}</td>
+            <td>${entry.offeredAt ? when(entry.offeredAt) : "—"}</td>
+            <td>${entry.offerExpiresAt ? when(entry.offerExpiresAt) : "—"}</td>
+            <td>${entry.resolvedAt ? when(entry.resolvedAt) : "—"}</td>
+          </tr>`)}
+        </tbody>
+      </table>
+      ${(waitlistHistory.data?.entries ?? []).length === 0 && html`<p class="muted">Aucune inscription pour cet événement.</p>`}
+    `}
     ${cancelling && html`<div class="card" role="status" aria-label="Annulation de séance">
       <strong>${cancelling.status === "completed" ? "Séance annulée : tout le monde est remboursé." : "Annulation en cours…"}</strong>
       <p class="muted">${cancelling.orders.refunded} commande(s) remboursée(s) · ${money(cancelling.refundedCents)} · ${cancelling.orders.voided} gratuite(s) annulée(s)${cancelling.orders.pending ? ` · ${cancelling.orders.pending} en attente` : ""}</p>

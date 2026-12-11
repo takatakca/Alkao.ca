@@ -79,6 +79,21 @@ describe("buyer anonymization", () => {
     const t = seed.havana;
     const owner = await tokenFor(seed.users.havanaOwner);
     const order = await pastOrder(t, "oubli@example.com");
+    const waitlistType = t.types.find((type) => type.kind === "admission")!;
+    await db.pool.query(
+      `INSERT INTO public.ticketing_waitlist
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at)
+       VALUES ($1, $2, $3, $4, 'oubli@example.com', 'fr', $5, 1, now())`,
+      [t.clientId, t.brandId, t.eventId, order.sessionId, waitlistType.id],
+    );
+    const otherTenant = seed.festi;
+    const otherWaitlistType = otherTenant.types.find((type) => type.kind === "admission")!;
+    await db.pool.query(
+      `INSERT INTO public.ticketing_waitlist
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at)
+       VALUES ($1, $2, $3, $4, 'oubli@example.com', 'fr', $5, 1, now())`,
+      [otherTenant.clientId, otherTenant.brandId, otherTenant.eventId, otherTenant.sessionId, otherWaitlistType.id],
+    );
     const before = await salesReport(db.pool, t, {});
     // A staff note on a refund, a queued email and the buyer's personal link.
     await db.pool.query(
@@ -98,6 +113,16 @@ describe("buyer anonymization", () => {
     expect(res.body).toMatchObject({ alreadyAnonymized: false });
 
     expect(await buyer(order.buyerId)).toEqual({ email: `anonyme-${order.buyerId}@anonyme.invalid`, full_name: null, phone: null, language: "fr" });
+    const { rows: erasedWaitlist } = await db.pool.query(
+      `SELECT id FROM public.ticketing_waitlist WHERE client_id = $1 AND brand_id = $2 AND email = 'oubli@example.com'`,
+      [t.clientId, t.brandId],
+    );
+    expect(erasedWaitlist).toEqual([]);
+    const { rows: preservedOtherTenant } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM public.ticketing_waitlist WHERE client_id = $1 AND brand_id = $2 AND email = 'oubli@example.com'`,
+      [otherTenant.clientId, otherTenant.brandId],
+    );
+    expect(preservedOtherTenant).toEqual([{ n: 1 }]);
     const { rows: notes } = await db.pool.query(`SELECT reason FROM public.ticketing_refunds WHERE order_id = $1`, [order.orderId]);
     expect(notes).toEqual([{ reason: null }]);
     const { rows: emails } = await db.pool.query(`SELECT status, last_error FROM public.ticketing_email_outbox WHERE order_id = $1`, [order.orderId]);

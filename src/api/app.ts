@@ -126,6 +126,7 @@ const PUBLIC = "/v1/public/clients/:clientId/brands/:brandId";
 const ADMIN = "/v1/admin/clients/:clientId/brands/:brandId";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
+// Waitlist token hashes are stored as hexadecimal text; access-token hashes remain bytea.
 
 export function createApp(deps: AppDeps) {
   const now = deps.now ?? (() => new Date());
@@ -490,12 +491,26 @@ export function createApp(deps: AppDeps) {
     const body = api.WaitlistJoin.parse(await readJson(c));
     if (!waitlistByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) return fail(c, 429, "rate_limited");
     const result = await waitlist.joinWaitlist(deps.db, scope, sessionId, body, now());
-    if (result === "session_not_found") return fail(c, 404, "session_not_found");
-    // Seats are there: buy them instead (availability is public).
-    if (result === "session_not_full") return fail(c, 409, "session_not_full");
-    return c.json({ ok: true }, 202);
+    if (result.status === "session_not_found") return fail(c, 404, "session_not_found");
+    if (result.status === "session_not_full") return fail(c, 409, "session_not_full");
+    return c.json({ ok: true, ...(result.manageToken ? { manageToken: result.manageToken } : {}) }, 202);
   });
 
+  // One-time browser-held token lets the registrant withdraw while still waiting.
+  app.post(`${PUBLIC}/sessions/:sessionId/waitlist/withdraw`, publicGate, async (c) => {
+    const scope = c.get("scope");
+    const sessionId = param(c, "sessionId");
+    const token = c.req.header("x-alkao-waitlist-manage-token") ?? "";
+    if (!sessionId || !token || token.length > 100) return fail(c, 404, "waitlist_entry_not_found");
+    const result = await deps.db.query(
+      `UPDATE public.ticketing_waitlist SET status = 'withdrawn', manage_token_hash = NULL
+       WHERE session_id = $1 AND client_id = $2 AND brand_id = $3
+         AND manage_token_hash = $4 AND status = 'waiting' RETURNING id`,
+      [sessionId, scope.clientId, scope.brandId, sha256(token).toString("hex")],
+    );
+    if (!result.rowCount) return fail(c, 409, "waitlist_entry_not_withdrawable");
+    return c.body(null, 204);
+  });
   // Run 27: a buyer who lost the email asks for their tickets again. The answer is the same
   // whether or not the address has orders, so it reveals nothing about who bought.
   app.post(`${PUBLIC}/tickets/resend`, publicGate, async (c) => {
@@ -593,8 +608,8 @@ export function createApp(deps: AppDeps) {
     const holdId = await holdForToken(c);
     if (!holdId) return fail(c, 404, "hold_not_found");
     const scope = c.get("scope");
-    const { rows } = await deps.db.query<{ status: string; expires_at: Date; session_id: string }>(
-      `SELECT status, expires_at, session_id FROM public.ticketing_holds WHERE id = $1 AND client_id = $2 AND brand_id = $3`,
+    const { rows } = await deps.db.query<{ status: string; expires_at: Date; session_id: string; event_id: string }>(
+      `SELECT status, expires_at, session_id, event_id FROM public.ticketing_holds WHERE id = $1 AND client_id = $2 AND brand_id = $3`,
       [holdId, scope.clientId, scope.brandId],
     );
     const hold = rows[0]!;
@@ -606,9 +621,51 @@ export function createApp(deps: AppDeps) {
       [holdId, scope.clientId, scope.brandId],
     );
     const status = hold.status === "active" && hold.expires_at <= now() ? "expired" : hold.status;
-    return c.json({ hold: { id: holdId, status, expiresAt: hold.expires_at, sessionId: hold.session_id, items } });
+    const event = await catalog.loadPublicEvent(deps.db, scope, hold.event_id);
+    const rules = rulesOnSale(await catalog.loadTicketTypeRules(deps.db, scope, hold.event_id), now());
+    const prices = new Map(items.map((item: { ticketTypeId: string; unitPriceCents: number }) => [item.ticketTypeId, item.unitPriceCents]));
+    const holdRules = rules.map((rule) => ({ ...rule, priceCents: prices.get(rule.id) ?? rule.priceCents }));
+    const quoteResult = event ? buildQuote(holdRules, items.map((item: { ticketTypeId: string; quantity: number }) => ({ ticketTypeId: item.ticketTypeId, quantity: item.quantity })), event.taxRegion) : null;
+    if (!quoteResult || !quoteResult.ok) return fail(c, 409, "hold_not_active");
+    const token = c.req.header("x-alkao-hold-token") ?? "";
+    const { rows: offerRows } = await deps.db.query<{ id: string; email: string }>(
+      `SELECT o.id, w.email FROM public.ticketing_waitlist_offers o
+       JOIN public.ticketing_waitlist w ON w.id = o.waitlist_id AND w.client_id = o.client_id AND w.brand_id = o.brand_id
+       WHERE o.hold_id = $1 AND o.token_hash = $2 AND o.status = 'offered' AND o.expires_at > $3
+         AND o.client_id = $4 AND o.brand_id = $5`,
+      [holdId, sha256(token).toString("hex"), now(), scope.clientId, scope.brandId],
+    );
+    const offer = offerRows[0];
+    return c.json({ hold: {
+      id: holdId, status, expiresAt: hold.expires_at, sessionId: hold.session_id, items, quote: quoteResult.quote,
+      ...(offer ? { waitlistOfferId: offer.id, buyerEmail: offer.email } : {}),
+    } });
   });
 
+  // Issue #120: a recipient can explicitly decline the reserved offer; the hold is released atomically.
+  app.post(`${PUBLIC}/waitlist-offers/:offerId/decline`, publicGate, async (c) => {
+    const scope = c.get("scope");
+    const offerId = param(c, "offerId");
+    const token = c.req.header("x-alkao-waitlist-token") ?? "";
+    if (!offerId || !token || token.length > 100) return fail(c, 404, "waitlist_offer_not_found");
+    const declined = await withTransaction(deps.db, async (tx) => {
+      const { rows } = await tx.query<{ hold_id: string; waitlist_id: string }>(
+        `SELECT hold_id, waitlist_id FROM public.ticketing_waitlist_offers
+         WHERE id = $1 AND client_id = $2 AND brand_id = $3 AND token_hash = $4
+           AND status = 'offered' AND expires_at > $5`,
+        [offerId, scope.clientId, scope.brandId, sha256(token).toString("hex"), now()],
+      );
+      const offer = rows[0];
+      if (!offer) return false;
+      const released = await releaseHold(tx, scope, offer.hold_id);
+      if (!released) return false;
+      await tx.query(`UPDATE public.ticketing_waitlist_offers SET status = 'declined', resolved_at = $2 WHERE id = $1 AND status = 'offered'`, [offerId, now()]);
+      await tx.query(`UPDATE public.ticketing_waitlist SET status = 'declined', offered_at = NULL WHERE id = $1 AND status = 'offered'`, [offer.waitlist_id]);
+      return true;
+    });
+    if (!declined) return fail(c, 409, "waitlist_offer_not_active");
+    return c.body(null, 204);
+  });
   app.delete(`${PUBLIC}/holds/:holdId`, publicGate, async (c) => {
     const holdId = await holdForToken(c);
     if (!holdId) return fail(c, 404, "hold_not_found");
@@ -697,11 +754,36 @@ export function createApp(deps: AppDeps) {
   app.get(`${ADMIN}/events/:eventId/sessions`, ...admin, can("ticketing.inventory.read"), async (c) => {
     const eventId = param(c, "eventId");
     if (!eventId || !(await inScope("ticketing_events", eventId, c.get("scope")))) return fail(c, 404, "event_not_found");
-    const [sessions, waiting] = await Promise.all([catalog.listSessions(deps.db, c.get("scope"), eventId), waitlist.waitingCounts(deps.db, c.get("scope"), eventId)]);
-    // Run 71: how many people wait for each sold-out session.
-    return c.json({ sessions: sessions.map((s) => ({ ...s, waitlistCount: waiting.get(String(s.id)) ?? 0 })) });
+    const scope = c.get("scope");
+    const [sessions, waiting, waitlistStatuses] = await Promise.all([
+      catalog.listSessions(deps.db, scope, eventId),
+      waitlist.waitingCounts(deps.db, scope, eventId),
+      waitlist.waitlistStatusCounts(deps.db, scope, eventId),
+    ]);
+    return c.json({ sessions: sessions.map((session) => ({
+      ...session, waitlistCount: waiting.get(String(session.id)) ?? 0,
+      waitlistStatuses: waitlistStatuses.get(String(session.id)) ?? {},
+    })) });
   });
 
+  // Issue #120: operational waitlist history without exposing attendee email addresses.
+  app.get(`${ADMIN}/events/:eventId/waitlist`, ...admin, can("ticketing.inventory.read"), async (c) => {
+    const eventId = param(c, "eventId");
+    const scope = c.get("scope");
+    if (!eventId || !(await inScope("ticketing_events", eventId, scope))) return fail(c, 404, "event_not_found");
+    const { rows } = await deps.db.query(
+      `SELECT w.id, w.session_id AS "sessionId", w.status, w.quantity, tt.name AS "ticketType",
+              w.created_at AS "createdAt", w.offered_at AS "offeredAt", o.expires_at AS "offerExpiresAt",
+              o.resolved_at AS "resolvedAt"
+       FROM public.ticketing_waitlist w
+       LEFT JOIN public.ticketing_ticket_types tt ON tt.id = w.ticket_type_id AND tt.client_id = w.client_id AND tt.brand_id = w.brand_id
+       LEFT JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id AND o.client_id = w.client_id AND o.brand_id = w.brand_id
+       WHERE w.event_id = $1 AND w.client_id = $2 AND w.brand_id = $3
+       ORDER BY w.created_at DESC, w.id DESC LIMIT 250`,
+      [eventId, scope.clientId, scope.brandId],
+    );
+    return c.json({ entries: rows });
+  });
   app.post(`${ADMIN}/events/:eventId/sessions`, ...admin, can("ticketing.catalog.write"), async (c) => {
     const eventId = param(c, "eventId");
     if (!eventId) return fail(c, 404, "event_not_found");

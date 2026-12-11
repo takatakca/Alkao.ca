@@ -1,4 +1,45 @@
+## Finalisation checkpoint — 2026-12-10 01:24 EST
+
+1. **Certified:** code head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS, 115/115 files and 820/820 tests.
+2. **Certified:** docs head `974e0ddb1724b3ff190a4be92b86298cee1336c7`, CI #48451580257 COMPLETED/SUCCESS.
+3. **Owner gate:** PR #128 remains open/draft/unmerged for Matt's approval. No merge or deployment.
+4. **Not LIVE:** no Coolify, production database, migration, SMTP/SMS, Stripe/payment or deployment action.
+5. **Still blocked:** #119/#123 DB restore/cutover/health; #124 approved isolated restore archive; #121 signed commission/identity; #126 SMTP owner approval; #127 seating owner review; first-sale proof. Broader Eventbrite parity items remain backlog.
+6. Next: await Matt's explicit PR approval and owner/operator execution of the separately gated production tasks.
+
+## Run 116 — PR #128 certified; awaiting Matt — 2026-12-09 19:25 EST
+
+1. **Done:** exact head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS; all checks passed; Vitest 115/115 files and 820/820 tests passed.
+2. **Done:** paid-order acceptance precondition/transition coverage; Chromium secure offer-link resume and decline; `/ops` waitlist-history UI test; tenant-isolation history test; previous FIFO concurrency/idempotency, retention, erasure and RLS coverage retained.
+3. **Done:** branch reconciled with main (`81 ahead / 0 behind`; merge-base equals main `720e823b35b15dee5749ec343c0d765a8719e9fd`).
+4. **Owner gate:** PR #128 stays open, draft and unmerged for Matt's review/approval. Do not merge, deploy or mark ready without explicit approval.
+5. **No LIVE action:** no Coolify, production DB migration/restore, SMTP/SMS send, Stripe/payment call or production change. Waitlist email flags remain default-off pending approved SMTP.
+6. Next: Matt reviews PR #128. Separate P0 #119/#123 database restore/cutover and production readiness remain owner/operator tasks; green CI is not live certification.
+
 # ALKAO — Task queue (priority ordered)
+
+## Run 116 continuation — 2026-12-09 14:02 EST
+
+1. Keep PR #128 open/unmerged. Re-run the full CI after the documentation checkpoint commit and verify the exact final SHA is green.
+2. Complete explicit paid-order acceptance transition/race coverage and deeper /ops waitlist history UI review; then update issue #120 with evidence.
+3. No SMTP, SMS, payment LIVE, migration LIVE, Coolify or production action. Both waitlist email modes remain disabled pending owner-approved SMTP.
+4. P0 #119/#123, PostgreSQL cutover/restore and first-sale checks remain Matt/operator-only.
+
+## Run 116 continuation — 2026-12-09 13:45 EST
+
+1. Trigger and certify fresh CI on the latest PR #128 head after merging current main; inspect every job and full failure logs. The old #48065894258 is not valid proof for current code.
+2. Fix any remaining typecheck, migration, RLS, API, browser, accessibility or test failures. Do not weaken existing security or regression assertions.
+3. Complete secure offer deep-link checkout, payment acceptance race, concurrent release/decline/withdraw, tenant isolation, retention/erasure and deeper /ops history E2E. Re-run full CI until green.
+4. Keep PR #128 open and unmerged; return it to draft after CI trigger if possible. No SMTP, SMS, payment, migration, deployment, Coolify or production work. Both waitlist email flags remain off until owner-approved SMTP.
+5. P0 #119/#123, PostgreSQL cutover/restore, and first-sale checks remain Matt/operator-only.
+
+## Run 116 continuation (2026-12-08)
+
+1. Certify current PR #128 CI #48065241829 on code head `c9e7f52025813aede20a715210bf1262d3598cfb`; current static checks pass, full test suite pending.
+2. Fix any CI failures; add simultaneous release/accept/decline tests, tenant isolation, erasure/retention and secure deep-link E2E; finish the operations waitlist history UI.
+3. Keep both waitlist email paths disabled until owner-approved SMTP. No live sends or payment calls.
+4. Keep PR #127 and PR #128 draft/open/unmerged until Matt approves. Resolve P0 #119 only with Matt + Coolify operator and verified backup.
+
 
 ## Run 113b — then the first live sale (2026-12-06)
 

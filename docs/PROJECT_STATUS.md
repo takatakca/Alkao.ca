@@ -1,4 +1,40 @@
+## Finalisation checkpoint — 2026-12-10 01:24 EST
+
+- Freshly verified docs-head CI #48451580257: **COMPLETED / SUCCESS** on documentation head `974e0ddb1724b3ff190a4be92b86298cee1336c7`.
+- Code certification remains CI #48439060049 **SUCCESS** on exact code head `57a2431abe61f881db238c0a47eaca88c093a719`: 115/115 test files, 820/820 tests.
+- PR #128 remains OPEN, DRAFT and UNMERGED for Matt's approval. No merge/deploy/live action has been performed.
+- Project-level completion is still blocked by owner/operator work: PostgreSQL/Coolify backup-restore-cutover and health (#119/#123); approved ALKAO-only archive and isolated restore (#124); signed commission/identity decision (#121); SMTP credentials and explicitly approved send (#126); owner review of seating PR #127; first paid sale/ticket/scan evidence. The broader Eventbrite parity backlog is not part of the certified #128 code scope.
+- No production write, migration, Coolify operation, SMTP/SMS, Stripe/payment or deployment was performed. Green CI is source certification only.
+
+## Run 116 final CI certification — 2026-12-09 19:25 EST
+
+- Exact tested head: `57a2431abe61f881db238c0a47eaca88c093a719`; GitHub Actions CI #48439060049 **SUCCESS**.
+- All workflow steps passed: `npm ci`, Chromium install, `npm run typecheck`, `npm run check:migrations`, `npm run check:secrets`, Docker/Halloween catalog check, and full `npm test`.
+- Vitest: **115/115 files, 820/820 tests passed**, 123.45 s. This certifies the final code head including the additional payment acceptance, secure offer-link/decline browser and operations-history UI tests.
+- Waitlist delivery: FIFO reservation offers use existing holds; secure tenant-scoped offer links resume holds and prefill buyer email; explicit decline releases the reserved hold; successful payment transitions the offer and waitlist to accepted. The test confirms the order remains `pending_payment` and the offer remains offered until payment.
+- Operations history: event-scoped history endpoint and `/ops` table expose ticket type, quantity, state and offer/resolution times, not attendee email. Chromium verifies the UI; API tests verify tenant separation.
+- Other regression coverage includes concurrent FIFO workers/retry idempotency, concurrent decline, cross-tenant denial, retention/erasure, and RLS server-only offer table.
+- Branch reconciliation: compare `main...taktak/waitlist-reoffer-120` reports **81 ahead, 0 behind**; merge base equals main tip `720e823b35b15dee5749ec343c0d765a8719e9fd`. No main commits are missing from the PR branch.
+- PR #128 remains **open, draft, mergeable and unmerged**, awaiting Matt's review/approval. No merge or deployment was performed.
+- No live database migration, Coolify action, SMTP send, SMS, Stripe/payment call, or production change. Waitlist email flags remain default-off pending owner-approved SMTP. This is source/CI certification, not production/live certification.
+
 # ALKAO — Project status
+
+## Run 116 continuation — 2026-12-09 14:02 EST — CI green
+
+- Exact tested head 1c1a9627ca948da4e4ed069da387e21e16cc165a; CI #48380210687 SUCCESS. npm ci, Chromium, typecheck, migration check, secret check, Docker/catalog check all green; Vitest 115/115 files and 816/816 tests passed in 137.64s.
+- Fixes: text token hashes use hex; ticketing_access_tokens bytea uses a 32-byte Buffer; secure offer link resumes hold and returns buyer email. RLS coverage lists ticketing_waitlist_offers as server-only.
+- Added concurrent FIFO offer/retry idempotency, concurrent decline, cross-tenant denial, 30-day retention/purge and buyer-erasure tests. Buyer erasure releases active offer holds and removes same-Brand waitlist/offer/access-token data.
+- PR #128 remains open/unmerged. This note is a docs-only commit after tested head; final certification requires a fresh green CI on the resulting documentation commit.
+- Still outstanding: paid-order acceptance race test and deeper /ops history UI review. No SMTP, production, Coolify, payments, migrations LIVE or deployment. P0/LIVE reserved for Matt/operator.
+
+## Run 116 continuation — 2026-12-09 13:45 EST
+
+- PR #128 branch taktak/waitlist-reoffer-120 now includes fixes for PostgreSQL text token hashes: the Node digest Buffer is hex-encoded for the three text-hash comparisons (waitlist withdrawal, offer deep-link lookup, offer decline); ticketing_access_tokens bytea hashes stay Buffer.
+- test/db/rls.test.ts now includes ticketing_waitlist_offers: none (server-only). New tests exercise four concurrent offer workers and retry idempotency, simultaneous decline (one 204, one 409), cross-tenant denial, 30-day offer/token/PII retention and buyer anonymization of same-Brand waitlist entries without deleting another tenant's data.
+- offerWaitlists now expires outstanding offers when sessions start/cancel/close and purges waitlist personal data, offer rows and hold bearer tokens after 30 days; buyer anonymization removes matching waitlist data and releases active reserved holds.
+- Main 720e823b35b15dee5749ec343c0d765a8719e9fd was merged into the branch; PR stays open/unmerged. No CI for the latest code head is yet visible. Certification is pending; no claim of green tests.
+- No production, Coolify, secrets, live migrations, payment or outbound messages. Email flags remain off. P0 #119/#123 and all LIVE work remain with Matt/operator.
 
 ## Benchmark Eventbrite — 2026-12-09
 

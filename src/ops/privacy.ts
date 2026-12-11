@@ -1,4 +1,4 @@
-import type { TenantScope } from "../db/commerce.js";
+import { releaseHold, type TenantScope } from "../db/commerce.js";
 import { writeAudit } from "../db/catalog.js";
 import { withTransaction, type Db, type Tx } from "../db/pool.js";
 import { CLOSED_DISPUTE_STATUSES } from "../db/payments.js";
@@ -141,6 +141,42 @@ export async function anonymizeBuyer(db: Db, s: TenantScope, orderId: string, ac
     if (blockers[0]!.refunding) throw new DomainError("refund_in_progress");
     if (blockers[0]!.disputed) throw new DomainError("dispute_open");
 
+    // Issue 120: the waitlist stores an e-mail independently of the buyer row.
+    // Erasure removes only this Brand's matching entries and invalidates any outstanding offer.
+    const { rows: waiters } = await tx.query<{ id: string; hold_id: string | null }>(
+      `SELECT w.id, o.hold_id
+       FROM public.ticketing_waitlist w
+       LEFT JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id
+         AND o.client_id = w.client_id AND o.brand_id = w.brand_id
+       WHERE w.client_id = $1 AND w.brand_id = $2 AND w.email = $3`,
+      [s.clientId, s.brandId, buyer.email],
+    );
+    const waitlistIds = [...new Set(waiters.map((w) => w.id))];
+    const offerHoldIds = [...new Set(waiters.flatMap((w) => w.hold_id ? [w.hold_id] : []))];
+    for (const holdId of offerHoldIds) await releaseHold(tx, s, holdId);
+    if (offerHoldIds.length) {
+      await tx.query(
+        `DELETE FROM public.ticketing_access_tokens
+         WHERE subject_type = 'hold' AND subject_id = ANY($1::uuid[])
+           AND client_id = $2 AND brand_id = $3`,
+        [offerHoldIds, s.clientId, s.brandId],
+      );
+    }
+    if (waitlistIds.length) {
+      await tx.query(
+        `DELETE FROM public.ticketing_waitlist_offers
+         WHERE waitlist_id = ANY($1::uuid[]) AND client_id = $2 AND brand_id = $3`,
+        [waitlistIds, s.clientId, s.brandId],
+      );
+    }
+    const waitlistRemoved = waitlistIds.length
+      ? await tx.query(
+          `DELETE FROM public.ticketing_waitlist
+           WHERE id = ANY($1::uuid[]) AND client_id = $2 AND brand_id = $3`,
+          [waitlistIds, s.clientId, s.brandId],
+        )
+      : { rowCount: 0 };
+
     await tx.query(
       `UPDATE public.ticketing_buyers SET email = 'anonyme-' || id || '@' || $4, full_name = NULL, phone = NULL
        WHERE id = $1 AND client_id = $2 AND brand_id = $3`,
@@ -171,7 +207,7 @@ export async function anonymizeBuyer(db: Db, s: TenantScope, orderId: string, ac
       [...params, now],
     );
     // The audit entry names the buyer row only, never what it held.
-    await writeAudit(tx, s, actor, "buyer.anonymized", { type: "buyer", id: buyer.id }, { orders: count[0]!.n, emailsDropped: dropped.rowCount ?? 0, customersAnonymized: customers.rowCount ?? 0 });
+    await writeAudit(tx, s, actor, "buyer.anonymized", { type: "buyer", id: buyer.id }, { orders: count[0]!.n, emailsDropped: dropped.rowCount ?? 0, customersAnonymized: customers.rowCount ?? 0, waitlistEntriesRemoved: waitlistRemoved.rowCount ?? 0 });
     return { anonymizedAt: rows[0]!.erased_at, alreadyAnonymized: false };
   });
 }
