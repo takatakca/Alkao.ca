@@ -79,7 +79,7 @@ Operations UI source `62aedcd5` (CI 38944264243 and Package 38944264279 SUCCESS)
 ## Run 84 — offline scanner release and exact Coolify build proof (2026-10-16)
 
 Run 84 code `faf44749` and test correction `21a7031c` passed CI 38942936131 and Package 38942935861; no database migration is needed. It prevents denied offline scans from becoming unattended server admissions on reconnection; old persisted denied scans are ignored. A locally admitted ticket is reconciled only on complete, indexed server acknowledgment; divergence (revoked/duplicate/invalid/etc.) shows as a gate incident. Confirm two-device scanner behavior before release.
-Production is still NOT ATTESTED. In strict Verify deployment workflow 38886146185 all eight HTTPS probes returned `le serveur ne publie pas le SHA du build (Include source commit in build)`. `Live` only shows availability. For Coolify #84, enable "Include Source Commit in Build" or supply Docker build arg `SOURCE_COMMIT`, redeploy the authorized Git `main` SHA, verify `/health` contains that SHA and `/health/ready` succeeds, after confirming dedicated ALKAO DB, backup/restore, required additive migrations and worker/provider configuration. Do not enable transfers until Stripe, Resend and scanner acceptance pass. Never infer actual publication from GitHub Package/CI success or change unrelated PR #53.
+Production is still NOT ATTESTED. In strict Verify deployment workflow 38886146185 all eight HTTPS probes returned `le serveur ne publie pas le SHA du build (Include source commit in build)`. `Live` only shows availability. For Coolify #84, enable "Include Source Commit in Build" or supply Docker build arg `SOURCE_COMMIT`, redeploy the authorized Git `main` SHA, verify `/health` contains that SHA and `/health/ready` succeeds, after confirming dedicated ALKAO DB, backup/restore, required additive migrations and worker/provider configuration. Do not enable transfers until Stripe, SMTP TLS and scanner acceptance pass. Never infer actual publication from GitHub Package/CI success or change unrelated PR #53.
 
 
 ## Run 83 — WebCrypto is mandatory for offline admission (2026-10-16)
@@ -106,7 +106,7 @@ Latest confirmed strict Verify deployment run for preceding main `e084ca7c` was 
 
 Full source QA green: CI 38854862144 and Package 38854861945 on `e085b59f83409a37fd6f76d585b7493d6e5f2ef8`. Coolify still unverified. Code through `fe6abc32` adds full protected sender/recipient routes and static FR/EN recipient page. This is **source completion, not a live deployment**.
 - The existing `Dockerfile` accepts `SOURCE_COMMIT` and sets `ALKAO_BUILD_ID`; Coolify must enable “Include Source Commit in Build” or supply the SHA so `/health` matches GitHub `main`.
-- Before deployment: confirm dedicated ALKAO PostgreSQL, backup and tested restore, rotate historical leaked secrets, configure `ALKAO_CREDENTIAL_MASTER_SECRET` (stable strong key), Stripe/Resend and deploy workers. Authorized operator runs migrations `20261105000100`, `20261106000100`, `20261107000100` (with other pending migrations) against the correct database. Never migrate an unverified live DB.
+- Before deployment: confirm dedicated ALKAO PostgreSQL, backup and tested restore, rotate historical leaked secrets, configure `ALKAO_CREDENTIAL_MASTER_SECRET` (stable strong key), Stripe/SMTP TLS and deploy workers. Authorized operator runs migrations `20261105000100`, `20261106000100`, `20261107000100` (with other pending migrations) against the correct database. Never migrate an unverified live DB.
 - Global `ALKAO_TRANSFER_API_ENABLED` defaults to false. Keep it false in API and the `scripts/email-worker.ts` or `scripts/cron.ts` environment until `/health` proves the deployed SHA, pilot mail tests succeed, old/new signed QR and offline manifest revocation are verified, and payout/refund regressions pass. Both the API and email worker/cron must receive the explicit flag; otherwise requests may remain in the queue.
 - Once authorized to activate: enable global flag on API + worker/cron, then an owner/admin authorizes its own Brand in Operations. This two-level default-OFF switch prevents unsolicited transfers during deployment. Confirm message retries, one-use claim URL, recipient-only QR, sender QR denial, cancellation, expired-claim and scanner offline freshness, cross-tenant tests before public promotion.
 - **Blocked**: live SHA and actual release not verified by latest strict deployment checks; see issue #84. Do not claim green from `Live` or Package alone.
@@ -213,7 +213,7 @@ Current source: `main`; production target: `https://alkao.ca` via Coolify
 ## Operator-only permissions
 
 Coolify application/environment configuration, dedicated DB validation/backups, DNS/TLS
-inspection, Stripe/Resend credentials and rotations, and actual deploy trigger if not
+inspection, Stripe/SMTP credentials and rotations, and actual deploy trigger if not
 already configured. Avoid asking for raw credentials in conversation.
 
 Blocker: [GitHub issue #84](https://github.com/takatakca/Alkao.ca/issues/84).
