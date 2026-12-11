@@ -18,7 +18,7 @@ The generic steps (Clients, Stripe connection, test purchase) are in
 | ALKAO's database | A **new** Supabase project, for example `alkao`, region Canada (Central) | **Never** TAKATAK's project (`pcjfahhlozsseqqevimi`) or FESTI-ICE's. Prefer a paid plan: a free project pauses after a week without activity |
 | Staff sign-in | **TAKATAK's** Supabase project | Its URL, anon key and JWKS URL, so staff keep their TAKATAK accounts |
 | Payments | The Stripe platform account (Connect) | The secret key, and the signing secret of a Connect webhook (step 7) |
-| Emails | Resend | An API key, and a verified sender domain |
+| Emails | SMTP TLS server | Host, port, TLS mode, username/password, and an authorized sender address |
 
 ## 1. Get the release
 
@@ -109,8 +109,12 @@ STRIPE_WEBHOOK_SECRET=whsec_…
 ALKAO_STRIPE_ONBOARDING_REFRESH_URL=https://billets.takatak.ca/ops
 ALKAO_STRIPE_ONBOARDING_RETURN_URL=https://billets.takatak.ca/ops
 
-# Emails
-RESEND_API_KEY=re_…
+# Emails — SMTP only; keep the credentials in the host environment
+SMTP_HOST=smtp.example.net
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASSWORD=
 ALKAO_EMAIL_FROM=billets@takatak.ca
 ```
 
