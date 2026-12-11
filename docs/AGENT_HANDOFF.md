@@ -1,5 +1,17 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-11 14:46 EST — Drive laissé intact, SMTP #126
+
+- Instruction superviseur : ne pas invoquer Google Drive ni aucun connecteur expiré dans ce passage; aucune carte Reconnect touchée, aucune reconnexion/déconnexion.
+- Blocage Drive exact : les notes Google Drive ne sont pas mises à jour tant que Matt n'a pas restauré l'accès/autorisation du connecteur. Jusqu'à cette restauration, GitHub est le journal signé actif.
+- main frais : `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #126 est la branche SMTP canonique; head courant `dd07bbdb002ee572af269a946475d00e7376e81f` au début de la vérification, CI #511 lancée. La branche a ensuite reçu les corrections d'erreur SMTP et de documentation; relire le head exact et sa CI avant toute conclusion.
+- PR #134 est un doublon fonctionnel créé pendant la reprise; ne pas le fusionner. Le fermer en faveur de #126 seulement après CI exacte verte de #126.
+- Production publique : `https://alkao.ca/` est lisible au 11 décembre; aucun événement n'est actuellement affiché en vente. Les endpoints `/health` et `/health/ready` n'étaient pas accessibles au vérificateur web de ce passage, donc ne pas extrapoler leur état au-delà du dernier run Live GitHub documenté.
+- Aucun secret, courriel réel, achat, paiement, reset, déconnexion, merge, déploiement ou changement Coolify/DB/DNS.
+
+Signature: ChatGPT — 2026-12-11 14:46 EST.
+
 ## Handoff — 2026-12-09 10:28 EST
 
 - Latest observed `main`: `a4617256e3bfc39fdf3021712506c8fabd40daf5` (documentation commits after #129). PR #128 still points to old base SHA `5289782e`; do not merge before reconciling/rebasing on current main and running fresh CI.
