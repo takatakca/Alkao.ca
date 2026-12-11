@@ -122,7 +122,7 @@ describe("SMTP sender", () => {
     expect(received).toHaveLength(0);
   });
 
-  it("retries a temporary refusal, a refused login and a closed port; not a final refusal", async () => {
+  it("retries a temporary refusal and a closed port; stops on login and final recipient refusals", async () => {
     const tempo = await localServer({ rcpt: () => 451 });
     const t = await failure(new SmtpEmailSender(settings(tempo.port), PLAIN).send(message));
     expect(t).toMatchObject({ retryable: true });
@@ -135,7 +135,7 @@ describe("SMTP sender", () => {
     expect(f.message).not.toContain("acheteur@example.com"); // the server's text, which can quote the address, is not kept
 
     const login = await localServer({ password: "another-password" });
-    expect(await failure(new SmtpEmailSender(settings(login.port), PLAIN).send(message))).toMatchObject({ retryable: true, message: expect.stringMatching(/^smtp EAUTH/) });
+    expect(await failure(new SmtpEmailSender(settings(login.port), PLAIN).send(message))).toMatchObject({ retryable: false, message: expect.stringMatching(/^smtp EAUTH/) });
 
     const closed = await freePort();
     expect(await failure(new SmtpEmailSender(settings(closed), PLAIN).send(message))).toMatchObject({ retryable: true });
@@ -145,8 +145,9 @@ describe("SMTP sender", () => {
     expect(smtpError(Object.assign(new Error("x"), { code: "EENVELOPE", responseCode: 553 }))).toMatchObject({ retryable: false, message: "smtp EENVELOPE 553" });
     expect(smtpError(Object.assign(new Error("x"), { code: "EENVELOPE" }))).toMatchObject({ retryable: false });
     expect(smtpError(Object.assign(new Error("x"), { code: "ETIMEDOUT" }))).toMatchObject({ retryable: true });
-    expect(smtpError(Object.assign(new Error("535 bad"), { code: "EAUTH", responseCode: 535 }))).toMatchObject({ retryable: true, message: "smtp EAUTH 535" });
-    expect(smtpError(Object.assign(new Error("no STARTTLS"), { code: "ETLS", responseCode: 500 }))).toMatchObject({ retryable: true });
+    expect(smtpError(Object.assign(new Error("535 bad"), { code: "EAUTH", responseCode: 535 }))).toMatchObject({ retryable: false, message: "smtp EAUTH 535" });
+    expect(smtpError(Object.assign(new Error("no STARTTLS"), { code: "ETLS", responseCode: 500 }))).toMatchObject({ retryable: false });
+    expect(smtpError(Object.assign(new Error("auth config"), { code: "ECONFIG" }))).toMatchObject({ retryable: false, message: "smtp ECONFIG" });
     expect(smtpError(new Error("unexpected"))).toMatchObject({ retryable: true, message: "smtp error" });
   });
 
