@@ -1234,8 +1234,8 @@ export function createApp(deps: AppDeps) {
     return c.body('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', 200, { "content-type": "text/xml; charset=utf-8" });
   });
 
-  // Run 48's Resend webhook (bounces, spam complaints) is gone with Resend (Run 114, SMTP only).
-  // campaignsDb.recordEmailEvent stays, for a later reader of the SMTP server's bounce reports.
+  // Run 48's provider-specific bounce webhook is gone (Run 114, SMTP only).
+  // campaignsDb.recordEmailEvent stays for a later trusted reader of SMTP bounce reports.
 
   app.post("/v1/webhooks/stripe", async (c) => {
     if (!deps.paymentGateway) return fail(c, 503, "payments_not_configured");
