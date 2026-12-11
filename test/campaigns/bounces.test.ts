@@ -64,7 +64,7 @@ async function startCampaign(name: string) {
 beforeAll(async () => {
   db = await createTestDatabase();
   seed = await seedTwoTenants(db.pool);
-  app = testApp(db.pool, { now: () => clock, credentialMasterSecret: TEST_CREDENTIAL_SECRET, resendWebhookSecret: SECRET });
+  app = testApp(db.pool, { now: () => clock, credentialMasterSecret: TEST_CREDENTIAL_SECRET });
   const n = (i: number) => String(i).padStart(3, "0");
   const rows = parseReservationsReport(report(Array.from({ length: 120 }, (_, i) =>
     line(String(1000 + i), "CHALET 1", "2026-05-01", "2026-05-03", { Nom: `Fictif${n(i)}`, Prénom: "Client", Courriel: `client${n(i)}@example.com` })))).rows;
@@ -92,7 +92,7 @@ describe("bounces and complaints", () => {
       [seed.festi.clientId, seed.festi.brandId, dead[0]]);
     const before = await audienceNow();
     expect((await hook(bounce(sent[0]!.provider_message_id, dead[0]!))).status).toBe(200);
-    expect((await hook(bounce(sent[0]!.provider_message_id, dead[0]!))).status).toBe(200); // Resend retries: same result
+    expect((await hook(bounce(sent[0]!.provider_message_id, dead[0]!))).status).toBe(200); // duplicate delivery event: same result
     const { rows } = await db.pool.query(`SELECT brand_id FROM public.ticketing_customers WHERE email = $1 AND email_bounced_at IS NOT NULL ORDER BY brand_id`, [dead[0]]);
     expect(rows.map((r) => r.brand_id).sort()).toEqual([seed.festi.brandId, seed.havana.brandId].sort());
     const { rows: audit } = await db.pool.query(`SELECT actor_type FROM public.ticketing_audit_log WHERE action = 'customer.email_bounced'`);
