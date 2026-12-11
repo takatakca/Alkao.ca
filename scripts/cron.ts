@@ -1,19 +1,24 @@
 import { z } from "zod";
 import { loadConfig } from "../src/config.js";
 import { createPool } from "../src/db/pool.js";
-import { ResendEmailSender } from "../src/delivery/email.js";
+import { SmtpEmailSender } from "../src/delivery/email.js";
 import { runBackgroundOnce } from "../src/ops/cron.js";
 import { PaymentsService } from "../src/payments/service.js";
 import { StripeGateway } from "../src/payments/stripe-gateway.js";
 import { TwilioSmsSender } from "../src/delivery/sms.js";
 
-// Run 39: one pass of every background worker, then exit. For cPanel cron, every minute:
-//   cd ~/alkao/current && node --env-file=.env --import tsx scripts/cron.ts
-// Hosts that keep processes running use worker:sweeper, worker:email and worker:cancellations instead.
+const smtpSecure = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+
 const config = loadConfig();
 const email = z
   .object({
-    RESEND_API_KEY: z.string().min(10), ALKAO_EMAIL_FROM: z.email(), ALKAO_EMAIL_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+    SMTP_HOST: z.string().min(1),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535),
+    SMTP_SECURE: smtpSecure,
+    SMTP_USER: z.string().min(1),
+    SMTP_PASSWORD: z.string().min(1),
+    ALKAO_EMAIL_FROM: z.email(),
+    ALKAO_EMAIL_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(72),
     ALKAO_CAMPAIGN_EMAILS_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(300),
   })
   .safeParse(process.env);
@@ -23,7 +28,14 @@ try {
   const result = await runBackgroundOnce(db, {
     email: email.success && config.publicUrl && config.credentialMasterSecret
       ? {
-          sender: new ResendEmailSender(email.data.RESEND_API_KEY, email.data.ALKAO_EMAIL_FROM),
+          sender: new SmtpEmailSender({
+            host: email.data.SMTP_HOST,
+            port: email.data.SMTP_PORT,
+            secure: email.data.SMTP_SECURE,
+            user: email.data.SMTP_USER,
+            password: email.data.SMTP_PASSWORD,
+            fromAddress: email.data.ALKAO_EMAIL_FROM,
+          }),
           publicUrl: config.publicUrl,
           credentialMasterSecret: config.credentialMasterSecret,
           maxAgeHours: email.data.ALKAO_EMAIL_MAX_AGE_HOURS,
@@ -41,7 +53,6 @@ try {
         })
       : null,
   });
-  // One line per run, counts only, so the cron log stays short and holds no buyer data.
   console.log(`alkao cron ${new Date().toISOString()} ${result.ran ? JSON.stringify(result) : "skipped: another run is still working"}`);
 } catch (error) {
   console.error(`alkao cron failed: ${(error as Error).message}`);
