@@ -62,7 +62,7 @@ Generate long random values, for example with `openssl rand -base64 48`.
 | `ALKAO_CREDENTIAL_MASTER_SECRET` | Signs QR codes and email links. **Never change it after launch**: every QR code would stop working |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Platform key and the **Connect** webhook endpoint `https://…/v1/webhooks/stripe`. The events to send are listed in [API v1](ALKAO_API_V1.md) |
 | `ALKAO_STRIPE_ONBOARDING_REFRESH_URL`, `_RETURN_URL` | Where Stripe sends the Client admin during and after onboarding |
-| `RESEND_API_KEY`, `ALKAO_EMAIL_FROM` | Tickets email. The sender's domain must be verified in Resend |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM` | Tickets email over SMTP (Run 114). TLS is required. The sending domain needs SPF, DKIM and DMARC records for that SMTP server |
 | `ALKAO_OPS_FRAME_ANCESTORS` | The TAKATAK dashboard origin, only if `/ops` is embedded there |
 
 ## 3. Set up the Clients (no TAKATAK change needed)
@@ -140,16 +140,10 @@ check:golive` reports each step that is still missing.
 2. **The sender.**
    - Under `/ops` → **Campagnes** → **Expéditeur**, enter the mailing address and a contact.
      No campaign can go out without them; the anti-spam law requires them.
-   - **Bounces (Run 48), before the first campaign.** In Resend → **Webhooks**, add
-     `https://<ALKAO_PUBLIC_URL>/v1/webhooks/resend` with the events `email.bounced`,
-     `email.complained` and `email.suppressed`.
-   - Put its signing secret in `RESEND_WEBHOOK_SECRET`, wherever the server runs.
-   - Why: an old list has many dead addresses. Without the webhook, ALKAO keeps writing to
-     them, and Resend can suspend an account whose bounces pass about 4 %, ticket e-mails
-     included.
-   - With the webhook, those addresses leave the lists by themselves. A campaign that
-     bounces too much stops until someone looks at it, then **Reprendre l'envoi** sends the
-     rest.
+   - **Bounces (Run 114).** The former provider webhook is gone (SMTP only). Until a reader
+     of the SMTP server's bounce reports exists, bounces are not removed by themselves: start
+     with a clean list, send in small batches, and stop an address that bounces by hand
+     (/ops → Clients → the customer → **Désabonner des courriels**).
    - The pace is 300 campaign e-mails an hour (`ALKAO_CAMPAIGN_EMAILS_PER_HOUR`). Keep it for
      the first campaigns on a new domain.
 3. **The welcome code.**

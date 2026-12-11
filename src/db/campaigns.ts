@@ -353,7 +353,8 @@ export async function recordSmsReply(tx: Tx, phone: string, intent: "stop" | "st
 }
 
 
-// ── Run 48: messages that bounced or were marked as spam (Resend's webhook) ──
+// ── Run 48: messages that bounced or were marked as spam ──
+// Run 114: nothing feeds this today (Resend's webhook is gone; SMTP only). See delivery/bounces.ts.
 /**
  * When a campaign is held. Mailbox providers and Resend judge the sender on its bounces
  * (keep them under 4 %) and spam complaints (well under 0.1 %): an old list can get the

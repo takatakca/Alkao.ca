@@ -1,5 +1,17 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-11 14:46 EST — Drive laissé intact, SMTP #126
+
+- Instruction superviseur : ne pas invoquer Google Drive ni aucun connecteur expiré dans ce passage; aucune carte Reconnect touchée, aucune reconnexion/déconnexion.
+- Blocage Drive exact : les notes Google Drive ne sont pas mises à jour tant que Matt n'a pas restauré l'accès/autorisation du connecteur. Jusqu'à cette restauration, GitHub est le journal signé actif.
+- main frais : `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #126 est la branche SMTP canonique; head courant `dd07bbdb002ee572af269a946475d00e7376e81f` au début de la vérification, CI #511 lancée. La branche a ensuite reçu les corrections d'erreur SMTP et de documentation; relire le head exact et sa CI avant toute conclusion.
+- PR #134 est un doublon fonctionnel créé pendant la reprise; ne pas le fusionner. Le fermer en faveur de #126 seulement après CI exacte verte de #126.
+- Production publique : `https://alkao.ca/` est lisible au 11 décembre; aucun événement n'est actuellement affiché en vente. Les endpoints `/health` et `/health/ready` n'étaient pas accessibles au vérificateur web de ce passage, donc ne pas extrapoler leur état au-delà du dernier run Live GitHub documenté.
+- Aucun secret, courriel réel, achat, paiement, reset, déconnexion, merge, déploiement ou changement Coolify/DB/DNS.
+
+Signature: ChatGPT — 2026-12-11 14:46 EST.
+
 ## Handoff — 2026-12-09 10:28 EST
 
 - Latest observed `main`: `a4617256e3bfc39fdf3021712506c8fabd40daf5` (documentation commits after #129). PR #128 still points to old base SHA `5289782e`; do not merge before reconciling/rebasing on current main and running fresh CI.
@@ -35,6 +47,17 @@ Chemin, état vérifié et blocages : [ALKAO_SORTIE_SUPABASE.md](ALKAO_SORTIE_SU
 - **À confirmer par Matt :** « garder ALKAO comme projet gratuit » est lu comme : le projet Supabase reste (connexion du personnel, FLEXS), la base de la billetterie passe sur Coolify.
 
 Signature : Claude (Cowork), 2026-12-08.
+
+## Run 114 — SMTP only (2026-12-06, issue #122)
+
+- **Sender:** `src/delivery/email.ts` `SmtpEmailSender`, nodemailer pinned at `10.6.2`. Options: `requireTLS` unless `secure`, TLS 1.2 or later, `disableFileAccess`/`disableUrlAccess`, 15/10/30 s timeouts. The Message-ID is `<sha256(idempotencyKey)[0..32]@from-domain>`. QR codes go as inline `Content-ID` parts. `List-Unsubscribe` headers pass through.
+- **Errors:** `smtpError` keeps only `smtp <code> <reply>`, never the server's text, which can quote an address. Connection, TLS and login codes are retryable whatever the reply. Otherwise 4xx is retryable and 5xx is final. `EENVELOPE`/`EMESSAGE` without a reply are final.
+- **Settings:** `SmtpEnvSchema` and `smtpSettingsFrom(env)`: `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (`"true"`/`"false"`), `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`. `worker:email` refuses to start without them. `npm run cron` leaves e-mails queued.
+- **Removed:** `ResendEmailSender`, `POST /v1/webhooks/resend`, `RESEND_WEBHOOK_SECRET` and `resendSignatureValid`/`emailEventOf`. `EmailEvent` and `recordEmailEvent` stay for a later DSN reader.
+- **`check:golive`:** reports the SMTP host, port and TLS mode. It warns about a missing setting and about Resend leftovers.
+- **Tests:** `test/delivery/smtp.test.ts` uses `smtp-server` (dev) on 127.0.0.1. It covers the message, inline codes, TLS required by default, retry classes and settings. The bounce tests now call `recordEmailEvent` directly.
+
+Signature: Claude (Claude Code, cloud session), 2026-12-06.
 
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 

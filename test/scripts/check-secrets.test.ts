@@ -17,9 +17,9 @@ describe("secret guard", () => {
     const found = scan("src/x.ts", text);
     expect(found.map((f) => [f.line, f.kind])).toEqual([
       [1, "Stripe secret key"],
-      [2, "Stripe or Resend webhook secret"],
+      [2, "Webhook signing secret"],
       [3, "Supabase secret key"],
-      [4, "Resend API key"],
+      [4, "Legacy mail-provider API key"],
       [5, "Anthropic API key"],
       [6, "database password"],
     ]);
