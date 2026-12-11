@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import * as nodemailer from "nodemailer";
+
 /** Outgoing email: the buyer's emails, and the Brand's campaigns (Run 42). */
 export interface EmailMessage {
   to: string;
@@ -6,7 +9,7 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html: string;
-  /** Same key for every attempt of the same message: the provider sends it once. */
+  /** Stable key for every attempt of the same outbox message. */
   idempotencyKey: string;
   /** Run 42: extra headers (List-Unsubscribe on campaigns). */
   headers?: Record<string, string>;
@@ -29,49 +32,106 @@ export class EmailSendError extends Error {
 }
 
 export interface EmailSender {
-  /** Resolves with the provider's message id. Throws EmailSendError. */
+  /** Resolves with the transport's message id. Throws EmailSendError. */
   send(message: EmailMessage): Promise<string | null>;
 }
 
-/** A Brand name as a safe "From" display name: no quotes, backslashes or line breaks. */
+export interface SmtpConnectionOptions {
+  host: string;
+  port: number;
+  /** true = implicit TLS (usually 465); false = STARTTLS, still required. */
+  secure: boolean;
+  user: string;
+  password: string;
+  fromAddress: string;
+}
+
+type SmtpMail = {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  messageId: string;
+  headers?: Record<string, string>;
+  attachments?: Array<{ filename: string; content: Buffer; contentType: string; cid: string }>;
+};
+
+type SendMail = (mail: SmtpMail) => Promise<{ messageId?: string | null }>;
+
 const displayName = (name: string) =>
   `"${name.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/["\\]/g, "").replace(/\s+/g, " ").trim().slice(0, 100)}"`;
 
-/** Resend (https://resend.com) over its HTTPS API. */
-export class ResendEmailSender implements EmailSender {
+const smtpRetryable = (error: unknown): boolean => {
+  const e = error as { responseCode?: unknown; code?: unknown };
+  if (typeof e.responseCode === "number") return e.responseCode >= 400 && e.responseCode < 500;
+  if (e.code === "EAUTH" || e.code === "EENVELOPE" || e.code === "EMESSAGE") return false;
+  return true;
+};
+
+/**
+ * SMTP-only transport. No HTTP e-mail provider fallback exists.
+ * TLS is mandatory: implicit TLS when secure=true, STARTTLS (requireTLS) otherwise.
+ */
+export class SmtpEmailSender implements EmailSender {
+  private readonly sendMail: SendMail;
+
   constructor(
-    private readonly apiKey: string,
-    private readonly fromAddress: string,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+    private readonly options: SmtpConnectionOptions,
+    sendMail?: SendMail,
+  ) {
+    if (sendMail) {
+      this.sendMail = sendMail;
+      return;
+    }
+    const transport = nodemailer.createTransport({
+      host: options.host,
+      port: options.port,
+      secure: options.secure,
+      requireTLS: !options.secure,
+      auth: { user: options.user, pass: options.password },
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 30_000,
+    });
+    this.sendMail = (mail) => transport.sendMail(mail);
+  }
 
   async send(m: EmailMessage): Promise<string | null> {
-    let res: Response;
+    const domain = this.options.fromAddress.split("@").at(-1)?.replace(/[^A-Za-z0-9.-]/g, "") || "alkao.invalid";
+    const messageId = `<alkao-${createHash("sha256").update(m.idempotencyKey).digest("hex")}@${domain}>`;
     try {
-      res = await this.fetchImpl("https://api.resend.com/emails", {
-        method: "POST",
+      const info = await this.sendMail({
+        from: `${displayName(m.fromName)} <${this.options.fromAddress}>`,
+        to: m.to,
+        subject: m.subject.replace(/[\r\n]+/g, " ").slice(0, 300),
+        text: m.text,
+        html: m.html,
+        messageId,
         headers: {
-          authorization: `Bearer ${this.apiKey}`,
-          "content-type": "application/json",
-          "idempotency-key": m.idempotencyKey,
+          ...(m.headers ?? {}),
+          "X-ALKAO-Idempotency-Key": m.idempotencyKey,
         },
-        body: JSON.stringify({
-          from: `${displayName(m.fromName)} <${this.fromAddress}>`, to: [m.to], subject: m.subject.replace(/[\r\n]+/g, " ").slice(0, 300), text: m.text, html: m.html,
-          ...(m.headers ? { headers: m.headers } : {}),
-          ...(m.attachments?.length
-            ? { attachments: m.attachments.map((a) => ({ filename: a.filename, content: a.content, content_type: a.contentType, content_id: a.contentId })) }
-            : {}),
-        }),
-        signal: AbortSignal.timeout(15_000),
+        ...(m.attachments?.length
+          ? {
+              attachments: m.attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.from(a.content, "base64"),
+                contentType: a.contentType,
+                cid: a.contentId,
+              })),
+            }
+          : {}),
       });
+      return info.messageId ?? messageId;
     } catch (error) {
-      throw new EmailSendError(`network: ${(error as Error).message}`, true);
+      const e = error as Error & { responseCode?: number; code?: string };
+      let detail = e.message || "SMTP transport error";
+      for (const secret of [this.options.user, this.options.password]) {
+        if (secret) detail = detail.split(secret).join("[redacted]");
+      }
+      const code = [e.responseCode, e.code].filter((v) => v !== undefined && v !== "").join(" ");
+      throw new EmailSendError(`smtp${code ? ` ${code}` : ""}: ${detail}`, smtpRetryable(error));
     }
-    const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string };
-    if (!res.ok) {
-      const retryable = res.status === 429 || res.status >= 500;
-      throw new EmailSendError(`resend ${res.status}: ${body.name ?? ""} ${body.message ?? ""}`.trim(), retryable);
-    }
-    return body.id ?? null;
   }
 }
