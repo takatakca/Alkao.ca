@@ -1,5 +1,13 @@
 # ALKAO — Project status
 
+## Checkpoint SMTP / production — 2026-12-11 13:02 EST
+
+- Main vérifié au départ : `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #130 est ouverte, fusionnable, non-draft, tête `ab7fa0e652c5f8213c222df3594321d3ddf57d4e`; sa CI `CI` run #454 est SUCCESS. Elle ne modifie que `WORKLOG.md` et `docs/ALKAO_SORTIE_SUPABASE.md`.
+- Issue #119 : le run Live planifié #179 du 11 décembre 00:59 EST a prouvé une fois `/health` 200 (build `720e823b...`), `/health/ready` 200 (`database=up`, `schema=current`) et l'accueil 200. Ce point ne prouve pas la stabilité continue, l'hôte PostgreSQL réellement utilisé, tous les alias, ni le parcours de vente.
+- Issue #122 : nouveau correctif SMTP-only développé sur `fix/alkao-smtp-only-20261211` depuis ce main. Transport TLS/STARTTLS, HTML/texte, CID QR, en-têtes de désabonnement, idempotence et classification temporaire/permanente sont conservés; le webhook et les variables Resend sont retirés. Aucun courriel réel, secret SMTP, achat, paiement, reset ou changement Coolify n'a été effectué.
+- La bascule PostgreSQL/Coolify, la configuration des secrets SMTP, la fusion qui déclencherait un déploiement et le premier envoi externe restent hors de ce checkpoint sans autorisation explicite de Matt. Ne pas interpréter la CI de branche comme une preuve de mise en production SMTP.
+
 ## Benchmark Eventbrite — 2026-12-09
 
 Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by ticket type and requested quantity. Its Canadian organizer pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order for payment processing, and highlights marketplace discovery, ads, email campaigns, audience/reporting tools, add-ons and mobile check-in. Its reserved-seating feature page advertises venue maps, sections/rows/aisles/accessibility, ticket tiers, holds, assigned-seat check-in and section analytics. ALKAO's #128 waitlist and #127 assigned-seating work are not live; the remaining parity backlog includes advanced visual map editing, section price tiers, VIP holds, best-available allocation, printable maps, section analytics and stronger event discovery/marketing/add-ons. Do not claim parity until code is certified and deployed.
