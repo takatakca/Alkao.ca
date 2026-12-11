@@ -140,7 +140,7 @@ check:golive` reports each step that is still missing.
 2. **The sender.**
    - Under `/ops` → **Campagnes** → **Expéditeur**, enter the mailing address and a contact.
      No campaign can go out without them; the anti-spam law requires them.
-   - **Bounces (Run 114).** Resend's webhook is gone with Resend (SMTP only). Until a reader
+   - **Bounces (Run 114).** The former provider webhook is gone (SMTP only). Until a reader
      of the SMTP server's bounce reports exists, bounces are not removed by themselves: start
      with a clean list, send in small batches, and stop an address that bounces by hand
      (/ops → Clients → the customer → **Désabonner des courriels**).
