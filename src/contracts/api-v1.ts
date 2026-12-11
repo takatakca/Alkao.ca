@@ -47,7 +47,10 @@ export const SaveSeatingPlan = z.object({
     seatLabel: z.string().trim().min(1).max(24),
     x: z.number().min(0).max(1000),
     y: z.number().min(0).max(1000),
-  })).min(1).max(1000),
+  })).min(1).max(1000).refine(
+    (seats) => new Set(seats.map((seat) => `${seat.section}\u001f${seat.rowLabel}\u001f${seat.seatLabel}`)).size === seats.length,
+    "duplicate seat label",
+  ),
 });
 export const AssignSeatingPlan = z.object({ seatingPlanId: id.nullable() });
 
