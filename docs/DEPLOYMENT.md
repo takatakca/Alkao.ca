@@ -2,7 +2,7 @@
 
 ## Continuation check — 2026-12-11 09:25 EST
 
-Public homepage `https://alkao.ca/` loaded in one read-only request and displayed the ALKAO storefront, but stated that no organizer currently lists an event. The web vantage could not fetch `/health`, `/health/ready` or `/offres` directly. This is not readiness proof and does not establish stable service or sales availability.
+Scheduled Live run #179 at 2026-12-11 00:59 EST completed SUCCESS. The log confirms `/health` 200 and exact build `720e823b35b15dee5749ec343c0d765a8719e9fd`, `/health/ready` database=up/schema=current, and homepage 200. This is one successful probe, not sustained availability or strict Verify deployment. A later public-web vantage loaded the homepage but it stated that no organizer currently lists an event; the same web vantage could not fetch `/health`, `/health/ready` or `/offres` directly. Treat those as fetch limitations, not confirmed origin HTTP statuses.
 
 PR #133's CI #48666390680 failed one time-dependent assertion in `test/ops/session-batch.test.ts` (810/811); it was not a production or application-code failure. The fixture now uses 2035 dates, safely beyond `seedTenant`'s `now() + 30 days` on-sale record (commits `4ad8c10`, `ec111dae`). Exact-head CI remains pending. No main merge or production change.
 
