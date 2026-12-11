@@ -113,11 +113,11 @@ describe("SMTP sender", () => {
     expect(m.raw).toMatch(/Content-Type: image\/gif; name=billet-1\.gif/);
   });
 
-  it("requires TLS by default: a server without it gets nothing, and the outbox retries", async () => {
+  it("requires TLS by default: a server without STARTTLS gets nothing and fails permanently", async () => {
     const { port, received } = await localServer();
     const e = await failure(new SmtpEmailSender(settings(port)).send(message));
     expect(e).toBeInstanceOf(EmailSendError);
-    expect(e.retryable).toBe(true);
+    expect(e.retryable).toBe(false);
     expect(e.message).toMatch(/^smtp ETLS/);
     expect(received).toHaveLength(0);
   });
