@@ -12,7 +12,7 @@ alkao.ca répond de nouveau depuis le 26 octobre, avec la dernière version (Run
 
 **Ce que ça ne touche pas.** promohavana.ca vend encore avec **Weezevent**, ce soir comme d'habitude : le retrait de Weezevent n'a jamais été déployé. Personne ne perd de vente ce soir.
 
-**La cause probable.** Avant la version du Run 102, ALKAO refusait de démarrer si un réglage était **vidé au lieu d'être supprimé** dans Coolify. Par exemple : `ALKAO_HOME_URL` laissé vide à l'étape 4, ou une clé Stripe ou Resend collée vide ou mal formée.
+**La cause probable.** Avant la version du Run 102, ALKAO refusait de démarrer si un réglage était **vidé au lieu d'être supprimé** dans Coolify. Par exemple : `ALKAO_HOME_URL` laissé vide à l'étape 4, ou une clé Stripe ou une variable SMTP laissée vide ou mal formée.
 - Le code fusionné le 22 n'est pas en cause : la même base, avec les nouvelles migrations, démarre sans erreur (vérifié le 24).
 - La version du Run 102 démarre même avec un réglage vide, et elle nomme le réglage à corriger sans jamais afficher sa valeur.
 
@@ -39,7 +39,7 @@ alkao.ca répond de nouveau depuis le 26 octobre, avec la dernière version (Run
 **Pourquoi rien ne se vend encore sur ALKAO :**
 1. La clé Stripe du serveur est une **clé de TEST** : aucun vrai paiement n'est possible.
 2. Havana n'a **pas encore branché son compte Stripe** dans ALKAO.
-3. La clé **Resend est refusée** (« API key is invalid ») : les billets ne partiraient pas par courriel.
+3. Le transport courriel n'est pas prêt tant que les identifiants **SMTP TLS** ne sont pas configurés dans Coolify; aucun courriel réel ne doit être utilisé comme test sans autorisation explicite.
 4. Les deux soirées sont en **brouillon**. On les publie seulement après un achat test réussi.
 
 **Deux problèmes vus sur le site :**
@@ -52,7 +52,7 @@ alkao.ca répond de nouveau depuis le 26 octobre, avec la dernière version (Run
 |---|---|---|---|
 | 1 | **Vous** | Copier la clé `sk_live_…` du compte Stripe **TAKATAK** (mode live), avec Connect activé, dans `STRIPE_SECRET_KEY`. Ou donner à l'opérateur l'accès à ce compte : celui qu'il voit est un autre compte, « ALKAO.CA ». | Stripe, puis Coolify, ressource ALKAO |
 | 2 | **Vous** | Créer le webhook live de l'étape 2 et copier son `whsec_…` dans `STRIPE_WEBHOOK_SECRET`. | Stripe, puis Coolify |
-| 3 | **Vous** | Créer une nouvelle clé Resend pour un domaine vérifié, la mettre dans `RESEND_API_KEY`, et vérifier `ALKAO_EMAIL_FROM`. | resend.com, puis Coolify |
+| 3 | **Vous** | Configurer dans Coolify les identifiants SMTP TLS existants (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`) et vérifier `ALKAO_EMAIL_FROM`. Matt saisit les secrets; aucun achat ni création de service n'est requis ici. | resend.com, puis Coolify |
 | 4 | Opérateur | **Supprimer `ALKAO_HOME_URL`** avec l'icône poubelle, sans la laisser vide, puis Redeploy d'ALKAO. | Coolify, ressource ALKAO |
 | 5 | **Vous** | Brancher le Stripe de Havana : Paiements, puis Connecter Stripe, avec les coordonnées de l'entreprise et du compte bancaire. | alkao.ca/ops |
 | 6 | **Vous** | Acheter un vrai billet enfant, vérifier le courriel, le code QR et un scan, puis le rembourser. | alkao.ca, puis /ops |
@@ -89,7 +89,7 @@ promohavana.ca vendait les samedis 24 et 31 octobre avec Weezevent. Avec le choi
 
 La capacité (3 000 places par soirée) et la politique de remboursement ont été confirmées par vous et enregistrées le 21 octobre.
 
-## Étape 1 — Coolify : mettre ALKAO à jour (✔ fait le 21 octobre ; restent les clés Stripe live et Resend, et le retrait de `ALKAO_HOME_URL`)
+## Étape 1 — Coolify : mettre ALKAO à jour (✔ fait le 21 octobre ; restent les clés Stripe live, les identifiants SMTP TLS et le retrait de `ALKAO_HOME_URL`)
 
 1. Ouvrir Coolify, puis la ressource **ALKAO**, puis **Environment Variables**.
 2. Vérifier que ces variables existent. Si non, les ajouter. **Tapez les secrets vous-même** dans Coolify, jamais ailleurs. Pour générer une valeur au hasard : `openssl rand -base64 48`.
@@ -104,8 +104,8 @@ La capacité (3 000 places par soirée) et la politique de remboursement ont ét
    | `STRIPE_SECRET_KEY` | la clé `sk_live_…` du compte Stripe de la plateforme TAKATAK, avec Connect activé |
    | `STRIPE_WEBHOOK_SECRET` | le `whsec_…` obtenu à l'étape 2 |
    | `ALKAO_STRIPE_ONBOARDING_REFRESH_URL` et `ALKAO_STRIPE_ONBOARDING_RETURN_URL` | `https://alkao.ca/ops` |
-   | `RESEND_API_KEY` | la clé Resend (envoi des billets par courriel) |
-   | `ALKAO_EMAIL_FROM` | une adresse d'un domaine **vérifié dans Resend**, par exemple `billets@takatak.ca` |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | les paramètres SMTP TLS, saisis uniquement dans Coolify; `SMTP_SECURE=false` exige STARTTLS |
+   | `ALKAO_EMAIL_FROM` | une adresse autorisée par le serveur SMTP, par exemple `billets@takatak.ca` |
    | `SUPABASE_JWKS_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` | le même projet Supabase que TAKATAK, pour la connexion à /ops (déjà en place d'après le test) |
 
 3. Dans **Configuration**, cocher **Include Source Commit in Build**.
