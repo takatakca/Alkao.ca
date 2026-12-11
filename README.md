@@ -50,7 +50,7 @@ Previously imported entries can remain in third-party calendar apps.
 | `src/payments` | Payment gateway interface, Stripe implementation, checkout, webhook and refund service |
 | `src/ops` | Hold sweeper, sales reports, CSV exports, Flex Météo exchange (Run 04) |
 | `ops-ui/` | Standalone Operations web app served at `/ops` (Preact + htm, no build step) |
-| `src/delivery`, `buyer-ui/` | Buyers' tickets email (outbox, Resend, worker) and the buyer's tickets page at `/billets` (Run 06) |
+| `src/delivery`, `buyer-ui/` | Buyers' tickets email (outbox, SMTP TLS, worker) and the buyer's tickets page at `/billets` (Run 06) |
 | `shop-ui/` | Hosted ticket shop at `/acheter/<clientId>/<brandId>[/<eventId>]` (Run 08). Run 93: the event page in full (hero facts and price, section tabs, highlights, gallery, "Le jour J", venue map on request, FAQ, booking calendar), filled in /ops → Page de l'événement |
 | `home-ui/` | The platform home's style, script, photos and fonts, served at `/assets/home/` (Run 64; the page itself is `src/api/home-view.ts`) |
 | `src/api/venue-view.ts` | Public FR/EN venue directory `/salles` and tenant-scoped venue details (Run 73), in the home's look with photo heroes and a gallery (Run 90); lists only events already approved for the ALKAO platform home |
@@ -79,7 +79,7 @@ Run the server (it starts **disabled**: `ALKAO_OPERATIONAL_API_ENABLED=false`):
 cp .env.example .env    # then fill DATABASE_URL, auth and control keys
 npm start
 npm run worker:sweeper  # expires lapsed holds every minute
-npm run worker:email    # sends buyers their tickets (needs RESEND_API_KEY, ALKAO_EMAIL_FROM, ALKAO_PUBLIC_URL)
+npm run worker:email    # sends buyers their tickets (needs SMTP_HOST/PORT/SECURE/USER/PASSWORD, ALKAO_EMAIL_FROM, ALKAO_PUBLIC_URL)
 npm run worker:cancellations  # finishes session cancellations and retries refunds (needs Stripe)
 npm run check:golive    # read-only go-live check: settings, database, and --url for the running service
 npm run cron            # every worker once, for a cron job every minute (MochaHost, Run 39)
@@ -153,7 +153,7 @@ TAKATAK membership (set `SUPABASE_URL` and `SUPABASE_ANON_KEY`). See
 | Run 45 | Automatic e-mail after each visit: N days after a stay or a ticket ends (chosen kinds of visit), a thank-you with a review link or a return offer and `{visite}`; once per visit, never twice in 7 days to one address, never about visits before it was turned on; on, pause, stop |
 | Run 46 | Campaigns by text message through Twilio: mobiles with implied consent and no STOP, once per number; the Brand and "Répondez STOP" in every text (plain hyphen, so one text stays one text); 9:00–21:00 only; Twilio's signed webhook records STOP and START; live preview and cost in `/ops` |
 | Run 47 | `check:golive` also covers the customer file and marketing: an incomplete Twilio setup, a welcome code that does not exist as a promo code, campaign e-mails, texts or sign-up confirmations that are late; go-live guide step 6 |
-| Run 48 | E-mails that do not arrive: Resend's signed webhook records hard bounces, suppressions and spam complaints; those addresses leave every audience (in every Brand's file, the sending address being shared), waiting messages to them are skipped, a ticket e-mail that bounced shows in "À traiter"; a campaign past 4 % bounces or 3 complaints is held until staff resume it; campaign e-mails go out at most `ALKAO_CAMPAIGN_EMAILS_PER_HOUR` (300) an hour; a new address clears a bounce |
+| Run 48 | Campaign e-mails remain paced by `ALKAO_CAMPAIGN_EMAILS_PER_HOUR`; persisted bounce/complaint state still suppresses affected addresses and can hold a campaign. The former provider-specific webhook was retired by the SMTP-only directive on 2026-12-11; synchronous SMTP 4xx errors retry, while permanent 5xx/auth/envelope failures stop the outbox item. |
 | Run 49 | Add-ons the way a resort sells them: up to one per person, exactly one per person, or any quantity; a stock per session reserved by the cart, sold with the payment, back on expiry or full refund (`add_on_sold_out`), shown as "only N left" in the shop; created off sale until the price is confirmed, price and stock edited in `/ops`; each order keeps the ad's UTM tags (`attribution`) for the new "par provenance" report and the orders CSV |
 | Run 50 | Each Brand's look, without code: logo, colour (and its text colour, refused below WCAG AA contrast 4.5:1), website, e-mail, phone and address in `/ops` → Apparence, with a live preview; an event photo; the tickets page with the Brand's band, one ticket card per code ("Billet 1 sur 3") and a **full-screen gate view** (one large code at a time, screen kept awake, swipe or arrows); the shop and every buyer e-mail in the same look |
 | Run 51 | Tickets without a network at the gate: once opened with a network, the tickets page opens again offline on the same phone (a service worker keeps the page's files; the page keeps the last copy of the order), with an "Hors ligne" notice; nothing is kept on a door-sale device, and copies go two days after the session |
