@@ -1,5 +1,23 @@
 # ALKAO — Deployment state and verification
 
+## Continuation check — 2026-12-11 09:25 EST
+
+Scheduled Live run #179 at 2026-12-11 00:59 EST completed SUCCESS. The log confirms `/health` 200 and exact build `720e823b35b15dee5749ec343c0d765a8719e9fd`, `/health/ready` database=up/schema=current, and homepage 200. This is one successful probe, not sustained availability or strict Verify deployment. A later public-web vantage loaded the homepage but it stated that no organizer currently lists an event; the same web vantage could not fetch `/health`, `/health/ready` or `/offres` directly. Treat those as fetch limitations, not confirmed origin HTTP statuses.
+
+PR #133's CI #48666390680 failed one time-dependent assertion in `test/ops/session-batch.test.ts` (810/811); it was not a production or application-code failure. The fixture now uses 2035 dates, safely beyond `seedTenant`'s `now() + 30 days` on-sale record (commits `4ad8c10`, `ec111dae`). Exact code/test head `bba2d8a6ab79e5cae0304d40dab68d4aa5db68f6` passed CI #499 (`48802625632`): 115/115 test files and 811/811 tests; TypeScript, migration, secret and container/catalog checks all passed. The final documentation-only log update triggers its own CI. No main merge or production change.
+
+Google Drive connector availability: workspace reports `DISABLED_BY_ADMIN` / `NOT_AVAILABLE`; no Drive notes could be read or updated. Enable the connector administratively and connect the intended account to resume the Drive mirror.
+
+## Read-only checkpoint — 2026-12-10 17:41 EST
+
+The 10 December 17:20 EST external observations are intermittent, not a stable release: `/health` returned HTTP 200 and build `720e823b35b15dee5749ec343c0d765a8719e9fd`; `/health/ready` alternated between HTTP 200 (`database=up`, `schema=current`) and HTTP 503; `alkao.ca` and `billets.promohavana.ca` also returned 503/upstream timeouts in some requests; `www` aliases redirected or failed; `/` and `/offres` returned 200 then 503; the latest public Havana catalog request returned 503. Keep issue #119 open.
+
+Live run #178 (2026-12-10 09:50 UTC) passed an availability check. It is not strict source attestation: `live.yml` calls `live-watch.ts --expect-build` but omits `--require-build`, so an old build is a warning. The strict `Verify deployment` workflow uses `--require-build`; no successful strict verification for current `main` was observed in the current run list. A single `/health` 200 naming main does not cancel the intermittent failures.
+
+PR/CI snapshot: #131 CI #491 and synthetic restore run #3 SUCCESS (811/811); #132 CI #490 SUCCESS (812/812); #127 CI #489 SUCCESS (818/818); #126 CI #488 SUCCESS (810/810); #128 latest CI #485 SUCCESS. All remain open; they prove code/tests, not a live release. The approved ALKAO-only archive and same-backup manifest are still needed for an actual restore. No production copy/cutover, SMTP credentials, Stripe merchant connection, purchase or scan is certified.
+
+Next owner/operator steps remain #119 and #123: repair existing Coolify app's private database variables/health check, provide backup+manifest, prove isolated restore, carry out the guarded copy/cutover, then verify sustained readiness and exact SHA. No credentials or connection strings belong in this repository.
+
 ## New verified checkpoint — 2026-12-05
 
 ALKAO is **not live** at latest `main`. Live workflow 47586821887: `/health` HTTP 503 (Coolify has no healthy container). Deploy workflow 47590763857 fails **before HTTP** because both GitHub repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` are empty. The connected Supabase project is ACTIVE_HEALTHY (read only): 48 migrations applied; 49 migration files on main; only `20261205000100_alkao_voucher_snapshot.sql` remains to apply. No merchant payment accounts. Prior incident evidence: stale database password in the running application's `DATABASE_URL` after FLEXS reset a shared Supabase password. Issue #119 tracks active recovery; #84 is closed.

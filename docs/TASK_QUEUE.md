@@ -1,5 +1,38 @@
 # ALKAO — Task queue (priority ordered)
 
+## Session close — 2026-12-11, 14:26 EST
+
+1. PR #133 remains **open, draft and unmerged**. The exact head before this signed status-only update, `f07427c498abdde33fd7ea34a6aa387aae0e9583`, passed CI #500 (`48803697449`), including all steps and `npm test`. CI #499 had reported 115/115 test files and 811/811 tests on the code/test head. This is repository CI evidence, not a production release.
+2. Production proof remains limited: Live #179 was one healthy sample on `main` SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`. The public homepage currently loads but says no organizer lists an event. Current web-vantage fetches of `/health` and `/health/ready` are inaccessible; no origin HTTP code is inferred. No strict Verify deployment, sustained uptime, first sale or ticket scan is proven.
+3. Leave PR #126 (SMTP settings/secrets and real email), #127 (owner decision), #128 (waitlist/registration data), #131 (approved real archive and manifest), and #132 (Havana identity/commission) open and untouched. Do not approve or merge these gates.
+4. Matt/operator blockers remain: approved ALKAO-only backup and same-snapshot manifest; real isolated PostgreSQL 16 restore and reconciliation; controlled Coolify copy/cutover/rollback; stable readiness and alias/catalog checks; exact-SHA strict Verify deployment.
+5. Owner blockers remain: signed Havana 0% + 0 CAD reconciliation and membership decision; SMTP configuration; Stripe Connect and first-sale acceptance. No transaction/refund/scan is to be simulated as complete.
+6. Google Drive remains `DISABLED_BY_ADMIN / NOT_AVAILABLE`. No Drive file could be read or updated. Workspace administrator must enable the connector, then the intended Drive account must be connected.
+
+No email sent, purchase/payment/refund, reset, secret access, logout, customer-data access, production mutation, merge or deployment. Signature textuelle : ChatGPT — assistant de session, 2026-12-11 14:26 EST. La signature cryptographique Git n’est pas disponible dans cette session.
+
+---
+
+## Continuation — 2026-12-11
+
+1. PR #133's code/test head `bba2d8a6` is validated: CI #499 SUCCESS, 115/115 files and 811/811 tests; TypeScript, migrations, secret checks and container/catalog check also passed. The final documentation-only status commit triggers another CI run; verify it, then retain the PR unmerged until the P0 release gate is safe.
+2. Keep PR #133 draft/unmerged while P0 #119/#123 are open. A merge to `main` can start automatic deployment; do not trigger a production release against an intermittent / unproven target.
+3. Owner/operator: supply the approved ALKAO-only backup and matching manifest; verify isolated PostgreSQL 16 restore/reconciliation, then perform the documented Coolify copy/cutover and rollback checks.
+4. Confirm sustained `/health/ready`, catalog and all public aliases; then run strict `Verify deployment` for the exact `main` SHA and complete the owner-authorized commercial acceptance flow.
+5. Google Drive update is blocked because the workspace connector is `DISABLED_BY_ADMIN` / `NOT_AVAILABLE`. Ask the workspace administrator to enable it, then connect the intended Drive account before editing the ALKAO master note.
+
+No email, purchase, refund, reset or production mutation is authorized or performed in this continuation.
+
+## Current P0 checkpoint — 2026-12-10
+
+1. **Matt/operator — #119:** repair the existing Coolify application's private database connection and `/health/container` check; configure scoped deploy secrets; demand stable readiness and strict exact-SHA verification. Live #179 at 00:59 EST showed `/health` 200 on exact main SHA, `/health/ready` database=up/schema=current and homepage 200; later web-vantage fetches were inconclusive and the homepage lists no organizers. Keep #119 open until sustained health, aliases/catalog, strict Verify and the dedicated PostgreSQL cutover are proven.
+2. **Matt + agent — #123/#124/#131:** provide the approved ALKAO-only backup and manifest from the same snapshot; complete a real isolated PostgreSQL 16 restore and count/migration reconciliation; only then perform the owner-run source/target configuration, copy and rollback-capable cutover. Synthetic CI restore is not a production restore.
+3. **Matt — #121:** approve and execute signed `control:apply` reconciliation for the requested 0% + 0 CAD commission and membership after verifying TAKATAK master identity; do not edit SQL or remove the existing owner.
+4. **Review only — #126/#127/#128/#132:** latest CI is green, but SMTP, assigned seating, waitlist re-offer and signed-owner test PRs remain open/unmerged. No live email, seating assignment, commission change or member change until review and owner authorization.
+5. **First sale:** follow `docs/PREMIERE_VENTE.md` only after the P0 database/deployment work; Stripe Connect, SMTP settings, merchant onboarding, acceptance purchase/refund, QR and gate tests require the owner's explicit participation.
+
+Do not mark production LIVE on CI alone or on one successful health request. Require sustained `/health/ready`, all aliases/catalog, the exact `main` SHA through the strict Verify deployment workflow, and a completed first-sale acceptance test.
+
 ## Run 113b — then the first live sale (2026-12-06)
 
 1. Merge Run 113b once CI `qa` is green. It goes live with the owner's next Redeploy (the `DATABASE_URL` fix, #119).
