@@ -122,6 +122,7 @@ describe("putting a whole event on sale or on pause", () => {
   it("moves only the upcoming sessions in the given status", async () => {
     const f = seed.festi;
     const owner = seed.users.festiOwner;
+    // Keep these fixed dates well beyond seedTenant’s now() + 30 days on-sale session.
     const created = await batch(f, { fromDate: "2035-01-08", toDate: "2035-01-09", firstStart: "17:00", lastStart: "17:15", everyMinutes: 15, capacity: 30 }, owner);
     expect(created.body.created).toBe(4);
     const { rows: past } = await db.pool.query<{ id: string }>(
