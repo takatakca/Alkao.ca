@@ -142,7 +142,8 @@ describe("go-live check: settings", () => {
     expect(of(checkEnvironment({ ...GOOD, ALKAO_CAMPAIGN_EMAILS_PER_HOUR: "300/h" }), "fail")).toEqual([
       "Courriels : ALKAO_CAMPAIGN_EMAILS_PER_HOUR n'est pas un nombre entier de 1 à 100000 : npm run cron n'envoie alors aucun courriel, billets compris",
     ]);
-  });});
+  });
+});
 
 describe("go-live check: database", () => {
   /** Runs 50–53: every selling Brand with its look, every event with its photo; Run 65: its refund policy. */
