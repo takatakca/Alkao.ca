@@ -1,5 +1,17 @@
 # ALKAO — Agent handoff (mandatory)
 
+## Handoff — 2026-12-11 13:11 EST — SMTP-only PR #134
+
+- Fresh `main` baseline for this work: `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #130 remains OPEN, mergeable/non-draft at `ab7fa0e652c5f8213c222df3594321d3ddf57d4e`; CI run #454 SUCCESS. It changes only `WORKLOG.md` and `docs/ALKAO_SORTIE_SUPABASE.md`.
+- Issue #119 fresh evidence: scheduled Live run #179 (2026-12-11 00:59 EST) returned `/health` 200 with build `720e823b...`, `/health/ready` 200 with database up/schema current, and home 200. One sample only: PostgreSQL runtime host, sustained uptime, all aliases/catalogue and first-sale path remain uncertified.
+- Issue #122 implementation is now PR #134, branch `fix/alkao-smtp-only-20261211`. It removes the Resend HTTP transport/webhook/active variables and implements Nodemailer SMTP with implicit TLS or mandatory STARTTLS, preserving HTML/text, CID QR images, List-Unsubscribe, outbox locking/idempotency and campaign pacing. SMTP 4xx/network errors retry; permanent 5xx/auth/envelope/message errors fail.
+- Tests inject a fake SMTP send function: no real message was sent. No SMTP credential was read, created or stored. No Coolify/DB/Stripe/DNS mutation, payment, purchase, reset or disconnect occurred.
+- PR #134 was opened non-draft at 13:11 EST. Its final exact-head CI must pass before the code can be considered complete in source. Do not merge solely to obtain production proof: merging can trigger deployment and production SMTP still needs owner-entered secrets plus Matt's explicit approval for any first external send.
+- PostgreSQL cutover #119/#123 remains owner/operator-sensitive. Do not change source/target DB variables, workers/API switches or perform the transfer without Matt's explicit production authorization.
+
+# ALKAO — Agent handoff (mandatory)
+
 ## Handoff — 2026-12-09 10:28 EST
 
 - Latest observed `main`: `a4617256e3bfc39fdf3021712506c8fabd40daf5` (documentation commits after #129). PR #128 still points to old base SHA `5289782e`; do not merge before reconciling/rebasing on current main and running fresh CI.
