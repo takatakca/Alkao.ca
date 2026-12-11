@@ -34,14 +34,17 @@ const GOOD: Record<string, string> = {
   ALKAO_STRIPE_ONBOARDING_RETURN_URL: "https://billets.alkao.test/ops",
   ALKAO_CREDENTIAL_MASTER_SECRET: secret(),
   ALKAO_PUBLIC_URL: "https://billets.alkao.test",
-  RESEND_API_KEY: `re_${secret()}`,
-  RESEND_WEBHOOK_SECRET: `whsec_${randomBytes(24).toString("base64")}`,
+  SMTP_HOST: "smtp.alkao.test",
+  SMTP_PORT: "587",
+  SMTP_SECURE: "false",
+  SMTP_USER: "mailer@alkao.test",
+  SMTP_PASSWORD: secret(),
   ALKAO_EMAIL_FROM: "billets@alkao.test",
   ALKAO_METRICS_TOKEN: secret(),
   ALKAO_OPS_FRAME_ANCESTORS: "https://app.takatak.test",
 };
 const SECRETS = ["db-password-never-shown", GOOD.ALKAO_CONTROL_KEYS!.split(":")[1]!, GOOD.STRIPE_SECRET_KEY!, GOOD.STRIPE_WEBHOOK_SECRET!,
-  GOOD.ALKAO_CREDENTIAL_MASTER_SECRET!, GOOD.RESEND_API_KEY!, GOOD.RESEND_WEBHOOK_SECRET!.slice(6), GOOD.ALKAO_METRICS_TOKEN!];
+  GOOD.ALKAO_CREDENTIAL_MASTER_SECRET!, GOOD.SMTP_PASSWORD!, GOOD.ALKAO_METRICS_TOKEN!];
 
 const of = (checks: Check[], status: Check["status"]) => checks.filter((c) => c.status === status).map((c) => `${c.area} : ${c.message}`);
 const text = (checks: Check[]) => checks.map((c) => `${c.message} ${c.fix ?? ""}`).join("\n");
@@ -119,21 +122,27 @@ describe("go-live check: settings", () => {
     expect(text(full)).not.toContain(token);
   });
 
-  it("asks for Resend's webhook, so dead addresses and complaints are taken off (Run 48)", () => {
+  it("checks SMTP TLS settings and campaign pacing", () => {
     expect(of(checkEnvironment(GOOD), "ok")).toEqual(expect.arrayContaining([
-      "Courriels : Rebonds et plaintes suivis (webhook https://billets.alkao.test/v1/webhooks/resend)",
+      "Courriels : SMTP TLS configuré : smtp.alkao.test:587 (STARTTLS requis), expéditeur billets@alkao.test",
       "Courriels : Campagnes : au plus 300 courriels par heure (ALKAO_CAMPAIGN_EMAILS_PER_HOUR)",
     ]));
-    const { RESEND_WEBHOOK_SECRET: _, ...without } = GOOD;
-    const checks = checkEnvironment({ ...without, ALKAO_CAMPAIGN_EMAILS_PER_HOUR: "1000" });
-    expect(of(checks, "warn")).toEqual(["Courriels : RESEND_WEBHOOK_SECRET manque : les adresses qui rebondissent et les plaintes pour pourriel ne sont pas retirées"]);
-    expect(checks.find((c) => c.message.startsWith("RESEND_WEBHOOK_SECRET"))!.fix).toContain("https://billets.alkao.test/v1/webhooks/resend");
-    expect(of(checks, "ok")).toContain("Courriels : Campagnes : au plus 1000 courriels par heure (ALKAO_CAMPAIGN_EMAILS_PER_HOUR)");
+    const { SMTP_PASSWORD: _, ...withoutPassword } = GOOD;
+    const missing = checkEnvironment(withoutPassword);
+    expect(of(missing, "warn")).toContain("Courriels : SMTP incomplet : SMTP_PASSWORD manque(nt) ici");
+    expect(text(missing)).not.toContain(GOOD.SMTP_USER!);
+    expect(of(checkEnvironment({ ...GOOD, SMTP_PORT: "0" }), "fail")).toContain("Courriels : SMTP_PORT doit être un entier entre 1 et 65535");
+    expect(of(checkEnvironment({ ...GOOD, SMTP_SECURE: "maybe" }), "fail")).toContain("Courriels : SMTP_SECURE doit valoir true/false ou 1/0");
+    expect(of(checkEnvironment({ ...GOOD, SMTP_SECURE: "true", SMTP_PORT: "465" }), "ok")).toContain(
+      "Courriels : SMTP TLS configuré : smtp.alkao.test:465 (TLS implicite), expéditeur billets@alkao.test",
+    );
+    expect(of(checkEnvironment({ ...GOOD, ALKAO_CAMPAIGN_EMAILS_PER_HOUR: "1000" }), "ok")).toContain(
+      "Courriels : Campagnes : au plus 1000 courriels par heure (ALKAO_CAMPAIGN_EMAILS_PER_HOUR)",
+    );
     expect(of(checkEnvironment({ ...GOOD, ALKAO_CAMPAIGN_EMAILS_PER_HOUR: "300/h" }), "fail")).toEqual([
       "Courriels : ALKAO_CAMPAIGN_EMAILS_PER_HOUR n'est pas un nombre entier de 1 à 100000 : npm run cron n'envoie alors aucun courriel, billets compris",
     ]);
-  });
-});
+  });});
 
 describe("go-live check: database", () => {
   /** Runs 50–53: every selling Brand with its look, every event with its photo; Run 65: its refund policy. */
