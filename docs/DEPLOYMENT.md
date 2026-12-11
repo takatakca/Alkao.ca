@@ -1,5 +1,13 @@
 # ALKAO — Deployment state and verification
 
+## Continuation check — 2026-12-11 09:25 EST
+
+Public homepage `https://alkao.ca/` loaded in one read-only request and displayed the ALKAO storefront, but stated that no organizer currently lists an event. The web vantage could not fetch `/health`, `/health/ready` or `/offres` directly. This is not readiness proof and does not establish stable service or sales availability.
+
+PR #133's CI #48666390680 failed one time-dependent assertion in `test/ops/session-batch.test.ts` (810/811); it was not a production or application-code failure. The fixture now uses 2035 dates, safely beyond `seedTenant`'s `now() + 30 days` on-sale record (commits `4ad8c10`, `ec111dae`). Exact-head CI remains pending. No main merge or production change.
+
+Google Drive connector availability: workspace reports `DISABLED_BY_ADMIN` / `NOT_AVAILABLE`; no Drive notes could be read or updated. Enable the connector administratively and connect the intended account to resume the Drive mirror.
+
 ## Read-only checkpoint — 2026-12-10 17:41 EST
 
 The 10 December 17:20 EST external observations are intermittent, not a stable release: `/health` returned HTTP 200 and build `720e823b35b15dee5749ec343c0d765a8719e9fd`; `/health/ready` alternated between HTTP 200 (`database=up`, `schema=current`) and HTTP 503; `alkao.ca` and `billets.promohavana.ca` also returned 503/upstream timeouts in some requests; `www` aliases redirected or failed; `/` and `/offres` returned 200 then 503; the latest public Havana catalog request returned 503. Keep issue #119 open.
