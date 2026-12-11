@@ -20,7 +20,7 @@ platform-wide counts only, never a Client, Brand, buyer or amount.
 
 | Alert when | Metric | Likely cause |
 |---|---|---|
-| over 600 for 5 minutes | `alkao_email_oldest_due_seconds` | The email worker is stopped, or Resend refuses the emails |
+| over 600 for 5 minutes | `alkao_email_oldest_due_seconds` | The email worker is stopped, or the SMTP server refuses the emails |
 | over 0 for 10 minutes | `alkao_holds_unswept_total` | The sweeper is stopped |
 | over 0 | `alkao_refunds_stuck_total` | Stripe refused a refund, or never settled one |
 | over 0 | `alkao_cancellation_orders_failed_total` | A session cancellation could not refund some buyers |
@@ -33,10 +33,10 @@ platform-wide counts only, never a Client, Brand, buyer or amount.
 ### Buyers do not receive their tickets
 
 1. Check `alkao_email_oldest_due_seconds` and the email worker's logs (`alkao email: …`).
-2. Check `RESEND_API_KEY`, and that the sender in `ALKAO_EMAIL_FROM` is verified in Resend.
+2. Check `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `ALKAO_EMAIL_FROM` in the host secret manager. `SMTP_SECURE=false` still requires STARTTLS; never downgrade to plaintext.
 3. Restart the worker (`npm run worker:email`). Emails queued meanwhile go out. Emails older
    than `ALKAO_EMAIL_MAX_AGE_HOURS` (72 h) are skipped and listed in "À traiter".
-4. For one buyer, open the order and use **Renvoyer les billets par courriel**. The buyer can
+4. Do not trigger a real resend merely as a diagnostic. After Matt explicitly approves that individual external send, open the order and use **Renvoyer les billets par courriel**. The buyer can
    also open the personal link from any earlier email, or use **Retrouvez vos billets** on the
    shop page (Run 27).
 
