@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
+import { EmailSendError, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
 import { createHold, createOrderFromHold, recordOrderPaid } from "../../src/db/commerce.js";
 import { buildQuote } from "../../src/domain/pricing.js";
 import { withTransaction } from "../../src/db/pool.js";
@@ -15,6 +15,17 @@ import { seedTwoTenants, type SeedResult } from "../helpers/seed.js";
 class Outbox implements EmailSender {
   sent: EmailMessage[] = [];
   async send(m: EmailMessage) { this.sent.push(m); return `msg_${this.sent.length}`; }
+}
+
+class RetryOnceOutbox implements EmailSender {
+  keys: string[] = [];
+  calls = 0;
+  async send(m: EmailMessage) {
+    this.keys.push(m.idempotencyKey);
+    this.calls++;
+    if (this.calls === 1) throw new EmailSendError("smtp ETIMEDOUT", true);
+    return "msg_ok";
+  }
 }
 
 let db: TestDatabase;
@@ -183,6 +194,39 @@ describe("waitlist of a sold-out session", () => {
     await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
     await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
   });
+  it("keeps one SMTP idempotency identity when an offer send is retried", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '27 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "retry-offer@example.test");
+    await open(sessionId, 1);
+
+    const sender = new RetryOnceOutbox();
+    const now = new Date();
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ retried: 1, offered: 0 });
+
+    const retryAt = new Date(now.getTime() + 3 * 60_000);
+    expect(await offerWaitlists(db.pool, cfg, retryAt)).toMatchObject({ offered: 1 });
+    expect(sender.keys).toHaveLength(2);
+    expect(sender.keys[1]).toBe(sender.keys[0]);
+
+    const { rows: held } = await db.pool.query<{ id: string }>(
+      `SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId],
+    );
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+
   it("lets an offer recipient decline securely and releases capacity to the next FIFO entry", async () => {
     const { rows: made } = await db.pool.query<{ id: string }>(
       `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
