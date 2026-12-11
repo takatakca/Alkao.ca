@@ -1,15 +1,21 @@
 import { z } from "zod";
 import { createPool } from "../src/db/pool.js";
-import { ResendEmailSender } from "../src/delivery/email.js";
+import { SmtpEmailSender } from "../src/delivery/email.js";
 import { startEmailWorker } from "../src/delivery/worker.js";
 import { deliverCampaignSms, TwilioSmsSender } from "../src/delivery/sms.js";
 import { loadConfig } from "../src/config.js";
 
-// Sends the buyers' ticket emails. Refuses to start unless every setting is present.
+const smtpSecure = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");
+
+// Sends the buyers' ticket emails. Refuses to start unless every SMTP setting is present.
 const env = z
   .object({
     DATABASE_URL: z.string().min(1),
-    RESEND_API_KEY: z.string().min(10),
+    SMTP_HOST: z.string().min(1),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535),
+    SMTP_SECURE: smtpSecure,
+    SMTP_USER: z.string().min(1),
+    SMTP_PASSWORD: z.string().min(1),
     ALKAO_EMAIL_FROM: z.email(),
     ALKAO_PUBLIC_URL: z.url({ protocol: /^https$/ }),
     ALKAO_CREDENTIAL_MASTER_SECRET: z.string().min(32),
@@ -23,18 +29,23 @@ const db = createPool(env.DATABASE_URL, 2);
 const stop = startEmailWorker(
   db,
   {
-    sender: new ResendEmailSender(env.RESEND_API_KEY, env.ALKAO_EMAIL_FROM),
+    sender: new SmtpEmailSender({
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_SECURE,
+      user: env.SMTP_USER,
+      password: env.SMTP_PASSWORD,
+      fromAddress: env.ALKAO_EMAIL_FROM,
+    }),
     publicUrl: env.ALKAO_PUBLIC_URL,
     credentialMasterSecret: env.ALKAO_CREDENTIAL_MASTER_SECRET,
     maxAgeHours: env.ALKAO_EMAIL_MAX_AGE_HOURS,
     campaignEmailsPerHour: env.ALKAO_CAMPAIGN_EMAILS_PER_HOUR,
-    // The API and this worker must both opt in; default-off in loadConfig.
     transferInvitesEnabled: loadConfig().transferApiEnabled,
   },
   env.ALKAO_EMAIL_INTERVAL_SECONDS * 1000,
 );
-console.log(`alkao email worker running every ${env.ALKAO_EMAIL_INTERVAL_SECONDS}s`);
-// Run 46: campaign texts too, when Twilio is configured.
+console.log(`alkao email worker running every ${env.ALKAO_EMAIL_INTERVAL_SECONDS}s (SMTP TLS)`);
 const twilio = loadConfig().twilio;
 let smsBusy = false;
 const smsTimer = twilio
