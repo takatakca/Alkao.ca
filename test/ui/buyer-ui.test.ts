@@ -68,6 +68,30 @@ async function buy(t: TenantFixture, items: Record<string, number>) {
   return { orderId: co.body.order.id as string, token: co.body.order.token as string };
 }
 
+async function buySeated(t: TenantFixture, items: Record<string, number>) {
+  const sessionId = await session(t);
+  const { rows: plans } = await db.pool.query<{ id: string }>(
+    "INSERT INTO public.ticketing_seating_plans(client_id,brand_id,event_id,name) VALUES($1,$2,$3,$4) RETURNING id",
+    [t.clientId, t.brandId, t.eventId, "Buyer display plan"],
+  );
+  const { rows: seats } = await db.pool.query<{ id: string }>(
+    "INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
+    [plans[0]!.id, t.clientId, t.brandId, t.eventId, "Balcon", "B", "12", 100, 100],
+  );
+  await db.pool.query("UPDATE public.ticketing_sessions SET seating_plan_id=$2 WHERE id=$1", [sessionId, plans[0]!.id]);
+  const h = await call(app, "POST", `${pub(t.clientId, t.brandId)}/holds`, {
+    body: { sessionId, seatIds: [seats[0]!.id], items: Object.entries(items).map(([code, quantity]) => ({ ticketTypeId: typeId(t, code), quantity })) },
+  });
+  const co = await call(app, "POST", `${pub(t.clientId, t.brandId)}/holds/${h.body.hold.id}/checkout`, {
+    headers: { "x-alkao-hold-token": h.body.hold.token },
+    body: { buyer: { email: "seat-buyer@example.com", fullName: "Seat Buyer" }, successUrl: `${t.returnOrigin}/ok`, cancelUrl: `${t.returnOrigin}/ko` },
+  });
+  if (co.body.checkoutUrl) {
+    const e = signedStripeEvent("checkout.session.completed", completedSession(co.body.checkoutUrl.split("/").pop(), h.body.hold.quote.totalCents, `pi_${randomUUID().slice(0, 8)}`), t.stripeAccountId);
+    await call(app, "POST", "/v1/webhooks/stripe", { body: e.body, headers: { "stripe-signature": e.signature } });
+  }
+  return { orderId: co.body.order.id as string, token: co.body.order.token as string };
+}
 const linkFor = (t: TenantFixture, o: { orderId: string; token: string }) =>
   `${origin}/billets#${new URLSearchParams({ c: t.clientId, b: t.brandId, o: o.orderId, k: o.token })}`;
 
@@ -114,6 +138,15 @@ describe("buyer tickets page", () => {
     expect(await page.getByRole("button", { name: "Voir les autres séances" }).count()).toBe(0);
   });
 
+  it("shows the assigned seat on the buyer ticket wallet", async () => {
+    const f = seed.festi;
+    const o = await buySeated(f, { GENERAL: 1 });
+    const order = (await call(app, "GET", `${pub(f.clientId, f.brandId)}/orders/${o.orderId}`, { headers: { "x-alkao-order-token": o.token } })).body.order;
+    expect(order.tickets[0].seats).toEqual(expect.arrayContaining([expect.objectContaining({ section: "Balcon", rowLabel: "B", seatLabel: "12" })]));
+    const page = await open(linkFor(f, o));
+    await page.getByText("Place assignée", { exact: true }).waitFor();
+    await page.getByText("Balcon · Rangée B · Siège 12", { exact: true }).waitFor();
+  });
   it("offers the session as a calendar file, without the personal link (Run 31)", async () => {
     const f = seed.festi;
     const o = await buy(f, { GENERAL: 1 });

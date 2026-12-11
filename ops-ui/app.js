@@ -1223,6 +1223,72 @@ function EventPageEditor({ api, base, eventId, event, assistant }) {
   </form>`;
 }
 
+// Run 115: visual, keyboard-accessible seating-plan editor. Seat geometry is normalized to 0..1000.
+function SeatingEditor({ api, base, eventId, sessions }) {
+  const [loaded, reload] = useLoad(() => api(`${base}/events/${eventId}/seating-plan`), [base, eventId]);
+  const [name, setName] = useState("Plan principal");
+  const [section, setSection] = useState("Parterre");
+  const [rowCount, setRowCount] = useState(5);
+  const [seatsPerRow, setSeatsPerRow] = useState(8);
+  const [selected, setSelected] = useState([]);
+  const [error, setError] = useState(null);
+  const [message, setMessage] = useState(null);
+  useEffect(() => {
+    if (loaded.data?.seatingPlan) {
+      const p = loaded.data.seatingPlan;
+      setName(p.name);
+      const rows = [...new Set((p.seats ?? []).map((s) => s.rowLabel))];
+      setRowCount(Math.max(1, rows.length));
+      setSeatsPerRow(Math.max(1, ...rows.map((r) => p.seats.filter((s) => s.rowLabel === r).length)));
+    }
+  }, [loaded.data?.seatingPlan?.id]);
+  useEffect(() => {
+    if (sessions?.length && selected.length === 0) setSelected(sessions.filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0).map((s) => s.id));
+  }, [sessions?.length]);
+  const preview = Array.from({ length: rowCount }, (_, ri) => ({
+    row: String.fromCharCode(65 + ri),
+    seats: Array.from({ length: seatsPerRow }, (_, si) => ({ label: String(si + 1), x: (si + 1) * 1000 / (seatsPerRow + 1), y: (ri + 1) * 1000 / (rowCount + 1) })),
+  }));
+  const eligibleSessions = (sessions ?? []).filter((s) => (s.soldCount ?? 0) === 0 && (s.reservedCount ?? 0) === 0);
+  const save = async (e) => {
+    e.preventDefault(); setError(null); setMessage(null);
+    try {
+      const seats = preview.flatMap((r) => r.seats.map((s) => ({ section, rowLabel: r.row, seatLabel: s.label, x: s.x, y: s.y })));
+      const result = await api(`${base}/events/${eventId}/seating-plan`, { method: "PUT", body: { name, seats } });
+      for (const session of eligibleSessions) {
+        await api(`${base}/sessions/${session.id}/seating-plan`, {
+          method: "PUT", body: { seatingPlanId: selected.includes(session.id) ? result.planId : null },
+        });
+      }
+      await reload();
+      setMessage(`Plan enregistré · ${seats.length} places · ${selected.length} séance(s) associée(s)`);
+    } catch (err) { setError(err); }
+  };
+  return html`<section class="card seating-editor" aria-labelledby="seating-title">
+    <h2 id="seating-title">Plan de salle interactif</h2>
+    <p class="muted">Créez un plan numéroté par rangée. Les places déjà vendues ou réservées ne peuvent pas être déplacées ni supprimées.</p>
+    ${loaded.loading ? html`<${Loading} />` : loaded.error ? html`<${Failure} error=${loaded.error} />` : html`
+      <form onSubmit=${save}>
+        <div class="row">
+          <label>Nom du plan<input required maxlength="120" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
+          <label>Section<input required maxlength="80" value=${section} onInput=${(e) => setSection(e.target.value)} /></label>
+          <label>Rangées<input type="number" min="1" max="26" value=${rowCount} onInput=${(e) => setRowCount(Math.max(1, Math.min(26, Number(e.target.value) || 1)))} /></label>
+          <label>Places par rangée<input type="number" min="1" max="38" value=${seatsPerRow} onInput=${(e) => setSeatsPerRow(Math.max(1, Math.min(38, Number(e.target.value) || 1)))} /></label>
+        </div>
+        <h3>Aperçu des places</h3>
+        <div class="stage" aria-label="Scène">SCÈNE</div>
+        <div class="seat-editor-grid">
+          ${preview.map((r) => html`<div class="seat-row"><strong aria-label=${`Rangée ${r.row}`}>${r.row}</strong>${r.seats.map((s) => html`<span class="seat-dot" title=${`Rangée ${r.row}, siège ${s.label}`} aria-label=${`Rangée ${r.row}, siège ${s.label}`}>${s.label}</span>`)}</div>`)}
+        </div>
+        <h3>Séances utilisant ce plan</h3>
+        <div class="seating-sessions">${(sessions ?? []).map((s) => html`<label class="check"><input type="checkbox" disabled=${(s.soldCount ?? 0) > 0 || (s.reservedCount ?? 0) > 0} checked=${selected.includes(s.id)} onChange=${(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))} /> ${when(s.startsAt)} · ${s.status}${(s.soldCount ?? 0) > 0 || (s.reservedCount ?? 0) > 0 ? " · verrouillée (vente/réservation existante)" : ""}</label>`)}</div>
+        <button type="submit" disabled=${!sessions?.length}>Enregistrer le plan et les séances</button>
+      </form>`}
+    ${error && html`<${Failure} error=${error} />`}
+    ${message && html`<p class="badge ok" role="status">${message}</p>`}
+  </section>`;
+}
+
 function EventDetail({ api, base, eventId, assistant }) {
   const [ev, reloadEvent] = useLoad(() => api(`${base}/events/${eventId}`), [base, eventId]);
   const [sessions, reloadSessions] = useLoad(() => api(`${base}/events/${eventId}/sessions`), [base, eventId]);
@@ -1420,6 +1486,7 @@ function EventDetail({ api, base, eventId, assistant }) {
       ${cancelling.orders.failed > 0 && html`<div class="alert warn">${cancelling.orders.failed} remboursement(s) en échec : ${cancelling.failures.map((f) => f.reference).join(", ")}. Réessayez plus tard depuis la commande.</div>`}
     </div>`}
 
+    <${SeatingEditor} api=${api} base=${base} eventId=${eventId} sessions=${sessions.data?.sessions ?? []} />
     <${PromoCodes} api=${api} base=${base} eventId=${eventId} shopUrl=${shopUrl} />
     <${PartnerCodes} api=${api} base=${base} eventId=${eventId} />
     <${ReturnOfferPicker} api=${api} base=${base} eventId=${eventId} />
@@ -1914,6 +1981,7 @@ function Scanner({ api, base }) {
       </form>
       ${last && html`<div class="scan-result ${tone}" role="status">${label}
         ${last.ticket && html`<small>${last.ticket.ticketTypeName}</small>`}
+        ${last.ticket?.seat && html`<small class="scan-seat">${last.ticket.seat.section} · Rangée ${last.ticket.seat.rowLabel} · Siège ${last.ticket.seat.seatLabel}</small>`}
         ${last.options && html`<div class=${`scan-options${last.options.already ? " given" : ""}`}>
           <strong>${last.options.already ? "Options déjà remises à une entrée précédente" : "Options à remettre"}</strong>
           <span>${optionsText(last.options.items)}</span></div>`}

@@ -5,6 +5,7 @@ import { z } from "zod";
 import * as api from "../contracts/api-v1.js";
 import { CONTROL_CONTRACT_VERSION, ControlEvent, ControlStateRequest } from "../contracts/control-v1.js";
 import * as catalog from "../db/catalog.js";
+import * as seating from "../db/seating.js";
 import { createHold, releaseHold, type TenantScope } from "../db/commerce.js";
 import { loadGateRecords, loadMembershipRole } from "../db/gate.js";
 import { withTransaction, type Db } from "../db/pool.js";
@@ -437,6 +438,16 @@ export function createApp(deps: AppDeps) {
     });
   });
 
+  // Run 115: buyers see only seat labels and availability, never another buyer or hold.
+  app.get(`${PUBLIC}/sessions/:sessionId/seats`, publicGate, async (c) => {
+    const sessionId = param(c, "sessionId");
+    const scope = c.get("scope");
+    const session = sessionId ? await catalog.loadSession(deps.db, scope, sessionId) : null;
+    const event = session ? await catalog.loadPublicEvent(deps.db, scope, session.eventId) : null;
+    if (!session || !event || !isSessionSellable(event, session, now())) return fail(c, 404, "session_not_found");
+    return c.json({ seats: await seating.listSessionSeats(deps.db, scope, sessionId!) });
+  });
+
   app.post(`${PUBLIC}/events/:eventId/quote`, publicGate, async (c) => {
     const scope = c.get("scope");
     const eventId = param(c, "eventId");
@@ -562,9 +573,11 @@ export function createApp(deps: AppDeps) {
           expiresAt,
           promoCodeId: promo?.id ?? null,
           passSessionIds,
+          seatIds: body.seatIds ?? [],
         },
         now(),
       );
+      await seating.reserveHoldSeats(tx, scope, created.id, body.seatIds ?? []);
       await tx.query(
         `INSERT INTO public.ticketing_access_tokens (token_hash, client_id, brand_id, subject_type, subject_id, expires_at)
          VALUES ($1, $2, $3, 'hold', $4, $5)`,
@@ -692,6 +705,49 @@ export function createApp(deps: AppDeps) {
       return e;
     });
     return c.json({ event });
+  });
+
+  // Run 115: assigned seating editor and per-session occupancy, all tenant-scoped.
+  app.get(`${ADMIN}/events/:eventId/seating-plan`, ...admin, can("ticketing.catalog.read"), async (c) => {
+    const eventId = param(c, "eventId");
+    if (!eventId || !(await inScope("ticketing_events", eventId, c.get("scope")))) return fail(c, 404, "event_not_found");
+    return c.json({ seatingPlan: await seating.getEventSeatingPlan(deps.db, c.get("scope"), eventId) });
+  });
+
+  app.put(`${ADMIN}/events/:eventId/seating-plan`, ...admin, can("ticketing.catalog.write"), async (c) => {
+    const eventId = param(c, "eventId");
+    if (!eventId || !(await inScope("ticketing_events", eventId, c.get("scope")))) return fail(c, 404, "event_not_found");
+    const body = api.SaveSeatingPlan.parse(await readJson(c));
+    const planId = await withTransaction(deps.db, async (tx) => {
+      const id = await seating.saveEventSeatingPlan(tx, c.get("scope"), eventId, body);
+      await catalog.writeAudit(tx, c.get("scope"), actor(c), "event.seating_plan_saved", { type: "event", id: eventId }, { seatsAdded: body.seats.length });
+      return id;
+    });
+    return c.json({ seatingPlan: await seating.getEventSeatingPlan(deps.db, c.get("scope"), eventId), planId }, 200);
+  });
+
+  app.put(`${ADMIN}/sessions/:sessionId/seating-plan`, ...admin, can("ticketing.catalog.write"), async (c) => {
+    const sessionId = param(c, "sessionId");
+    if (!sessionId) return fail(c, 404, "session_not_found");
+    const body = api.AssignSeatingPlan.parse(await readJson(c));
+    const scope = c.get("scope");
+    const { rows } = await deps.db.query<{ event_id: string }>(
+      `SELECT event_id FROM public.ticketing_sessions WHERE id=$1 AND client_id=$2 AND brand_id=$3`,
+      [sessionId, scope.clientId, scope.brandId],
+    );
+    if (!rows[0]) return fail(c, 404, "session_not_found");
+    await withTransaction(deps.db, async (tx) => {
+      await seating.setSessionSeatingPlan(tx, scope, rows[0]!.event_id, sessionId, body.seatingPlanId);
+      await catalog.writeAudit(tx, scope, actor(c), "session.seating_plan_changed", { type: "session", id: sessionId }, { seatingPlanId: body.seatingPlanId });
+    });
+    return c.json({ ok: true });
+  });
+
+  app.get(`${ADMIN}/sessions/:sessionId/seats`, ...admin, can("ticketing.inventory.read"), async (c) => {
+    const sessionId = param(c, "sessionId");
+    const scope = c.get("scope");
+    if (!sessionId || !(await inScope("ticketing_sessions", sessionId, scope))) return fail(c, 404, "session_not_found");
+    return c.json({ seats: await seating.listSessionSeats(deps.db, scope, sessionId) });
   });
 
   app.get(`${ADMIN}/events/:eventId/sessions`, ...admin, can("ticketing.inventory.read"), async (c) => {

@@ -1333,6 +1333,9 @@ function EventShop({ config }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [sessionId, setSessionId] = useState(null);
+  const [seatMap, setSeatMap] = useState([]);
+  const [seatIds, setSeatIds] = useState([]);
+  const [seatMapLoading, setSeatMapLoading] = useState(false);
   const [qty, setQty] = useState({});
   const [quote, setQuote] = useState(null);
   const [violations, setViolations] = useState([]);
@@ -1361,6 +1364,19 @@ function EventShop({ config }) {
   const seq = useRef(0);
 
   const load = () => call(`/events/${route.eventId}`).then(setData, setError);
+  // Run 115: refresh available physical seats whenever the buyer changes session.
+  useEffect(() => {
+    setSeatIds([]);
+    if (!sessionId) { setSeatMap([]); setSeatMapLoading(false); return; }
+    let live = true;
+    setSeatMapLoading(true);
+    call(`/sessions/${sessionId}/seats`).then(
+      (r) => { if (live) setSeatMap(r.seats ?? []); },
+      () => { if (live) setSeatMap([]); },
+    ).finally(() => { if (live) setSeatMapLoading(false); });
+    return () => { live = false; };
+  }, [sessionId]);
+
   useEffect(() => {
     load();
     if (!DOOR) call(`/events`).then(setListing, () => setListing(null));
@@ -1511,10 +1527,30 @@ function EventShop({ config }) {
     })}</ul>
   </section>`;
 
+  const seatPicker = seatMap.length > 0 && html`
+    <section class="seat-picker" aria-labelledby="seat-picker-title">
+      <h4 id="seat-picker-title">${LANG === "en" ? "Choose your seats" : LANG === "es" ? "Elige tus asientos" : "Choisissez vos places"}</h4>
+      <p class="muted">${LANG === "en" ? `Select exactly ${wanted} available seat(s).` : LANG === "es" ? `Selecciona exactamente ${wanted} asiento(s) disponible(s).` : `Sélectionnez exactement ${wanted} place(s) disponible(s).`}</p>
+      <div class="seat-picker-grid">
+        ${seatMap.map((seat) => {
+          const active = seatIds.includes(seat.id);
+          const unavailable = seat.status !== "available";
+          return html`<button type="button" class="seat-choice${active ? " selected" : ""}" aria-pressed=${active ? "true" : "false"}
+            disabled=${unavailable || (!active && seatIds.length >= wanted)}
+            aria-label=${`${seat.section}, rangée ${seat.rowLabel}, siège ${seat.seatLabel}, ${unavailable ? "occupé" : active ? "sélectionné" : "disponible"}`}
+            title=${`${seat.section} · ${seat.rowLabel}-${seat.seatLabel}`}
+            onClick=${() => setSeatIds(active ? seatIds.filter((id) => id !== seat.id) : [...seatIds, seat.id])}>
+            <span>${seat.rowLabel}</span><strong>${seat.seatLabel}</strong>
+          </button>`;
+        })}
+      </div>
+      <p class="seat-count" role="status">${seatIds.length} / ${wanted} ${LANG === "en" ? "selected" : LANG === "es" ? "seleccionados" : "sélectionnées"}</p>
+      ${!seatReady && html`<p class="alert warn">${LANG === "en" ? "Select the required number of seats to continue." : LANG === "es" ? "Selecciona el número de asientos requerido para continuar." : "Sélectionnez le nombre de places requis pour continuer."}</p>`}
+    </section>`;
   const reserve = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await call(`/holds`, { method: "POST", body: { sessionId, items, ...(promo ? { promoCode: promo } : {}), ...(presale ? { presaleCode: presale.code } : {}) } });
+      const r = await call(`/holds`, { method: "POST", body: { sessionId, items, ...(seatMap.length ? { seatIds } : {}), ...(promo ? { promoCode: promo } : {}), ...(presale ? { presaleCode: presale.code } : {}) } });
       setHold({ ...r.hold, expiresAtMs: Date.parse(r.hold.expiresAt), startedAtMs: Date.now() });
       scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" });
     } catch (e) {
@@ -1656,7 +1692,8 @@ function EventShop({ config }) {
     </tbody></table>
     <p class="fine">${T.taxesNote}</p>`}</div>`;
 
-  const ready = !busy && !!quote && violations.length === 0 && !tooMany;
+  const seatReady = seatMap.length === 0 || seatIds.length === wanted;
+  const ready = !busy && !seatMapLoading && !!quote && violations.length === 0 && !tooMany && seatReady;
   const buybar = html`<div class="buybar">
     <div class="bar-sum">
       ${quote ? html`<span class="bar-label">${T.total}</span><span class="bar-amt"><${Money} cents=${quote.totalCents} /></span><span class="bar-note">${T.tickets(wanted)} · ${T.taxesIn}</span>`
@@ -1694,6 +1731,8 @@ function EventShop({ config }) {
           <h3 class="step-title">${stepNo(2)}${ev.voucher ? T.voucher.step2 : T.step2}</h3>
           ${!sessionId ? html`<p class="step-hint">${T.pickDateFirst}</p>` : html`<div class="step-in" key=${sessionId}>
             <div class="types">${admissions.map(typeRow)}</div>
+            ${seatMapLoading && html`<p class="muted" role="status">${LANG === "en" ? "Loading seats…" : LANG === "es" ? "Cargando asientos…" : "Chargement des places…"} </p>`}
+            ${seatPicker}
             ${addOns.length > 0 && !passMode && html`<section class="options" aria-labelledby="options-title">
               <h4 id="options-title">${T.optionsTitle}</h4>
               ${wanted === 0 && html`<p class="muted">${T.optionsHint}</p>`}

@@ -1,5 +1,15 @@
 # ALKAO — Task queue (priority ordered)
 
+## Run 115 — assigned seating (2026-12-08)
+
+1. Check CI for the latest PR #127 head; if it fails, inspect exact logs and correct the implementation/tests. Do not merge; Matt decides.
+2. After CI is green and owner review is complete, proceed to issue #120 using the existing branch `taktak/waitlist-reoffer-120`; implement FIFO re-offer with atomic inventory, expiry, idempotency, consent and privacy tests.
+3. Continue the remaining owner roadmap only after each prior feature is verified: anti-bot/resale controls; audit add-ons before duplication; counter voucher validation; verified reviews; LIVE ID; 4CCOUNTING integration; TAKATAK marketing integration.
+4. Seat-plan follow-up after Run 115: drag/drop and multiple sections, aisles/accessibility/objects, section/seat ticket tiers, staff/VIP holds, best-available assignment, seat label on buyer ticket/scanner, printable venue map and section analytics.
+5. Keep P0 #119 out of agent scope. Matt/operator alone corrects Coolify DATABASE_URL/secrets/backup and restores production. No agent production write or merge.
+
+Run 115 source and competitive notes: `docs/COMPETITOR_EVENTBRITE_20261208.md`; implementation in draft PR #127. Current code does not yet have full Eventbrite seat-map parity or verified LIVE status.
+
 ## Run 113b — then the first live sale (2026-12-06)
 
 1. Merge Run 113b once CI `qa` is green. It goes live with the owner's next Redeploy (the `DATABASE_URL` fix, #119).

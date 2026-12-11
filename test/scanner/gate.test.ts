@@ -205,6 +205,39 @@ describe("scanner manifest and offline gates", () => {
     expect(JSON.stringify(m)).not.toMatch(/@example\.com|buyer|price/i);
   });
 
+  it("includes assigned seat labels in buyer tickets, online scans and offline manifests", async () => {
+    const t = seed.havana;
+    const sid = await session(t, 10);
+    const { rows: plans } = await db.pool.query<{ id: string }>(
+      "INSERT INTO public.ticketing_seating_plans(client_id,brand_id,event_id,name) VALUES($1,$2,$3,$4) RETURNING id",
+      [t.clientId, t.brandId, t.eventId, "Gate plan"],
+    );
+    const { rows: seats } = await db.pool.query<{ id: string }>(
+      "INSERT INTO public.ticketing_seats(seating_plan_id,client_id,brand_id,event_id,section,row_label,seat_label,x,y) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
+      [plans[0]!.id, t.clientId, t.brandId, t.eventId, "Balcon", "B", "12", 100, 100],
+    );
+    await db.pool.query("UPDATE public.ticketing_sessions SET seating_plan_id=$2 WHERE id=$1", [sid, plans[0]!.id]);
+    const admission = t.types.find((x) => x.code === "TODDLER")!; // free admission keeps this scanner test independent of payment providers
+    const hold = await call(app, "POST", `${pub(t.clientId, t.brandId)}/holds`, {
+      body: { sessionId: sid, seatIds: [seats[0]!.id], items: [{ ticketTypeId: admission.id, quantity: 1 }] },
+    });
+    expect(hold.status).toBe(201);
+    const checkout = await call(app, "POST", `${pub(t.clientId, t.brandId)}/holds/${hold.body.hold.id}/checkout`, {
+      headers: { "x-alkao-hold-token": hold.body.hold.token },
+      body: { buyer: { email: "seat-gate@example.com" }, successUrl: `${t.returnOrigin}/ok`, cancelUrl: `${t.returnOrigin}/ko` },
+    });
+    expect(checkout.body.order.status).toBe("paid");
+    const order = await call(app, "GET", `${pub(t.clientId, t.brandId)}/orders/${checkout.body.order.id}`, {
+      headers: { "x-alkao-order-token": checkout.body.order.token },
+    });
+    const ticket = order.body.order.tickets[0];
+    expect(ticket.seats).toEqual(expect.arrayContaining([expect.objectContaining({ section: "Balcon", rowLabel: "B", seatLabel: "12" })]));
+    const manifest = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-manifest`, { token: staff });
+    expect(manifest.status).toBe(200);
+    expect(manifest.body.manifest.credentials[0].seat).toEqual({ section: "Balcon", rowLabel: "B", seatLabel: "12" });
+    const online = await scan(t, sid, ticket.credential);
+    expect(online).toMatchObject({ result: "admitted", ticket: { seat: { section: "Balcon", rowLabel: "B", seatLabel: "12" } } });
+  });
   it("syncs offline scans: device time order decides, the first admission wins", async () => {
     const t = seed.havana;
     const sid = await session(t, 10);

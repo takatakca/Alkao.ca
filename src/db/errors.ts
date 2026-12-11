@@ -55,6 +55,12 @@ const TRIGGER_CODES = new Set([
   // Run 98
   "pass_seat_order",
   "pass_seat_invalid",
+  "session_seating_plan_mismatch",
+  "seat_hold_not_active",
+  "seat_session_not_in_hold",
+  "seat_selection_count_mismatch",
+  "seat_not_available",
+  "seating_plan_locked_by_sales",
 ]);
 
 /** Translate a PostgreSQL error into a DomainError, or return null if it is not one of ours. */
@@ -79,7 +85,10 @@ export function toDomainError(error: unknown): DomainError | null {
     if (e.message && TRIGGER_CODES.has(e.message)) return new DomainError(e.message);
     return new DomainError("constraint_violation", { constraint: e.constraint });
   }
-  if (e.code === "23505") return new DomainError("conflict", { constraint: e.constraint });
+  if (e.code === "23505") {
+    if (e.constraint === "ticketing_seat_reservations_live_seat_key") return new DomainError("seat_unavailable");
+    return new DomainError("conflict", { constraint: e.constraint });
+  }
   if (e.code === "23503") return new DomainError("invalid_reference", { constraint: e.constraint });
   return null;
 }
