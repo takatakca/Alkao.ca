@@ -2,7 +2,7 @@
 
 ## Continuation — 2026-12-11
 
-1. Verify exact-head CI for PR #133 after the isolated fixture-date fix. Last completed run #48666390680 had one time-dependent session-batch assertion failure (810/811); corrected in commits `4ad8c10` and `ec111dae`; do not report success until the newest exact SHA passes.
+1. PR #133's code/test head `bba2d8a6` is validated: CI #499 SUCCESS, 115/115 files and 811/811 tests; TypeScript, migrations, secret checks and container/catalog check also passed. The final documentation-only status commit triggers another CI run; verify it, then retain the PR unmerged until the P0 release gate is safe.
 2. Keep PR #133 draft/unmerged while P0 #119/#123 are open. A merge to `main` can start automatic deployment; do not trigger a production release against an intermittent / unproven target.
 3. Owner/operator: supply the approved ALKAO-only backup and matching manifest; verify isolated PostgreSQL 16 restore/reconciliation, then perform the documented Coolify copy/cutover and rollback checks.
 4. Confirm sustained `/health/ready`, catalog and all public aliases; then run strict `Verify deployment` for the exact `main` SHA and complete the owner-authorized commercial acceptance flow.

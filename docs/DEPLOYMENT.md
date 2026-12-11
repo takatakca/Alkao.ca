@@ -4,7 +4,7 @@
 
 Scheduled Live run #179 at 2026-12-11 00:59 EST completed SUCCESS. The log confirms `/health` 200 and exact build `720e823b35b15dee5749ec343c0d765a8719e9fd`, `/health/ready` database=up/schema=current, and homepage 200. This is one successful probe, not sustained availability or strict Verify deployment. A later public-web vantage loaded the homepage but it stated that no organizer currently lists an event; the same web vantage could not fetch `/health`, `/health/ready` or `/offres` directly. Treat those as fetch limitations, not confirmed origin HTTP statuses.
 
-PR #133's CI #48666390680 failed one time-dependent assertion in `test/ops/session-batch.test.ts` (810/811); it was not a production or application-code failure. The fixture now uses 2035 dates, safely beyond `seedTenant`'s `now() + 30 days` on-sale record (commits `4ad8c10`, `ec111dae`). Exact-head CI remains pending. No main merge or production change.
+PR #133's CI #48666390680 failed one time-dependent assertion in `test/ops/session-batch.test.ts` (810/811); it was not a production or application-code failure. The fixture now uses 2035 dates, safely beyond `seedTenant`'s `now() + 30 days` on-sale record (commits `4ad8c10`, `ec111dae`). Exact code/test head `bba2d8a6ab79e5cae0304d40dab68d4aa5db68f6` passed CI #499 (`48802625632`): 115/115 test files and 811/811 tests; TypeScript, migration, secret and container/catalog checks all passed. The final documentation-only log update triggers its own CI. No main merge or production change.
 
 Google Drive connector availability: workspace reports `DISABLED_BY_ADMIN` / `NOT_AVAILABLE`; no Drive notes could be read or updated. Enable the connector administratively and connect the intended account to resume the Drive mirror.
 
