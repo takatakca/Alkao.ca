@@ -62,7 +62,7 @@ Generate long random values, for example with `openssl rand -base64 48`.
 | `ALKAO_CREDENTIAL_MASTER_SECRET` | Signs QR codes and email links. **Never change it after launch**: every QR code would stop working |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Platform key and the **Connect** webhook endpoint `https://…/v1/webhooks/stripe`. The events to send are listed in [API v1](ALKAO_API_V1.md) |
 | `ALKAO_STRIPE_ONBOARDING_REFRESH_URL`, `_RETURN_URL` | Where Stripe sends the Client admin during and after onboarding |
-| `RESEND_API_KEY`, `ALKAO_EMAIL_FROM` | Tickets email. The sender's domain must be verified in Resend |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM` | SMTP-only ticket/campaign mail. `SMTP_SECURE=true` uses implicit TLS; `false` still requires STARTTLS. Keep credentials only in the host secret manager. |
 | `ALKAO_OPS_FRAME_ANCESTORS` | The TAKATAK dashboard origin, only if `/ops` is embedded there |
 
 ## 3. Set up the Clients (no TAKATAK change needed)
@@ -140,18 +140,11 @@ check:golive` reports each step that is still missing.
 2. **The sender.**
    - Under `/ops` → **Campagnes** → **Expéditeur**, enter the mailing address and a contact.
      No campaign can go out without them; the anti-spam law requires them.
-   - **Bounces (Run 48), before the first campaign.** In Resend → **Webhooks**, add
-     `https://<ALKAO_PUBLIC_URL>/v1/webhooks/resend` with the events `email.bounced`,
-     `email.complained` and `email.suppressed`.
-   - Put its signing secret in `RESEND_WEBHOOK_SECRET`, wherever the server runs.
-   - Why: an old list has many dead addresses. Without the webhook, ALKAO keeps writing to
-     them, and Resend can suspend an account whose bounces pass about 4 %, ticket e-mails
-     included.
-   - With the webhook, those addresses leave the lists by themselves. A campaign that
-     bounces too much stops until someone looks at it, then **Reprendre l'envoi** sends the
-     rest.
-   - The pace is 300 campaign e-mails an hour (`ALKAO_CAMPAIGN_EMAILS_PER_HOUR`). Keep it for
-     the first campaigns on a new domain.
+   - Configure only the SMTP settings listed in step 2; there is no HTTP e-mail provider fallback and no provider-specific webhook.
+   - `SMTP_SECURE=true` is implicit TLS (normally 465). `SMTP_SECURE=false` requires STARTTLS (normally 587); plain SMTP is rejected by the code.
+   - ALKAO preserves the outbox lock/idempotency key, HTML/text parts, CID QR attachments and `List-Unsubscribe` headers. SMTP 4xx/network errors retry; 5xx/auth/envelope errors stop the item.
+   - The pace is 300 campaign e-mails an hour (`ALKAO_CAMPAIGN_EMAILS_PER_HOUR`). Keep it for the first campaigns on a new domain.
+   - Do not send a real test message until Matt explicitly approves that individual external send.
 3. **The welcome code.**
    - Under **Campagnes** → **Infolettre**, enter it, for example `HAVANA5`, "5 % sur vos billets".
    - Then create the same code under `/ops` → **Événements** → **Codes promo**, so that it
@@ -170,5 +163,5 @@ check:golive` reports each step that is still missing.
    - Twilio bills per text. French letters such as ê, â, ç cut a text to 70 characters, and
      `/ops` shows the count before you send.
 6. **Try it.**
-   - Write a campaign and send a test to yourself (e-mail and text).
-   - Click its unsubscribe link and check that the customer is marked unsubscribed.
+   - Without sending externally, verify `npm run check:golive` reports SMTP TLS configured and the campaign pace.
+   - After Matt explicitly approves a specific test message, send only that approved item, click its unsubscribe link and check that the customer is marked unsubscribed.
