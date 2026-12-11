@@ -29,7 +29,7 @@ export async function listOrderEmails(q: Queryable, s: TenantScope, orderId: str
   return rows.map(toApi);
 }
 
-const RESEND_LIMIT = 50;
+const EMAIL_REQUEST_LIMIT = 50;
 
 /**
  * Queue the order's tickets email again (same personal link). Creates the row for an order
@@ -54,7 +54,7 @@ export async function requestTicketsEmail(tx: Tx, s: TenantScope, orderId: strin
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (order_id, kind, refund_id, change_id) DO UPDATE SET status = 'pending', next_attempt_at = now(), sent_at = NULL, last_error = NULL,
        delivery_generation = ticketing_email_outbox.delivery_generation + CASE WHEN ticketing_email_outbox.status = 'pending' THEN 0 ELSE 1 END
-     WHERE ticketing_email_outbox.attempts < ${RESEND_LIMIT}
+     WHERE ticketing_email_outbox.attempts < ${EMAIL_REQUEST_LIMIT}
      RETURNING id, attempts`,
     [s.clientId, s.brandId, order.event_id, orderId, kind],
   );
