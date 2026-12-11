@@ -264,7 +264,7 @@ export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new
         shopUrl, expiresAt, quantity: row.quantity, look: appearanceOf(row),
       });
       try {
-        await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-waitlist-offer-${offerId}` });
+        await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-waitlist-offer-${row.id}` });
         return "offered" as const;
       } catch (error) {
         const retryable = error instanceof EmailSendError ? error.retryable : true;
