@@ -31,7 +31,7 @@ Promo Havana's application, nor TAKATAK's or FESTI-ICE's database.
 | ALKAO's database | A **dedicated** PostgreSQL: a new Supabase project (region Canada (Central)), or a PostgreSQL 16 database in Coolify (step 2) | **Never** TAKATAK's Supabase project (`pcjfahhlozsseqqevimi`) or FESTI-ICE's |
 | Staff sign-in | **TAKATAK's** Supabase project | Its URL, anon key and JWKS URL, so staff keep their TAKATAK accounts |
 | Payments | The Stripe platform account (Connect) | The secret key, and the signing secret of a Connect webhook |
-| Emails | Resend | An API key, and a verified sender domain |
+| Emails | An SMTP server (Run 114) | Host, port, user and password; TLS required; SPF, DKIM and DMARC for the sending domain |
 | An address | A subdomain pointed at the Coolify server | Coolify's test address (`…sslip.io`) is fine for the first run |
 
 ## 1. The application
@@ -131,7 +131,7 @@ step 4, with the same values:
 - secrets: `ALKAO_CONTROL_KEYS`, `ALKAO_CREDENTIAL_MASTER_SECRET`, `ALKAO_METRICS_TOKEN`;
 - Stripe: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `ALKAO_STRIPE_ONBOARDING_REFRESH_URL`,
   `ALKAO_STRIPE_ONBOARDING_RETURN_URL` (both `https://<subdomain>/ops`);
-- emails: `RESEND_API_KEY`, `ALKAO_EMAIL_FROM`.
+- emails: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`.
 
 **Several containers:** the background jobs take turns through a database lock, so two
 containers with `ALKAO_RUN_WORKERS=true` never run the same pass at once. The migrations also

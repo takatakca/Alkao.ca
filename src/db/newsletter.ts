@@ -15,7 +15,7 @@ type Queryable = Db | Tx;
 /** A confirmation link works this long. */
 export const SIGNUP_VALID_DAYS = 7;
 /** The same address asking again within this time gets no second e-mail. */
-const RESEND_AFTER_MINUTES = 10;
+const SIGNUP_REPEAT_AFTER_MINUTES = 10;
 
 export async function requestSignup(
   tx: Tx, s: TenantScope, p: { email: string; firstName?: string | null | undefined; language: "fr" | "en"; source?: string | null | undefined }, now: Date,
@@ -24,7 +24,7 @@ export async function requestSignup(
   if (!email) return { queued: false };
   const { rowCount: recent } = await tx.query(
     `SELECT 1 FROM public.ticketing_newsletter_signups
-     WHERE client_id = $1 AND brand_id = $2 AND email = $3 AND status = 'pending' AND created_at > $4::timestamptz - make_interval(mins => ${RESEND_AFTER_MINUTES})`,
+     WHERE client_id = $1 AND brand_id = $2 AND email = $3 AND status = 'pending' AND created_at > $4::timestamptz - make_interval(mins => ${SIGNUP_REPEAT_AFTER_MINUTES})`,
     [s.clientId, s.brandId, email, now],
   );
   if (recent) return { queued: false };

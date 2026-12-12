@@ -129,12 +129,13 @@ describe("putting a whole event on sale or on pause", () => {
       [f.clientId, f.brandId, f.eventId],
     );
     const statusOf = async (id: string) => (await db.pool.query(`SELECT status FROM public.ticketing_sessions WHERE id = $1`, [id])).rows[0].status;
-    const onSaleBefore = (await db.pool.query(`SELECT id FROM public.ticketing_sessions WHERE event_id = $1 AND status = 'on_sale'`, [f.eventId])).rows.map((r) => r.id);
+    const onSaleBefore = (await db.pool.query(`SELECT id FROM public.ticketing_sessions WHERE event_id = $1 AND status = 'on_sale' AND starts_at > now()`, [f.eventId])).rows.map((r) => r.id);
 
     const open = await call(app, "POST", `${adm(f.clientId, f.brandId)}/events/${f.eventId}/sessions/status`, { token: await tokenFor(owner), body: { from: "draft", to: "on_sale" } });
     expect(open).toEqual({ status: 200, body: { updated: 4 } });
     expect(await statusOf(past[0]!.id)).toBe("draft"); // already over: untouched
-    expect((await sessionsBetween(f.eventId, "2027-01-08", "2027-01-10")).map((s) => s.status)).toEqual(["on_sale", "on_sale", "on_sale", "on_sale"]);
+    for (const session of created.body.sessions) expect(await statusOf(session.id)).toBe("on_sale");
+    expect(created.body.sessions).toHaveLength(4);
 
     const pause = await call(app, "POST", `${adm(f.clientId, f.brandId)}/events/${f.eventId}/sessions/status`, { token: await tokenFor(owner), body: { from: "on_sale", to: "paused" } });
     expect(pause.body.updated).toBe(4 + onSaleBefore.length);

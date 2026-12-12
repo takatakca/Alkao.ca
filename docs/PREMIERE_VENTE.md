@@ -35,7 +35,7 @@ Depuis le 13 novembre, FLEXS (flexs.ca) vit dans le même projet Supabase qu'ALK
 | 2 | **Matt** | Remettre alkao.ca en ligne : nouveau mot de passe dans `DATABASE_URL`, chemin du contrôle de santé, Redeploy. | Live vert, `/health` montre le SHA de `main` |
 | 3 | **Matt** | Secrets GitHub `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` : chaque fusion verte se déploie seule. | Actions → Deploy vert |
 | 4 | **Matt** | Clé Stripe live et webhook Connect de la plateforme TAKATAK. | `check:golive` : « Stripe en mode live », webhook vu |
-| 5 | **Agent, puis Matt** | Courriel par SMTP (issue #122) : l'agent remplace Resend, Matt donne le serveur SMTP. | Courriel de billets reçu à l'étape 9 |
+| 5 | **Matt** (code fait, Run 114) | Courriel par SMTP (issue #122) : donner le serveur SMTP dans Coolify. | `check:golive` : « Courriels par SMTP », puis courriel reçu à l'étape 9 |
 | 6 | **Matt** | Brancher le Stripe de Havana dans /ops → Paiements. | `charges_enabled` vrai (l'agent le lit) |
 | 7 | **Comptable, Matt** | Valider TPS/TVQ telles qu'ALKAO les applique ; trancher la commission de Havana, 0 % demandée ou 3 % en base (issue #121). | Accord écrit |
 | 8 | **Agent, puis Matt** | Sortir ALKAO de la base partagée avec FLEXS, vers un PostgreSQL sur Coolify (issue #123, PR #124). | `/health/ready` sur la nouvelle base, `schema: current` |
@@ -80,13 +80,19 @@ Le compte Stripe de la plateforme est celui de **GROUPE TAKATAK**, avec Connect 
 4. Vérifier `ALKAO_STRIPE_ONBOARDING_REFRESH_URL` et `ALKAO_STRIPE_ONBOARDING_RETURN_URL` = `https://alkao.ca/ops`.
 5. Redeploy. Le bandeau « mode test » disparaît de la boutique et de /ops.
 
-## Étape 5 — Courriels par SMTP (agent, puis Matt)
+## Étape 5 — Courriels par SMTP (Matt, 10 minutes ; code fait au Run 114)
 
-Directive du 6 décembre : SMTP seulement. Le code envoie encore par Resend (`src/delivery/email.ts`).
-1. **Agent (issue #122) :** un envoi SMTP en TLS (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`). Il garde les codes QR en pièces jointes, le désabonnement, la file d'envoi et les reprises. Aucun courriel réel pendant le développement.
-2. **Matt :** le serveur SMTP et une adresse d'envoi de son domaine (par exemple `billets@promohavana.ca`), mis dans Coolify → ALKAO, puis Redeploy.
+Directive du 6 décembre : SMTP seulement. **Fait par l'agent (Run 114) :** ALKAO envoie par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés. Aucun courriel réel n'a été envoyé pendant le développement : les tests parlent à un serveur SMTP local.
 
-Sans courriel, l'acheteur garde ses billets sur la page « mes billets » : c'est voulu, un courriel raté n'annule jamais un billet. La vente réelle attend tout de même cette étape.
+**Matt, dans Coolify → ALKAO → Environment Variables :**
+1. `SMTP_HOST`, `SMTP_PORT` (587 avec STARTTLS, ou 465 avec `SMTP_SECURE=true`), `SMTP_USER`, `SMTP_PASSWORD` : ceux du serveur d'envoi choisi (celui du domaine, ou un service SMTP).
+2. `ALKAO_EMAIL_FROM` : une adresse d'un domaine dont les enregistrements SPF, DKIM et DMARC autorisent ce serveur (par exemple `billets@promohavana.ca`).
+3. Supprimer `RESEND_API_KEY` et `RESEND_WEBHOOK_SECRET` s'ils existent (`check:golive` les signale).
+4. Redeploy.
+
+Preuve : `npm run check:golive` affiche « Courriels par SMTP : …, STARTTLS obligatoire », puis le courriel de billets arrive à l'étape 9.
+
+Sans courriel, l'acheteur garde ses billets sur la page « mes billets » : un courriel raté n'annule jamais un billet. Les rebonds ne sont plus retirés automatiquement tant qu'aucun lecteur des avis de non-remise SMTP n'existe : pour les campagnes, retirer à la main une adresse qui rebondit (/ops → Clients → « Désabonner des courriels »).
 
 ## Étape 6 — Le Stripe de Havana (Matt, 10 minutes)
 

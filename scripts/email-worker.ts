@@ -1,29 +1,28 @@
 import { z } from "zod";
 import { createPool } from "../src/db/pool.js";
-import { ResendEmailSender } from "../src/delivery/email.js";
+import { SmtpEmailSender, SmtpEnvSchema, smtpSettingsFrom } from "../src/delivery/email.js";
 import { startEmailWorker } from "../src/delivery/worker.js";
 import { deliverCampaignSms, TwilioSmsSender } from "../src/delivery/sms.js";
 import { loadConfig } from "../src/config.js";
 
-// Sends the buyers' ticket emails. Refuses to start unless every setting is present.
-const env = z
-  .object({
+// Sends the buyers' ticket emails over SMTP (Run 114). Refuses to start unless every setting
+// is present.
+const env = SmtpEnvSchema.extend(
+  {
     DATABASE_URL: z.string().min(1),
-    RESEND_API_KEY: z.string().min(10),
-    ALKAO_EMAIL_FROM: z.email(),
     ALKAO_PUBLIC_URL: z.url({ protocol: /^https$/ }),
     ALKAO_CREDENTIAL_MASTER_SECRET: z.string().min(32),
     ALKAO_EMAIL_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(72),
     ALKAO_EMAIL_INTERVAL_SECONDS: z.coerce.number().int().min(5).max(3600).default(30),
     ALKAO_CAMPAIGN_EMAILS_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(300),
-  })
-  .parse(process.env);
+  },
+).parse(process.env);
 
 const db = createPool(env.DATABASE_URL, 2);
 const stop = startEmailWorker(
   db,
   {
-    sender: new ResendEmailSender(env.RESEND_API_KEY, env.ALKAO_EMAIL_FROM),
+    sender: new SmtpEmailSender(smtpSettingsFrom(process.env)!),
     publicUrl: env.ALKAO_PUBLIC_URL,
     credentialMasterSecret: env.ALKAO_CREDENTIAL_MASTER_SECRET,
     maxAgeHours: env.ALKAO_EMAIL_MAX_AGE_HOURS,

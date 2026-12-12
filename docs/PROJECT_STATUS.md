@@ -1,5 +1,16 @@
 # ALKAO — Project status
 
+## SMTP canonical branch — 2026-12-11 14:39 EST
+
+- Fresh main remains `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #130: OPEN, mergeable, non-draft, head `ab7fa0e...`, CI #454 SUCCESS; notes-only migration checkpoint.
+- PR #126 is the canonical SMTP implementation, not duplicate PR #134. Before today's refinements it was reconciled at `732ce320...` with CI 810/810 green. Today it gained: final SMTP error classification (4xx/network retry; 5xx/auth/config/envelope/message stop), cleanup of active operator guides, and provider-neutral comments/security labels. No real send or secret.
+- PR #134 also had green CI but is a duplicate implementation and must not become the production path; it will be closed in favor of #126 once #126's new exact-head CI is green.
+- LIVE proof unchanged: scheduled run #179 sampled health/ready/home 200 on build `720e823b...`; sustained uptime and runtime PostgreSQL host are not certified.
+- No merge, deployment, Coolify variable change, DB cutover, payment, purchase, reset, disconnect, or external message is authorized/performed in this checkpoint.
+
+Signature: ChatGPT — 2026-12-11 14:39 EST.
+
 ## Benchmark Eventbrite — 2026-12-09
 
 Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by ticket type and requested quantity. Its Canadian organizer pricing page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order for payment processing, and highlights marketplace discovery, ads, email campaigns, audience/reporting tools, add-ons and mobile check-in. Its reserved-seating feature page advertises venue maps, sections/rows/aisles/accessibility, ticket tiers, holds, assigned-seat check-in and section analytics. ALKAO's #128 waitlist and #127 assigned-seating work are not live; the remaining parity backlog includes advanced visual map editing, section price tiers, VIP holds, best-available allocation, printable maps, section analytics and stronger event discovery/marketing/add-ons. Do not claim parity until code is certified and deployed.
@@ -24,6 +35,15 @@ Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by 
 - Next: inspect CI on `96830b6`; resolve all tests, concurrency/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, operations history; reconcile/rebase branches against latest main; owner approval before merging.
 
 # ALKAO — Project status
+
+## Run 114 — courriel par SMTP seulement (2026-12-06)
+
+Directive du propriétaire du 6 décembre (issue #122) : ALKAO envoie ses courriels par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés.
+- Le propriétaire met les réglages `SMTP_*` dans Coolify (`docs/PREMIERE_VENTE.md`, étape 5).
+- Aucun courriel réel n'a été envoyé : les tests parlent à un serveur SMTP local.
+- Les rebonds ne sont plus retirés automatiquement. Le personnel arrête une adresse à la main (/ops → Clients → « Désabonner des courriels »).
+
+Signature : Claude (Claude Code, session cloud), 2026-12-06.
 
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 
