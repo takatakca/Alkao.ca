@@ -1,5 +1,28 @@
 # ALKAO — Task queue (priority ordered)
 
+## Current release blockers — 2026-12-12 13:55 EST
+
+Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:55 EST. Signature Git cryptographique non disponible dans cette session.
+
+1. **Matt/operator — Coolify deployment (#119):** main `be5117554ca5d56fa749b5ee49c1a1489397cdf0` CI #521 SUCCESS (116/116 files, 810/810 tests), Package #169 SUCCESS. Automatic Deploy #30 failed before any network request because GitHub Actions secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` are empty. Configure these privately for the single ALKAO application resource (one HTTPS UUID webhook, token Deploy-only); never share the values. Then run the authorized deploy path and require strict Verify for the exact SHA. Do not manually deploy from this session.
+2. **Matt/operator — PostgreSQL #123/#124/#131:** provide approved ALKAO-only source archive plus same-snapshot manifest; perform real isolated PostgreSQL 16 restore and data/migration reconciliation; only after owner authorization perform Coolify copy/cutover/rollback and prove the runtime is using the dedicated database. Synthetic CI restore is not a real production restore.
+3. **Authorized ALKAO member — Havana gate:** latest GET-only probe reports ALKAO API/readiness 200 but public Havana events 404 `ticketing_unavailable`; shop shell 200/catalog 404. Read `/v1/admin/clients/:clientId/brands/:brandId/status` using an already-authorized active member session to identify switch, Client/Brand pairing/status or entitlement denial. Never bypass or access membership without authorization.
+4. **Matt — Havana #121:** decide and authorize signed reconciliation of 0% + 0 CAD commission and second-owner membership. Do not directly change SQL or identities.
+5. **Matt/operator — SMTP #126/#122:** SMTP-only code PR #126 was merged by owner; server/host/from credentials still require private configuration. No email sent. Do not run SMTP tests that send externally.
+6. **Matt — Stripe / public event / first sale:** configure Stripe Connect LIVE/webhook, resolve tax/commission/merchant onboarding, publish an approved future event with positive available stock; first sale, refund and QR-scan acceptance require explicit owner authorization. No purchase/refund/scan was performed.
+7. **Workspace administrator — Drive:** current Google Drive connector is `DISABLED_BY_ADMIN / NOT_AVAILABLE`; enable it normally, then reconnect intended account only by user/administrator action. No workaround.
+8. **Scheduler acceptance:** PR #135 was merged by owner; wait for two consecutive natural schedule runs at minute :37 on current main SHA, each confirming exact build, DB/schema and homepage. Live #181 attempt 2 was a rerun on the old SHA and does not count as a natural :37 run.
+
+### Current proof summary
+- CI #521 green on current main `be511755...`: 116/116 files, 810/810 tests. Package #169 green.
+- Deploy #30 failed before network at missing-secret preflight; Verify skipped. Current main has not been proven live.
+- Live #181 attempt 2 green on old SHA `720e823b...`; not a post-merge current-main proof.
+- Public homepage GET: zero events listed; Havana tenant catalogue remains 404 `ticketing_unavailable`.
+- PR #133 remains open/draft/unmerged and behind main. PR #126/#135 merged by owner; #127/#128/#131/#132 unchanged/open.
+
+No email, reset, logout/disconnect, purchase/payment/refund, secrets, customer data, production write, manual deployment or tenant-gate bypass.
+
+---
 ## Current blockers — 2026-12-12 13:42 EST
 
 Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:42 EST (non cryptographique; signature Git cryptographique non disponible).

@@ -1,3 +1,20 @@
+## Latest post-merge release checkpoint — 2026-12-12 13:55 EST
+
+Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:55 EST. Signature Git cryptographique non disponible dans cette session.
+
+- `main` is now `be5117554ca5d56fa749b5ee49c1a1489397cdf0` after owner `takatakca` merged PR #135 (workflow-only scheduler minute 23→37) and PR #126 (SMTP-only). These were owner actions, not actions by this agent.
+- CI #521 (`49012307770`) is SUCCESS on exact main SHA `be511755...`: **116/116 test files and 810/810 tests**, plus TypeScript, migration, secret and catalog/container checks. Package #169 is SUCCESS.
+- Automatic Deploy #30 (`49012732257`) FAILED before any network request. Its public log shows `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` empty and preflight message `Automatic deployment is not set up`; Verify job was skipped. No deployment of `be511755...` is proven. Matt/operator must configure the two private repository secrets correctly (one ALKAO resource UUID only; Deploy-only API token); never paste values into chat.
+- Live #181 attempt 2 was re-run by the owner and succeeded on the old main SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`, not current `be511755...`; it proves root, old build, DB/schema and homepage at that sample only. No post-merge Live or strict Verify for the current SHA exists.
+- Fresh public GET homepage still says **« Aucun organisateur n’affiche d’événement sur ALKAO pour le moment. »** Public sales catalogue is empty. Freshest Havana GET-only evidence: API/readiness 200 but Client/Brand public events 404 `ticketing_unavailable`; shop shell 200, tenant catalog 404. The authenticated admin status endpoint, requiring active membership, is the correct way for an authorized member to identify the denial reason; never bypass.
+- PR #133 remains OPEN/DRAFT/UNMERGED at `e36f3d92f3bb95c7202d5dfe411291ec11ca3eb3`, with old base `720e823b...`; it is behind main. CI #519 passed on that docs head (115/115, 811/811). Do not rebase or merge autonomously.
+- PR #126 and #135 are owner-merged. PR #127/#128/#131/#132 remain open/unmerged and unchanged.
+- SMTP code is merged but SMTP server/credentials remain owner-configured; no emails were sent. Stripe Connect LIVE/webhook, commission/identity decisions, real public event and positive inventory, first sale/refund/scan acceptance remain owner-gated.
+- Dedicated PostgreSQL source/target, approved backup + same-snapshot manifest, real isolated PG16 restore/reconciliation, Coolify cutover/rollback, runtime host proof and strict Verify remain unresolved.
+- Google Drive currently `DISABLED_BY_ADMIN / NOT_AVAILABLE`. No new Drive read/write can be done until the workspace administrator restores the connector. Earlier notes recorded a temporary successful sync at 06:40 EST, but current connector inventory is disabled.
+- No email, reset, logout/disconnect, purchase, payment, refund, secret access/change, PII, production write, merge or manual deploy by this session.
+
+---
 ## Revalidation checkpoint — 2026-12-12 13:42 EST
 
 Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:42 EST (non cryptographique; signature Git cryptographique non disponible).
