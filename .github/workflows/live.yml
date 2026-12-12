@@ -4,8 +4,11 @@ name: Live
 # home page (scripts/live-watch.ts). GET only, no secret, nothing written anywhere. A failed
 # run is GitHub's e-mail to the owner. Add an address here once it serves ALKAO.
 on:
+  # 2026-12-12 scheduler refresh: keep the 3-hour cadence but move the minute.
+  # GitHub scheduled events are best-effort; changing the cron re-registers the schedule actor
+  # when an enabled workflow has stopped receiving schedule events. Still GET-only/no secrets.
   schedule:
-    - cron: "23 */3 * * *"
+    - cron: "37 */3 * * *"
   workflow_dispatch:
 
 permissions:
