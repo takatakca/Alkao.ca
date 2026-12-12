@@ -1,5 +1,28 @@
 # ALKAO — Task queue (priority ordered)
 
+## Current blockers — 2026-12-12 13:42 EST
+
+Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:42 EST (non cryptographique; signature Git cryptographique non disponible).
+
+1. **Matt/operator — Havana public gate:** newest GET-only probe confirms ALKAO API 200 and readiness 200 but public Client/Brand events 404 `ticketing_unavailable`; shop HTML 200 is only a shell, tenant catalog remains 404. Authorized member/admin must inspect the operational switch, active Client/Brand pairing and unexpired entitlement. Never bypass tenant gate or modify membership without Matt.
+2. **Matt/operator — PostgreSQL/Coolify #119/#123/#124/#131:** provide approved ALKAO-only source backup plus same-snapshot manifest; run real isolated PostgreSQL 16 restore/reconciliation; owner-authorize controlled Coolify source/target configuration, copy, cutover and rollback; prove the runtime actually serves the dedicated target. Synthetic rehearsal #131 is not a real restore.
+3. **Matt — scheduler PR #135:** the old main cron delivered a new natural Live #181 SUCCESS on 2026-12-12 14:55 UTC, after a ~15 h 11 min gap from #180. PR #135 remains draft/unmerged, CI #518 SUCCESS; it changes only the GET-only Live workflow cron minute 23→37. Matt authorization is required before merge; then require two consecutive natural :37 runs on main with correct SHA, DB/schema and home. No deployment of application code is part of #135.
+4. **Matt — Havana commercial decisions #121:** signed 0% + 0 CAD commission reconciliation and second-owner membership must be decided through the authorized signed flow. No direct SQL or membership mutation.
+5. **Matt/operator — SMTP #126 / #122:** provide private SMTP host/credentials and approve any real message separately. No email was sent.
+6. **Matt — Stripe and public event:** enable Stripe Connect LIVE/webhook, complete merchant onboarding and tax/commission decisions, publish a future approved event with positive stock; first sale, refund and QR scan acceptance must be owner-authorized. No purchase/refund is performed here.
+7. **Workspace admin — Drive:** Google Drive is currently `DISABLED_BY_ADMIN / NOT_AVAILABLE`; re-enable the connector normally, then connect intended Drive account to resume master-note sync. Do not bypass or reconnect from this session.
+
+### Evidence now confirmed
+- PR #133 remains OPEN/DRAFT/UNMERGED on `195988ba25c7d098c989cdfe8bcfba4a6292252e`, CI #503 SUCCESS (115/115 test files, 811/811 tests).
+- PR #135 remains OPEN/DRAFT/UNMERGED on `9cb7b5f654aa178461aa86e2936d3f86ce693394`, CI #518 SUCCESS.
+- Latest natural Live #181 on main `720e823b35b15dee5749ec343c0d765a8719e9fd` is SUCCESS (root, build ID, DB/schema, homepage). It does not prove cadence, PostgreSQL host or strict Verify.
+- Public homepage GET still has zero events in sale. Havana public events endpoint returns 404 `ticketing_unavailable` in the latest GET-only diagnostic.
+- PRs #126/#127/#128/#131/#132 remain intact, open and unmerged.
+
+No email, reset, logout/disconnect, secret change, customer data, purchase/payment/refund, production mutation, merge, deployment or tenant-gate bypass.
+
+---
+
 ## Session close — 2026-12-11, 14:26 EST
 
 1. PR #133 remains **open, draft and unmerged**. The exact head before this signed status-only update, `f07427c498abdde33fd7ea34a6aa387aae0e9583`, passed CI #500 (`48803697449`), including all steps and `npm test`. CI #499 had reported 115/115 test files and 811/811 tests on the code/test head. This is repository CI evidence, not a production release.

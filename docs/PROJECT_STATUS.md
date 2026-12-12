@@ -1,4 +1,19 @@
-# ALKAO — Project status
+## Revalidation checkpoint — 2026-12-12 13:42 EST
+
+Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:42 EST (non cryptographique; signature Git cryptographique non disponible).
+
+- `main` remains `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #133 remains OPEN/DRAFT/UNMERGED, head `195988ba25c7d098c989cdfe8bcfba4a6292252e`, CI #503 SUCCESS on the exact head: 115/115 test files, 811/811 tests, typecheck, migrations, secret check and catalogue/container validation.
+- Latest natural scheduled Live on this exact main is now **#181** (`48988215194`), COMPLETED/SUCCESS at 2026-12-12 14:55:03 UTC (09:55 EST). Its log confirms `https://alkao.ca`, ALKAO version `720e823b35b1`, database reachable/schema current, and homepage 200. The gap since #180 (2026-12-11 23:44 UTC) was approximately 15 h 11 min. This corrects older notes that said no #181 had appeared; a single delayed sample does not certify 3-hour cadence, continuous uptime or strict Verify deployment.
+- Fresh GET of `https://alkao.ca/` renders the homepage but says **« Aucun organisateur n’affiche d’événement sur ALKAO pour le moment. »** Public sale catalogue remains empty.
+- Latest GET-only Havana probe today: [Promo Havana readiness run #77, attempt 6](https://github.com/takatakca/promohavanaca/actions/runs/48730952024), job `150653934240`, logs at 2026-12-12 13:41:49 UTC. It returned ALKAO API HTTP 200 and ALKAO DB readiness HTTP 200; exact public Client/Brand events GET returned HTTP 404, `ticketing_unavailable`; Havana shop HTML returned 200 but its tenant catalog returned 404. This is a real public tenant gate, not an invitation to bypass it. The parent run also fails stale Promo/Halloween/deployed-commit checks; only the ALKAO health and tenant-gate results above are relied upon.
+- PR #135 is the isolated scheduler-only mitigation: OPEN/DRAFT/UNMERGED, head `9cb7b5f654aa178461aa86e2936d3f86ce693394`, CI #518 SUCCESS. Its only file changes `.github/workflows/live.yml` from cron minute 23 to minute 37 at the same 3-hour cadence. #181 arrived on main before this PR was merged; its appearance does not prove #135's mitigation. The PR explicitly requires Matt authorization before merge and two consecutive natural :37 runs afterwards. Do not merge autonomously.
+- PRs #126/#127/#128/#131/#132 are still open, unmerged, with their earlier tested heads unchanged; leave intact. #126 requires private SMTP settings/owner approval for real sending; #127 organizer owner decision; #128 affects waitlist registrations/communication; #131 real approved source backup; #132 real Havana identity/commission decision.
+- Google Drive inventory at this checkpoint returns `DISABLED_BY_ADMIN / NOT_AVAILABLE`, no Drive connector tools are exposed. An earlier 06:40 EST checkpoint reported the connector had temporarily become accessible and wrote/re-read the official notes; this current check cannot perform another Drive read/write. Do not reconnect or bypass admin control.
+- Remaining production blockers: (1) authorized member/admin check and repair of operational switch, active Client/Brand pairing and entitlement for Havana; (2) approved ALKAO-only archive and same-snapshot manifest, real isolated PostgreSQL 16 restore/data reconciliation and controlled Coolify cutover/rollback; (3) stable aliases/readiness and strict exact-SHA Deploy→Verify; (4) owner-signed 0% + 0 CAD Havana commission and second-owner identity decision; (5) private SMTP configuration/approval; (6) Stripe Connect LIVE/webhook and published future event with real available stock; (7) owner-authorized first-sale, refund and scanner acceptance; (8) workspace administrator re-enables Drive.
+- No email, reset, logout/disconnect, secret change, customer-data access, purchase/payment/refund, production write, merge, deploy, or tenant-gate bypass.
+
+---
 
 ## Continuation checkpoint — 2026-12-11 09:25 EST
 
