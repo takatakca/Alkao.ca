@@ -2,7 +2,7 @@
 
 > **Directives du propriétaire** : PostgreSQL auto-hébergé sur Coolify, SMTP seulement, aucun achat, aucun courriel réel sans autorisation, aucun RESET et aucune modification des clés Stripe par l'agent. La base Supabase actuelle est partagée avec FLEXS : ne jamais réinitialiser son mot de passe.
 
-Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. Les étapes **Matt** demandent ses comptes (Coolify, Stripe, serveur SMTP, GitHub, /ops) ou une décision d'affaires. Toutes les autres sont faites par l'agent.
+Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. L'agent exécute les étapes non protégées; tout accès privé, secret, paiement, signature, décision d'affaires ou publication reste réservé à Matt/organisateur.
 
 ## Où on en est — snapshot en lecture seule, 13 décembre 2026
 
