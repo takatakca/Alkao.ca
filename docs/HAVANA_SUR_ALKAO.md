@@ -1,95 +1,51 @@
-# Havana Resort sur alkao.ca (Run 91, mis à jour au Run 94)
+# Havana Resort sur ALKAO — état courant au 13 décembre 2026
 
-**Pour une mise en ligne ce soir, suivez plutôt `docs/CE_SOIR_HAVANA.md` :** la même procédure, en liste à cocher, avec qui fait quoi et la décision Weezevent ou ALKAO.
+> Ce document remplace les anciennes notes Run 91/94. La liste canonique de mise en vente est `docs/PREMIERE_VENTE.md`; la migration de base est suivie dans `docs/ALKAO_SORTIE_SUPABASE.md` et l'activation de l'API dans `docs/ALKAO_GO_LIVE.md`. Ne pas réutiliser le catalogue Halloween 2026 : ses dates sont passées.
 
-Pourquoi les événements de Havana ne sont pas sur alkao.ca aujourd'hui :
+## Snapshot production en lecture seule
 
-- alkao.ca répond, mais sa base n'a **aucune Brand inscrite** avec des dates en vente. La page d'accueil affiche donc « Aucun organisateur n'affiche d'événement sur ALKAO pour le moment ».
-- Havana Resort n'a **jamais été créé dans ALKAO** en production. Promo Havana n'a ni `ALKAO_CLIENT_ID` ni `ALKAO_BRAND_ID` (voir `docs/COOLIFY_RESOURCE_STATUS.md` dans son dépôt), et l'API publique d'ALKAO renvoie 404 pour ce Client.
-- Le service en ligne roule encore une ancienne version (Coolify, issue #84).
+Base interrogée le 13 décembre 2026 dans le projet Supabase ALKAO `ysghtkallwuoodwqgkjm` (ACTIVE_HEALTHY). Aucune écriture n'a été faite.
 
-Aucune de ces étapes ne peut se faire depuis le code : il faut l'accès au serveur, aux clés et à Stripe. Une fois le Client créé, tout le reste se fait en une commande. Comptez environ 30 minutes.
+| Contrôle | État vérifié |
+|---|---|
+| Client Promo Havana / Havana Resort | Actif, ID `2e338942-75d6-4eff-9073-3cbde9260ef0` |
+| Brand Havana Resort | Active, ID `8556a9e4-7ec9-4c99-aaba-6781a3e936af` |
+| Entitlement billetterie | Active |
+| Membership propriétaire | 1 membership active, rôle owner |
+| Commission persistée | 300 bps (3 %); issue #121 demande 0 %, décision non réconciliée |
+| `show_on_alkao` | `false` |
+| Événements | 1 : « Halloween Havana 2026 », brouillon |
+| Séances | 2 brouillons, 24 et 31 octobre 2026, toutes deux passées |
+| Compte Stripe Havana | 0 |
+| Commandes / billets | 0 / 0 |
 
-## 1. Mettre ALKAO à jour (opérateur Coolify)
+Le Client, la Brand et l'entitlement existent bien. **Ne pas recréer Havana** et ne pas interpréter les anciens documents « jamais créé » comme l'état actuel.
 
-1. Dans Coolify, ressource ALKAO : `ALKAO_MIGRATE_ON_START=true`.
-2. Redéployer la dernière version de `main`.
-3. Vérifier : `https://alkao.ca/health/ready` doit répondre `"schema":"current"`.
+## Code et mise en production
 
-## 2. Créer Havana dans ALKAO (opérateur, une fois)
+- ALKAO `main` : `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` (PR #131 fusionnée).
+- CI #49083716717 : SUCCESS; Package #49083716704 : SUCCESS.
+- PR #131 ajoute la répétition synthétique PostgreSQL 16 : CI #49082850744 SUCCESS et Isolated restore rehearsal #49082850755 SUCCESS. Cela teste le vérificateur sur une base jetable; **ce n'est pas une restauration de la vraie base**.
+- Deploy #49084011403 échoue avant l'appel Coolify. Logs exacts : `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont vides. Ces deux secrets restent réservés à Matt.
+- Dernier Live réussi #48988215194 : ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`, le 12 décembre 2026 à 18:54 UTC. Le nouveau `main` n'est pas certifié LIVE.
+- `ALKAO_OPERATIONAL_API_ENABLED` est désactivé par défaut dans `src/config.ts`. Sa valeur Coolify actuelle n'a pas été lue; ne pas l'activer avant les prérequis.
 
-1. Copier `provisioning.example.json` en `plan.json` et y mettre les **vrais identifiants TAKATAK** :
-   - le Client et la Brand Havana Resort ;
-   - l'identifiant Supabase du propriétaire, avec le rôle `owner` ;
-   - `"ticketing": { "status": "active" }`.
-2. Prévisualiser : `npm run control:apply -- plan.json --dry-run`.
-3. Envoyer :
-   `ALKAO_URL=https://alkao.ca ALKAO_CONTROL_KEY_ID=… ALKAO_CONTROL_SECRET=… npm run control:apply -- plan.json`
-   Les clés sont celles de `ALKAO_CONTROL_KEYS`, sur le serveur seulement ; ne les écrivez jamais dans Git.
-4. Sur le serveur ALKAO : `ALKAO_OPERATIONAL_API_ENABLED=true`.
+## Base et migrations
 
-## 3. Brancher Stripe (le propriétaire de Havana)
+- La source reste le projet Supabase partagé avec FLEXS. Le projet est sain, mais le partage interdit toute réinitialisation non coordonnée.
+- `alkao_meta.schema_migrations` : 48 migrations appliquées; dernière `20261128000100_alkao_voucher_expiry.sql`.
+- Deux migrations de `main` ne sont pas présentes dans la base : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. Les colonnes correspondantes sont absentes.
+- Le PR #130 / issue #123 rapporte qu'une base Coolify `alkao-postgres` a été créée le 8 décembre, privée, Running, avec sauvegarde quotidienne locale. Cette observation n'a pas été revalidée dans Coolify le 13 décembre; le PR #130 reste ouvert/non fusionnable.
+- Aucun transfert réel Supabase → PostgreSQL Coolify, aucune restauration réelle et aucun cutover de base ne sont certifiés. Le PR #124 a ajouté le vérificateur; le PR #131 a validé son comportement sur une fixture synthétique.
 
-1. Dans `/ops`, ouvrir **Paiements** et connecter le compte Stripe de Havana.
-2. Ajouter `https://www.promohavana.ca` aux sites autorisés après paiement.
+## Gates encore ouverts — ne pas contourner
 
-## 4. Charger l'événement Halloween (une commande)
+1. Matt configure dans Coolify et GitHub les secrets de déploiement `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` (déploiement d'une ressource exacte uniquement).
+2. Matt fournit les URL source/destination de base dans Coolify et confirme la sauvegarde/restauration; **aucun RESET du mot de passe Supabase**. Le projet est partagé avec FLEXS.
+3. Matt saisit les paramètres SMTP `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`; aucun courriel réel n'a été envoyé.
+4. Matt configure Stripe plateforme et le compte Connect de Havana; aucun compte marchand n'existe encore.
+5. Matt et le comptable tranchent la commission (3 % persistés vs 0 % demandé) et valident TPS/TVQ.
+6. Matt/organisateur approuve les dates, tarifs, capacités et visuels du prochain événement 2027; aucune programmation 2027 n'est publiée dans ALKAO. Ensuite seulement, le propriétaire active « Afficher sur ALKAO ».
+7. L'API opérationnelle globale reste OFF par défaut jusqu'à validation du déploiement, de la base, du SMTP, de Stripe et de l'événement.
 
-Le fichier `catalogs/havana-halloween-2026.json` reprend le catalogue déjà approuvé de Promo Havana :
-
-- « Halloween Havana 2026 », chaque samedi d'octobre, de 14 h à 22 h, au 631, 7e Rang, Maricourt ;
-- Adulte 25 $, Enfant (5 ans et plus) 12 $ ;
-- la photo du train, la catégorie Famille et l'avis « ce que le billet ne comprend pas » ;
-- depuis le Run 94, **la page complète**, tirée de promohavana.ca et havanaresort.ca :
-  - le résumé, le format et ce que comprend chaque billet ;
-  - 5 points forts, 6 photos et les 4 étapes « Le jour J » ;
-  - 6 questions de FAQ : l'adresse, manger, dormir, familial, le contact.
-
-La **capacité par soirée** n'est écrite nulle part : c'est à vous de la donner (`--capacity`).
-
-```bash
-# 1. Essai : tout est fait puis annulé, rien n'est enregistré.
-DATABASE_URL=… npm run events:import -- --client <clientId> --brand <brandId> \
-  catalogs/havana-halloween-2026.json --capacity <places par soirée> --dry-run
-# 2. Pour vrai : les soirées à venir sont mises en vente et l'événement est affiché sur alkao.ca.
-DATABASE_URL=… npm run events:import -- --client <clientId> --brand <brandId> \
-  catalogs/havana-halloween-2026.json --capacity <places par soirée> --publish --list-on-alkao
-```
-
-Comment l'import se comporte :
-
-- **Les dates passées ne sont jamais créées.** Le 17 octobre après 14 h, seules les soirées du 24 et du 31 sont mises en vente.
-- **On peut le relancer sans risque.** La salle, l'événement, les tarifs et les dates qui existent déjà sont gardés tels quels, sans doublon.
-- **`--list-on-alkao` est le consentement de la Brand** : c'est le même interrupteur que « Afficher mes événements sur ALKAO » dans **Apparence**.
-- **Chaque création est notée dans le Journal** (`source: events:import`).
-- **`--update-page` rafraîchit la page d'un événement déjà créé** à partir du fichier :
-  - la description, la photo, le format, la page et ce que comprend chaque billet ;
-  - jamais les prix, les dates ni la capacité ;
-  - chaque changement est noté dans le Journal.
-  Sans cette option, un événement déjà créé est gardé tel quel, avec les changements faits dans /ops.
-
-## 5. Apparence (le propriétaire, 2 minutes)
-
-Dans `/ops`, ouvrir **Apparence** et mettre :
-
-- le logo `https://www.promohavana.ca/brand/havana-resort-logo-blanc.png` ;
-- la couleur de Havana ;
-- le courriel et le téléphone.
-
-## 6. Vérifier
-
-1. `npm run check:golive -- --url https://alkao.ca --client <clientId> --brand <brandId>` jusqu'à n'avoir plus aucun ✘.
-2. Vérifier que `https://alkao.ca/` montre « Halloween Havana 2026 », à partir de 12 $ + taxes.
-3. Faire un achat test et vérifier :
-   - le courriel avec les billets ;
-   - les codes QR sur `/billets` ;
-   - un scan à l'entrée.
-
-## 7. Promo Havana vend par ALKAO
-
-Dans Coolify, ressource Promo Havana, mettre :
-
-- `ALKAO_URL` : l'adresse publique d'ALKAO ;
-- `ALKAO_CLIENT_ID` et `ALKAO_BRAND_ID` : les mêmes identifiants qu'à l'étape 2.
-
-Puis redéployer. La page `/billets` de promohavana.ca vend alors les mêmes dates, au même prix et avec le même inventaire qu'alkao.ca.
+Aucun paiement, achat test, courriel, reset, modification de base ou publication n'a été effectué pendant cette vérification.
