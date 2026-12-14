@@ -427,22 +427,28 @@ export async function listPublicEventsPage(
   limit: number,
   cursor: PublicEventsPageCursor | null,
 ): Promise<{ events: Row[]; hasMore: boolean; nextCursor: string | null }> {
-  const { rows } = await q.query<Row>(
-    `SELECT e.id, e.venue_id, e.slug, e.title, e.description, e.sales_open_at, e.sales_close_at, e.image_url,
-            e.category, e.min_age, e.doors_open_minutes, e.language, e.accessibility, e.voucher,
-            v.name AS venue_name, v.address_line1 AS venue_address, v.city AS venue_city, v.timezone AS venue_timezone
-     FROM public.ticketing_events e
-     JOIN public.ticketing_venues v ON v.id = e.venue_id AND v.client_id = e.client_id AND v.brand_id = e.brand_id
-     WHERE e.client_id = $1 AND e.brand_id = $2 AND e.status = 'published'
-       AND (
-         $3::text IS NULL
-         OR (e.title COLLATE "C") > ($3::text COLLATE "C")
-         OR ((e.title COLLATE "C") = ($3::text COLLATE "C") AND e.id > $4::uuid)
-       )
-     ORDER BY e.title COLLATE "C", e.id
-     LIMIT $5`,
-    [s.clientId, s.brandId, cursor?.title ?? null, cursor?.id ?? null, limit + 1],
-  );
+  const select = `SELECT e.id, e.venue_id, e.slug, e.title, e.description, e.sales_open_at, e.sales_close_at, e.image_url,
+                         e.category, e.min_age, e.doors_open_minutes, e.language, e.accessibility, e.voucher,
+                         v.name AS venue_name, v.address_line1 AS venue_address, v.city AS venue_city, v.timezone AS venue_timezone
+                  FROM public.ticketing_events e
+                  JOIN public.ticketing_venues v ON v.id = e.venue_id AND v.client_id = e.client_id AND v.brand_id = e.brand_id
+                  WHERE e.client_id = $1 AND e.brand_id = $2 AND e.status = 'published'`;
+  // Keep the first-page and continuation plans separate so PostgreSQL can use the partial
+  // tenant/title index without an OR against a nullable cursor parameter.
+  const { rows } = cursor
+    ? await q.query<Row>(
+        `${select}
+         AND (e.title COLLATE "C", e.id) > ($3::text COLLATE "C", $4::uuid)
+         ORDER BY e.title COLLATE "C", e.id
+         LIMIT $5`,
+        [s.clientId, s.brandId, cursor.title, cursor.id, limit + 1],
+      )
+    : await q.query<Row>(
+        `${select}
+         ORDER BY e.title COLLATE "C", e.id
+         LIMIT $3`,
+        [s.clientId, s.brandId, limit + 1],
+      );
   const hasMore = rows.length > limit;
   const pageRows = rows.slice(0, limit);
   const events = pageRows.map(toApi);
