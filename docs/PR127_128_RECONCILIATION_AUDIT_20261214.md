@@ -1,0 +1,70 @@
+# ALKAO — Audit de réconciliation PR #127 / #128 / #139
+Date : 14 décembre 2026, 11:34 EST
+Branche de notes : `taktak/alkao-pr127-128-audit-20261214`
+Base de notes : `main=a36f9ff0d7d7ba5008de07dbf4cf05b204f55814`
+
+## Résumé
+
+Audit des têtes exactes et de la compatibilité effectué. **Aucun code de fonctionnalité n'a été modifié, aucune PR fusionnée/fermée, aucun déploiement, paiement, courriel, secret, code ou envoi externe.** Le rebase des PR #127 et #128 n'a pas été tenté parce qu'aucun checkout local n'est possible dans cette session (DNS GitHub indisponible) et parce que les changements se recoupent largement avec les changements du main courant. Les têtes existantes et leurs CI sont préservées.
+
+## État exact vérifié
+
+| Cible | Head exact | Comparaison avec main courant | CI exacte | Résultat |
+|---|---|---:|---|---|
+| main | `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814` | — | CI #598 / 49315379535; Package #177 / 49315379542 | SUCCESS / SUCCESS |
+| PR #127 sièges | `a7efbfe95aaa14c71e461de5a52b1f7ec32f9f7b` | 73 ahead / 50 behind; merge-base `720e823b35b15dee5749ec343c0d765a8719e9fd` | #540 / 49230832641 | SUCCESS, 117/117 fichiers, 818/818 tests |
+| PR #128 FIFO | `21ee78815428ba4cacc160e48c4a92d61ecc7550` | 93 ahead / 50 behind; même merge-base `720e823b35b15dee5749ec343c0d765a8719e9fd` | #541 / 49230947415 | SUCCESS, 116/116 fichiers, 820/820 tests |
+| PR #139 group check-in | `aa74776654911a786d91f4a0831eae6af06d0fa4` | 17 ahead / 0 behind; merge-base = main courant | #601 / 49335314801 | SUCCESS, 116/116 fichiers, 815/815 tests |
+
+Restauration synthétique PostgreSQL :
+- #127 : run 49230832603 SUCCESS (job restore 151454136420).
+- #128 : run 49230947432 SUCCESS (job restore 151454497833).
+
+PR #127 et #128 restent OPEN/DRAFT/non fusionnées. Le champ mergeable affiché par GitHub n'est pas utilisé comme preuve de réconciliation actuelle : le compare explicite à `a36f9ff0...` est la référence.
+
+## Pourquoi le rebase n'a pas été fait
+
+Le main courant a avancé de 50 commits depuis le merge-base `720e823b...`, modifiant 52 fichiers. **Les 52 fichiers sont également présents dans la liste des fichiers modifiés de chacune des PR #127 et #128.** Une simple copie de fichiers, un fast-forward supposé ou un remplacement d'arbre risquerait d'effacer les mises à jour récentes du main.
+
+Tentative de checkout locale :
+- `git --version` fonctionne.
+- `curl https://github.com` : `Could not resolve host: github.com` (curl code 6).
+- `git ls-remote https://github.com/takatakca/Alkao.ca.git HEAD` : `Could not resolve host`.
+
+C'est un blocage réseau/checkout de cet environnement, pas un diagnostic de panne du dépôt. Les lectures GitHub API restent possibles. Aucun update_ref forcé, rebase simulé, merge de base dans une branche ou mutation des branches existantes n'a été fait.
+
+## Incompatibilité fonctionnelle #127 + #128
+
+### Côté sièges (#127)
+- `src/db/seating.ts` (`a7efbfe...`, lignes 134–147) : `reserveHoldSeats(..., [])` refuse un hold dont la séance a un `seatingPlanId`, avec `seat_selection_count_mismatch`.
+- Migration `20261208000100_alkao_assigned_seating.sql` (`a7efbfe...`, lignes 235–263) : le trigger de contrainte différé `check_hold_seat_count` exige, pour tout hold actif, exactement une réservation par admission et par séance couverte ayant un plan de sièges. Sans réservations, le commit échoue.
+- Le parcours checkout de `src/api/app.ts` appelle `reserveHoldSeats` après `createHold`; cette protection est dans le chemin acheteur normal.
+
+### Côté waitlist (#128)
+- `src/delivery/waitlist.ts` (`21ee788...`, lignes 230–235) appelle `createHold` sans `seatIds` et sans `reserveHoldSeats`.
+- La requête d'offre ne filtre pas les séances avec plan de sièges.
+- Le même worker appelle `cfg.sender.send` avant le retour du callback de transaction (lignes 260–269). Avec la contrainte différée de #127, une offre sur séance assignée peut tenter l'envoi avant que le commit ne rejette le hold. Le client pourrait recevoir une offre dont la réservation n'a pas été validée.
+- L'option d'envoi est désactivée par défaut dans #128; aucune offre réelle ni aucun courriel n'a été envoyé durant cet audit.
+
+### Correctif requis avant intégration
+1. Choisir et implémenter une allocation déterministe de sièges pour les offres FIFO, puis appeler la réservation dans la même transaction; OU, à court terme, exclure/refuser explicitement les séances avec plan de sièges.
+2. Déplacer l'envoi après commit via un outbox transactionnel (ou un mécanisme post-commit idempotent); ne pas appeler SMTP dans la transaction qui crée le hold.
+3. Ajouter un test combiné avec plan de sièges, quantité N, hold/offer, refus/expiration, concurrence, absence d'envoi si commit échoue, et vérification que les N sièges sont liés au hold.
+4. Rejouer la suite complète et la restauration synthétique sur une branche d'intégration isolée, sans activer le sender réel.
+
+## Check-in groupé — pas de duplication (#139)
+
+PR #139 est déjà la branche isolée `taktak/group-checkin-safe-20261214`, head `aa747766...`, basée sur le main courant et behind 0. L'interface dans `ops-ui/app.js` permet de sélectionner les billets encore valides, confirmer la sélection ou le groupe restant, puis afficher les résultats par billet. Le test Playwright `test/ui/ops-ui.test.ts` vérifie 3 billets, une admission individuelle, puis les 2 restants en groupe, sans exposer le courriel acheteur. CI #601 est verte sur le head exact. **Aucune nouvelle interface ou branche concurrente n'a été créée.**
+
+## Prochain pas
+
+- Dès qu'un checkout réseau fonctionne, effectuer une vraie comparaison/rebase à trois versions sur les branches existantes #127 et #128 en conservant leurs têtes de départ et en résolvant les 52 fichiers communs; ne pas utiliser de remplacement aveugle.
+- Ensuite préparer un test d'intégration commun seats + FIFO et corriger le couple réservation/outbox avant de proposer toute intégration.
+- Garder #127/#128 en draft et non fusionnées; #139 reste la voie existante pour l'interface group check-in.
+
+Liens :
+- [PR #127](https://github.com/takatakca/Alkao.ca/pull/127) · [CI #540](https://github.com/takatakca/Alkao.ca/actions/runs/49230832641)
+- [PR #128](https://github.com/takatakca/Alkao.ca/pull/128) · [CI #541](https://github.com/takatakca/Alkao.ca/actions/runs/49230947415)
+- [PR #139](https://github.com/takatakca/Alkao.ca/pull/139) · [CI #601](https://github.com/takatakca/Alkao.ca/actions/runs/49335314801)
+- [Issue #119](https://github.com/takatakca/Alkao.ca/issues/119)
+
