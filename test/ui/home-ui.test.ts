@@ -162,6 +162,7 @@ describe("platform home in the browser", () => {
     await palette.getByText("Vus récemment").waitFor();
     const paletteInput = palette.locator("[data-palette-input]");
     await expect.poll(() => paletteInput.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
+    // Read computed styles in the browser realm; this test file intentionally does not load DOM globals in Node.
     expect(await palette.locator(".palette-bar").evaluate((el) => (globalThis as any).getComputedStyle(el).boxShadow)).not.toBe("none");
     await palette.getByRole("link", { name: new RegExp(TITLE) }).waitFor();
     await page.keyboard.press("Escape");
