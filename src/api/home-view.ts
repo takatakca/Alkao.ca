@@ -105,7 +105,7 @@ export function parseQuery(get: (name: string) => string | undefined): HomeQuery
     view: text("vue") === "agenda" ? "agenda" : "",
     period: text("periode") === "passes" ? "past" : "",
     deals: text("offres") === "1",
-    page: /^[1-9]\\d{0,3}$/.test(text("page")) ? Number(text("page")) : 1,
+    page: /^[1-9]\d{0,3}$/.test(text("page")) ? Number(text("page")) : 1,
   };
 }
 
