@@ -94,6 +94,18 @@ describe("shared shop links", () => {
     plain(await html(`/acheter/${randomUUID()}/${randomUUID()}/${t.eventId}`));
   });
 
+  it("revalidates static shop assets with a strong ETag", async () => {
+    const first = await app.request("/shop/app.js");
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    const etag = first.headers.get("etag");
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+    const second = await app.request("/shop/app.js", { headers: { "if-none-match": etag! } });
+    expect(second.status).toBe(304);
+    expect(second.headers.get("etag")).toBe(etag);
+    expect(await second.text()).toBe("");
+  });
+
   it("name the Brand on its list of events", async () => {
     const t = seed.festi;
     const { body } = await html(`/acheter/${t.clientId}/${t.brandId}`);

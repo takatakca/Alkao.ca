@@ -68,6 +68,13 @@ describe("ALKAO Operations app", () => {
     const config = await fetch(`${origin}/ops/config.json`);
     expect(config.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(await config.json()).toEqual({ supabaseUrl: null, supabaseAnonKey: null, embedOrigins: [] });
+    const asset = await fetch(`${origin}/ops/app.js`);
+    const etag = asset.headers.get("etag");
+    expect(asset.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+    const fresh = await fetch(`${origin}/ops/app.js`, { headers: { "if-none-match": etag! } });
+    expect(fresh.status).toBe(304);
+    expect(fresh.headers.get("etag")).toBe(etag);
   });
 
   it("asks for credentials when signed out", async () => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -40,6 +41,12 @@ export function mountOpsUi(app: Hono<any>, cfg: OpsUiConfig): void {
     if (!cache.has(path)) cache.set(path, readFileSync(path, "utf8"));
     return cache.get(path)!;
   };
+  const etags = new Map<string, string>();
+  const tagged = (path: string) => {
+    const body = read(path);
+    if (!etags.has(path)) etags.set(path, `"${createHash("sha256").update(body).digest("base64url")}"`);
+    return { body, etag: etags.get(path)! };
+  };
   const connect = ["'self'", ...(cfg.supabaseUrl ? [new URL(cfg.supabaseUrl).origin] : [])].join(" ");
   const headers = (type: string) => ({
     "content-type": type,
@@ -70,6 +77,12 @@ export function mountOpsUi(app: Hono<any>, cfg: OpsUiConfig): void {
     }), 200, headers("application/json")),
   );
   for (const [name, file] of Object.entries(FILES)) {
-    app.get(`/ops/${name}`, (c) => c.body(read(file.path), 200, headers(file.type)));
+    app.get(`/ops/${name}`, (c) => {
+      const asset = tagged(file.path);
+      const assetHeaders = { ...headers(file.type), "cache-control": "public, max-age=0, must-revalidate", etag: asset.etag };
+      const inm = c.req.header("if-none-match");
+      if (inm === "*" || inm?.split(",").map((v) => v.trim()).includes(asset.etag)) return new Response(null, { status: 304, headers: assetHeaders });
+      return c.body(asset.body, 200, assetHeaders);
+    });
   }
 }

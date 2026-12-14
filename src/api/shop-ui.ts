@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -99,6 +100,12 @@ export function mountShopUi(
     if (!cache.has(path)) cache.set(path, readFileSync(path, "utf8"));
     return cache.get(path)!;
   };
+  const etags = new Map<string, string>();
+  const tagged = (path: string) => {
+    const body = read(path);
+    if (!etags.has(path)) etags.set(path, `"${createHash("sha256").update(body).digest("base64url")}"`);
+    return { body, etag: etags.get(path)! };
+  };
   const page = (ids: (string | undefined)[]) => (ids.every((id) => id && isUuid(id)) ? read(join(UI_DIR, "index.html")) : null);
   app.get("/acheter/merci/:clientId/:brandId/:holdId", (c) => {
     const body = page([c.req.param("clientId"), c.req.param("brandId"), c.req.param("holdId")]);
@@ -160,6 +167,12 @@ export function mountShopUi(
     ...(cfg.paymentsMode ? { paymentsMode: cfg.paymentsMode } : {}),
   }), 200, HEADERS("application/json")));
   for (const [name, file] of Object.entries(FILES)) {
-    app.get(`/shop/${name}`, (c) => c.body(read(file.path), 200, HEADERS(file.type)));
+    app.get(`/shop/${name}`, (c) => {
+      const asset = tagged(file.path);
+      const headers = { ...HEADERS(file.type), "cache-control": "public, max-age=0, must-revalidate", etag: asset.etag };
+      const inm = c.req.header("if-none-match");
+      if (inm === "*" || inm?.split(",").map((v) => v.trim()).includes(asset.etag)) return new Response(null, { status: 304, headers });
+      return c.body(asset.body, 200, headers);
+    });
   }
 }
