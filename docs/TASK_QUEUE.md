@@ -1,27 +1,28 @@
+## Current guard — 2026-12-14 — NO-GO LIVE
+
+Owner decision [#556](https://github.com/takatakca/takatak-v1/issues/556) supersedes ALL older ALKAO database cutover instructions, including #123: retain the existing shared Supabase project; do not reset, transfer, create, downgrade or change FLEXS. Prior reported organization Pro tier is unresolved; no plan change. Main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: CI 49216181227 and Package 49216181163 succeeded; Deploy 49216675037 failed before Coolify, Verify skipped. New direct web/curl probes could not obtain an HTTP response; no fresh production status/SHA. #127 (818/818), #128 (820/820) and #138 (812/812) independently green, drafts only. DO NOT combine seating and FIFO before integrated synthetic PostgreSQL tests: FIFO creates an unseated hold; the deferred seat-count constraint rejects it, and an enabled sender could attempt delivery before commit. See [integration/recovery gate](ALKAO_RELEASE_GATES_20261214.md) for evidence and test matrix. Matt/operator only: verify existing app and backup/restore, privately configure deployment/DB, authorize exact-SHA deployment separately, then certify readiness and real flows. No purchases, payments, external emails, worker activation, migrations, merge or deployment in this pass. Older checkpoints below are historical, not active instructions.
+
+## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
+
+**Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
+
+- Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
+- Le nouveau Live #49091733606 a échoué sur le SHA applicatif `19a3c70...` : le script de surveillance a reçu `/health = HTTP 503`, « aucun conteneur ALKAO en service ». La vérification Web directe de /health, /health/ready et de la racine n'est pas accessible dans cet environnement. Le dernier Live historique réussi #48988215194 servait l'ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`; il ne certifie pas le HEAD courant.
+- Deploy #49084011403 échoue à l'étape « Ask Coolify to deploy main »; le job Verify est SKIPPED. Les notes de release et le ticket #119 indiquent que les secrets GitHub Actions `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents/vides. Intervention de Matt requise dans GitHub/Coolify, sans partager les secrets.
+- #123 : transfert réel Supabase → PostgreSQL privé Coolify non prouvé. La base source Supabase est partagée avec FLEXS; aucune réinitialisation de mot de passe. La base cible `alkao-postgres` et sa sauvegarde quotidienne sont seulement rapportées dans les notes antérieures, non revalidées. Aucun restore/cutover réel; ne pas exécuter de migration sur la source.
+- Deux migrations restent absentes de la source : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. À appliquer sur la cible uniquement après sauvegarde/restauration validée et autorisation.
+- Havana existe déjà (Client/Brand/entitlement actifs); ne pas recréer. Snapshot du 13 décembre : commission persistée 3 % vs 0 % demandé (#121), un owner actif, `show_on_alkao=false`, seul événement Halloween 2026 en brouillon avec dates passées, 0 compte Stripe, 0 commande, 0 billet. Pas de programmation 2027 approuvée.
+- Restent : secrets de déploiement et rétablissement Coolify par Matt; sauvegarde/restore/copie PostgreSQL et preuve readiness; SMTP TLS configuré par Matt (aucun envoi ici); Stripe plateforme + Connect/webhook; décision commission et rattachement administrateur via contrôle signé; validation TPS/TVQ; événement 2027 approuvé/publié; recette réelle de vente/billet/QR/scan/remboursement et preuve terrain avec autorisations.
+
+**Prochaine étape sûre :** Matt configure les secrets de déploiement dans GitHub et corrige l'application Coolify/DB selon #119/#123; ensuite vérifier Deploy + Verify, /health (SHA exact), /health/ready (database up/schema current), puis reprise des gates dans `docs/PREMIERE_VENTE.md`. Ne jamais réinitialiser le mot de passe Supabase partagé, ne jamais lancer d'achat ou de courriel.
+
+Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit/76f00be0519a731157509a82ef9d7d8ff0776f72), [CI #49102878763](https://github.com/takatakca/Alkao.ca/actions/runs/49102878763), [Package #49102878744](https://github.com/takatakca/Alkao.ca/actions/runs/49102878744), [Deploy #49084011403](https://github.com/takatakca/Alkao.ca/actions/runs/49084011403), [Live #49091733606](https://github.com/takatakca/Alkao.ca/actions/runs/49091733606), [#119](https://github.com/takatakca/Alkao.ca/issues/119), [#123](https://github.com/takatakca/Alkao.ca/issues/123), [#121](https://github.com/takatakca/Alkao.ca/issues/121).
+
+— ChatGPT, reprise du 13 décembre 2026.
+
+---
+
 # ALKAO — Task queue (priority ordered)
-
-## Exact continuation — 2026-12-13 22:13 HNE
-
-1. **P0 operator** — inspect the existing Coolify ALKAO application only (not a new database): image/SHA, logs, domains/port 8787, /health/container, rollback, and private DATABASE_URL to the existing ALKAO Supabase project/TLS. Deploy #33 failed; Live #183 observed 503.
-2. **P0 operator** — configure COOLIFY_WEBHOOK and COOLIFY_TOKEN in GitHub Actions secrets privately from the existing Coolify resource. Never paste or share values; no deploy dispatch without explicit approval.
-3. **P0 data safety** — ALKAO remains on existing Supabase per #556; #123's database cutover to Coolify is superseded. Prove an approved ALKAO backup/PITR, manifest and isolated restore before applying the two pending migrations. Do not reset the shared password.
-4. **P0 owner decision** — actual connected Supabase organization reports Pro/tier_pro, conflicting with the Free-only scope in #556. Do not downgrade or create/transfer projects; Matt must decide how to reconcile the shared organization safely.
-5. **P1 Havana owner** — resolve #121 via signed control flow only after confirmation of 0% + 0 CAD vs stored 300 bps; do not SQL-edit or alter existing owner. Brand visibility OFF and no future session; owner must publish/activate the correct future event.
-6. **P1 commerce** — Stripe Connect account/webhook, SMTP and workers remain owner-gated. No real email, payment, purchase, refund or sale until separately authorized; then test sale→ticket→scan→refund.
-7. **P2 competitor parity after P0** — group check-in (atomic/idempotent per order/session/tenant), organization→Brand→event refund policy snapshot, progressive accessible event pagination. #127/#128 are stale drafts; do not duplicate or rebase without approval and new CI.
-8. **P2 existing roadmap** — do not rebuild voucher report #6 or manual scanner foundation #7; they are already implemented/tested on main. #8 merchant live ID, #9 /deals showcase and #10 verified reviews still lack end-to-end proof.
-9. **P2 shared Supabase security** — triage advisor findings only with shared-project scope and regression plan; no blind DDL.
-
-## Priorités de reprise — 2026-12-13 21:54 HNE — P0 bloqué opérateur
-
-1. **P0 Matt/opérateur — Coolify existant** : vérifier la ressource ALKAO actuelle, l'image/SHA, les logs, domaines/port 8787, healthcheck /health/container, rollback et DATABASE_URL/TLS en privé. Déploiement #33 échoué; ne pas relancer avant correction de configuration.
-2. **P0 Matt/opérateur — secrets de déploiement** : configurer COOLIFY_WEBHOOK et COOLIFY_TOKEN dans GitHub Actions Secrets, depuis l'application existante. Ne jamais partager les valeurs; Deploy/Verify seulement après autorisation.
-3. **P0 backup/restore** : preuve backup/PITR restaurable + restore isolé réel + manifeste avant toute migration. 48/50 migrations; deux fichiers en attente (voucher_snapshot, email_delivery_generation). Aucun reset ou changement du mot de passe Supabase partagé.
-4. **P0 décision plan** : l'organisation Supabase connectée retourne Pro/tier_pro alors que #556 exige Free. Ne pas rétrograder/créer/transférer; Matt doit confirmer la stratégie compatible avec les autres projets de l'organisation.
-5. **P1 Havana** : résoudre #121 via flux signé après validation de la demande 0% + 0 CAD vs 300 bps stockés; ne pas SQL-edit ni toucher les propriétaires. La marque est cachée et l'événement est brouillon/passé; publication/séance future par l'organisateur.
-6. **P1 commerce** : Stripe Connect/webhook, SMTP et workers seulement après autorisations distinctes; aucune transaction, achat ou courriel réel dans ce passage. Ensuite recette complète vente→billet→scan→remboursement.
-7. **P2 différenciation Eventbrite après P0** : check-in groupé atomique/idempotent par commande/séance/tenant; héritage de politique remboursement organisation→Brand→événement avec snapshot au checkout; pagination progressive accessible. #127/#128 restent drafts non mergeables; ne pas dupliquer leur travail avant revue/rebase.
-8. **P2 sécurité partagée** : examiner les advisors Supabase (vues/fonctions SECURITY DEFINER, policies, pg_net) avec périmètre partagé et tests; aucune correction DDL sans autorisation et plan de régression multi-projets.
 
 ## Checkpoint 2026-12-11 — SMTP-only, tranche autonome
 

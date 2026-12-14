@@ -1,39 +1,28 @@
+## Current guard — 2026-12-14 — NO-GO LIVE
+
+Owner decision [#556](https://github.com/takatakca/takatak-v1/issues/556) supersedes ALL older ALKAO database cutover instructions, including #123: retain the existing shared Supabase project; do not reset, transfer, create, downgrade or change FLEXS. Prior reported organization Pro tier is unresolved; no plan change. Main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: CI 49216181227 and Package 49216181163 succeeded; Deploy 49216675037 failed before Coolify, Verify skipped. New direct web/curl probes could not obtain an HTTP response; no fresh production status/SHA. #127 (818/818), #128 (820/820) and #138 (812/812) independently green, drafts only. DO NOT combine seating and FIFO before integrated synthetic PostgreSQL tests: FIFO creates an unseated hold; the deferred seat-count constraint rejects it, and an enabled sender could attempt delivery before commit. See [integration/recovery gate](ALKAO_RELEASE_GATES_20261214.md) for evidence and test matrix. Matt/operator only: verify existing app and backup/restore, privately configure deployment/DB, authorize exact-SHA deployment separately, then certify readiness and real flows. No purchases, payments, external emails, worker activation, migrations, merge or deployment in this pass. Older checkpoints below are historical, not active instructions.
+
+## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
+
+**Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
+
+- Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
+- Le nouveau Live #49091733606 a échoué sur le SHA applicatif `19a3c70...` : le script de surveillance a reçu `/health = HTTP 503`, « aucun conteneur ALKAO en service ». La vérification Web directe de /health, /health/ready et de la racine n'est pas accessible dans cet environnement. Le dernier Live historique réussi #48988215194 servait l'ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`; il ne certifie pas le HEAD courant.
+- Deploy #49084011403 échoue à l'étape « Ask Coolify to deploy main »; le job Verify est SKIPPED. Les notes de release et le ticket #119 indiquent que les secrets GitHub Actions `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents/vides. Intervention de Matt requise dans GitHub/Coolify, sans partager les secrets.
+- #123 : transfert réel Supabase → PostgreSQL privé Coolify non prouvé. La base source Supabase est partagée avec FLEXS; aucune réinitialisation de mot de passe. La base cible `alkao-postgres` et sa sauvegarde quotidienne sont seulement rapportées dans les notes antérieures, non revalidées. Aucun restore/cutover réel; ne pas exécuter de migration sur la source.
+- Deux migrations restent absentes de la source : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. À appliquer sur la cible uniquement après sauvegarde/restauration validée et autorisation.
+- Havana existe déjà (Client/Brand/entitlement actifs); ne pas recréer. Snapshot du 13 décembre : commission persistée 3 % vs 0 % demandé (#121), un owner actif, `show_on_alkao=false`, seul événement Halloween 2026 en brouillon avec dates passées, 0 compte Stripe, 0 commande, 0 billet. Pas de programmation 2027 approuvée.
+- Restent : secrets de déploiement et rétablissement Coolify par Matt; sauvegarde/restore/copie PostgreSQL et preuve readiness; SMTP TLS configuré par Matt (aucun envoi ici); Stripe plateforme + Connect/webhook; décision commission et rattachement administrateur via contrôle signé; validation TPS/TVQ; événement 2027 approuvé/publié; recette réelle de vente/billet/QR/scan/remboursement et preuve terrain avec autorisations.
+
+**Prochaine étape sûre :** Matt configure les secrets de déploiement dans GitHub et corrige l'application Coolify/DB selon #119/#123; ensuite vérifier Deploy + Verify, /health (SHA exact), /health/ready (database up/schema current), puis reprise des gates dans `docs/PREMIERE_VENTE.md`. Ne jamais réinitialiser le mot de passe Supabase partagé, ne jamais lancer d'achat ou de courriel.
+
+Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit/76f00be0519a731157509a82ef9d7d8ff0776f72), [CI #49102878763](https://github.com/takatakca/Alkao.ca/actions/runs/49102878763), [Package #49102878744](https://github.com/takatakca/Alkao.ca/actions/runs/49102878744), [Deploy #49084011403](https://github.com/takatakca/Alkao.ca/actions/runs/49084011403), [Live #49091733606](https://github.com/takatakca/Alkao.ca/actions/runs/49091733606), [#119](https://github.com/takatakca/Alkao.ca/issues/119), [#123](https://github.com/takatakca/Alkao.ca/issues/123), [#121](https://github.com/takatakca/Alkao.ca/issues/121).
+
+— ChatGPT, reprise du 13 décembre 2026.
+
+---
+
 # ALKAO — Project status
-
-## Latest exact verification — 2026-12-13 22:13 HNE
-
-- PR #137 prior head d1a3b971 passed CI #531 / run 49203670484: 116/116 files, 810/810 tests, typecheck, migration, secret and catalog checks. A documentation-only handoff commit follows; its own CI must be verified separately. PR remains draft/open/unmerged.
-- Production remains NO-GO: main 76f00be CI/Package green; Deploy #33 failed before Coolify and Verify skipped; Live #183 failed with /health 503. No production SHA or stable public reachability is proven.
-- #123's ALKAO database cutover to Coolify is superseded by #556. Keep the existing ALKAO Supabase database; Coolify is the app host only. #124 is a local restore verifier, not a real backup/restore.
-- Supabase organization reports Pro/tier_pro while #556 requires Free; no plan change or transfer without Matt's decision. Project is healthy, 48/50 migrations, 48/48 ticketing RLS, no orders/tickets/payments, no published/future event; two migrations pending behind backup/restore gate.
-
-## Pull request freshness and non-regression
-
-- #127: seating, head edd4c28f, CI #515 passed, 72 commits ahead / 45 behind main; draft and nonmergeable.
-- #128: FIFO waitlist, head 83289a59, CI #517 passed, 92 ahead / 45 behind; draft and nonmergeable.
-- #133: docs, head 3a6247e3, 21 ahead / 45 behind, no current-head run returned; draft and nonmergeable.
-- #132: synthetic signed reconciliation test only, head 93d2d62a, CI #525 passed, 2 ahead / 7 behind; not a real Havana change.
-- #137: documentation-only guard PR, prior head d1a3b971 CI #531 passed; new docs commit's exact-head CI still required.
-
-## Snapshot vérifié — 2026-12-13 21:54 HNE — NON LIVE
-
-- Main 76f00be0519a731157509a82ef9d7d8ff0776f72 : CI #527 et Package #172 SUCCESS; Deploy #33 FAILURE avant Coolify, Verify SKIPPED; Live #183 FAILURE /health 503. Aucun SHA de production prouvé.
-- PR #137 doc-only ouverte/draft/non fusionnée; head c64eb3086bd32cd8ea525e7da721567e8ee6f99b, CI #530 SUCCESS exact head (810/810 tests). PR #127 et #128 drafts non mergeables; #132 test synthétique draft; #133 draft non mergeable.
-- ALKAO Supabase ACTIVE_HEALTHY, PG 17.11.0.003; 48/50 migrations appliquées; 48/48 tables ticketing RLS ON. Deux migrations en attente : voucher_snapshot (20261205000100) et email_delivery_generation (20261207000100). Aucun compte de paiement, commande, billet, paiement ou remboursement; marque non publique, aucun événement publié/futur; commission persistée 300 bps.
-- **Contradiction plan** : organisation connectée retourne Pro/tier_pro alors que #556 impose « ALKAO sur Supabase Free ». Aucun changement de plan, projet, transfert ou reset; arbitrage Matt requis, car organisation partagée par plusieurs projets.
-- Advisors Supabase du projet partagé : 3 vues SECURITY DEFINER critiques, 5 fonctions anon, 44 authenticated, 67 avertissements RLS initplan, 1 pg_net dans public, 17 ensembles de policies permissives multiples. Ne pas modifier à l'aveugle dans un projet partagé.
-
-## Benchmark concurrent direct — Eventbrite, décembre 2026
-
-Eventbrite a publié : waitlist FIFO par type/quantité (1 déc.); chargement progressif du profil organisateur (2 déc.); politique de remboursement par défaut à l'échelle organisation (10 déc.); check-in groupé ou individuel d'une commande (11 déc.). Il propose aussi des plans de salle, sections/rangées/allées/accessibilité, prix par section, holds et analytics par section.
-
-- ALKAO scanner : scan individuel + synchronisation offline batch (≤500), pas d'admission de groupe attestée.
-- ALKAO remboursement : refund_policy au niveau Brand seulement; héritage organisation→Brand→événement non attesté.
-- ALKAO FIFO waitlist #128 et sièges assignés #127 : drafts ouverts non mergeables, donc non LIVE.
-- Pagination progressive du catalogue public : non prouvée.
-- Après P0 : implémenter groupe atomique/idempotent par commande/séance/tenant; défaut organisation→Brand→événement figé au checkout; pagination stable, accessible et tenant-safe.
-- Prix Eventbrite Canada non cohérents entre pages officielles : 3,7% + 1,79 CAD/billet sur organizer pricing versus 3,5% + 1,29 CAD/billet sur le centre d'aide/la page de vente, plus 2,9%/commande. Confirmer au compte/contrat avant chiffrage.
-Sources : https://www.eventbrite.com/product-updates/ ; https://www.eventbrite.ca/organizer/pricing/ ; https://www.eventbrite.ca/help/fr-ca/articles/193833/nouveaux-tarifs-d-eventbrite/ ; https://www.eventbrite.ca/organizer/features/reserved-seating/
 
 ## SMTP canonical branch — 2026-12-11 14:39 EST
 
