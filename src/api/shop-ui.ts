@@ -117,35 +117,15 @@ export function mountShopUi(
     if (!p) return { body, indexable: false };
     const pageUrl = cfg.publicUrl ? `${new URL(cfg.publicUrl).origin}${path}` : null;
     const head = previewHead(p, pageUrl, lang);
-    // A function, so "  // Run 53: the shared page names the event; anything unknown, unpublished or closed keeps
-  // the plain page, which reveals nothing.
-  const withPreview = async (body: string, path: string, clientId: string, brandId: string, eventId: string | null) => {
-    if (!cfg.preview) return body;
-    let p: ShopPreview | null = null;
-    try {
-      p = await cfg.preview(clientId, brandId, eventId);
-    } catch {
-      p = null;
-    }
-    if (!p) return body;
-    const pageUrl = cfg.publicUrl ? `${new URL(cfg.publicUrl).origin}${path}` : null;
-    const head = previewHead(p, pageUrl);
-    // A function, so "$&" or "$1" in a title stays text.
-    return body.replace(/<title>[^<]*<\/title>/, () => head);
-  };
-  app.get("/acheter/:clientId/:brandId/:eventId", async (c) => {
-    const [clientId, brandId, eventId] = [c.req.param("clientId"), c.req.param("brandId"), c.req.param("eventId")];
-    const body = page([clientId, brandId, eventId]);
-    if (body === null) return c.notFound();
-    return c.body(await withPreview(body, c.req.path, clientId, brandId, eventId), 200, HEADERS("text/html; charset=utf-8"));
-  });
-  app.get("/acheter/:clientId/:brandId", async (c) => {
-    const [clientId, brandId] = [c.req.param("clientId"), c.req.param("brandId")];
-    const body = page([clientId, brandId]);
-    if (body === null) return c.notFound();
-    return c.body(await withPreview(body, c.req.path, clientId, brandId, null), 200, HEADERS("text/html; charset=utf-8"));
-  });" or "$1" in a title stays text.
-    return { body: body.replace(/<title>[^<]*<\/title>/, () => head), indexable: true };
+    const fallbackTitle = p.title || p.brandName || (lang === "en" ? "Ticketing" : "Billetterie");
+    const fallbackDescription = (p.description?.trim() || p.place || "").replace(/\s+/g, " ").slice(0, 300);
+    const fallback = `<main class="boot server-preview" data-server-preview><h1>${attr(fallbackTitle)}</h1>${p.brandName && p.brandName !== fallbackTitle ? `<p><strong>${attr(p.brandName)}</strong></p>` : ""}${fallbackDescription ? `<p>${attr(fallbackDescription)}</p>` : ""}<p>${lang === "en" ? "Loading secure ticketing…" : "Chargement de la billetterie sécurisée…"}</p></main>`;
+    // Replacement callbacks keep replacement metacharacters in staff-entered text literal.
+    const headed = body.replace(/<title>[^<]*<\/title>/, () => head);
+    return {
+      body: headed.replace('<div id="app"><p class="boot">Chargement…</p></div>', () => `<div id="app">${fallback}</div>`),
+      indexable: true,
+    };
   };
   const htmlHeaders = (indexable: boolean) => ({
     ...HEADERS("text/html; charset=utf-8"),

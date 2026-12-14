@@ -37,6 +37,9 @@ describe("shared shop links", () => {
     const { status, body } = await html(`/acheter/${t.clientId}/${t.brandId}/${t.eventId}`);
     expect(status).toBe(200);
     expect(body).toContain("<title>Nuit des lanternes — Havana Resort — Événements</title>");
+    expect(body).toContain('<main class="boot server-preview" data-server-preview><h1>Nuit des lanternes</h1>');
+    expect(body).toContain("<strong>Havana Resort — Événements</strong>");
+    expect(body).toContain("<p>Feux, musique et guimauves sous les étoiles.</p>");
     expect(meta(body, "og:title")).toBe("Nuit des lanternes — Havana Resort — Événements");
     expect(meta(body, "og:description")).toBe("Feux, musique et guimauves sous les étoiles.");
     expect(meta(body, "og:image")).toBe("https://cdn.example.com/events/nuit.jpg");
@@ -65,6 +68,7 @@ describe("shared shop links", () => {
     );
     const { body } = await html(`/acheter/${t.clientId}/${t.brandId}/${t.eventId}`);
     expect(body).not.toContain("<script>alert(1)</script>");
+    expect(body).toContain("<h1>Soirée &quot;spéciale&quot; &lt;script&gt;alert(1)&lt;/script&gt; $&amp; $1</h1>");
     expect(meta(body, "og:title")).toBe("Soirée &quot;spéciale&quot; &lt;script&gt;alert(1)&lt;/script&gt; $&amp; $1 — Havana Resort — Événements");
     // No description: the place and "Billets en ligne".
     expect(meta(body, "og:description")).toMatch(/· Billets en ligne$/);
