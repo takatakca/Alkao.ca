@@ -189,7 +189,7 @@ export function mountHome(app: Hono<any>, cfg: HomeConfig): void {
     const pair = (path: string) => {
       const fr = `${origin}${path}`;
       const en = `${origin}${path}?lang=en`;
-      const alt = `<xhtml:link rel="alternate" hreflang="fr-CA" href="${xml(fr)}"/><xhtml:link rel="alternate" hreflang="en-CA" href="${xml(en)}"/>`;
+      const alt = `<xhtml:link rel="alternate" hreflang="fr-CA" href="${xml(fr)}"/><xhtml:link rel="alternate" hreflang="en-CA" href="${xml(en)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${xml(fr)}"/>`;
       return [`<url><loc>${xml(fr)}</loc>${alt}</url>`, `<url><loc>${xml(en)}</loc>${alt}</url>`];
     };
     // Only what the home lists: opted-in Brands with Ticketing active and dates on sale.
