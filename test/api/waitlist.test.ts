@@ -6,7 +6,7 @@ import { withTransaction } from "../../src/db/pool.js";
 import { notifyWaitlists, offerWaitlists } from "../../src/delivery/waitlist.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
-import { seedTwoTenants, type SeedResult } from "../helpers/seed.js";
+import { seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult } from "../helpers/seed.js";
 
 /**
  * Run 71: a sold-out session's waitlist. One e-mail per sign-up when seats come back, oldest
@@ -168,7 +168,7 @@ describe("waitlist of a sold-out session", () => {
     expect((await join(sessionId, "second@example.test")).status).toBe(202);
     await open(sessionId, 1);
     const now = new Date();
-    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1, expired: 0 });
     expect(outbox.sent).toHaveLength(1);
     expect(outbox.sent[0]!.to).toBe("first@example.test");
@@ -213,7 +213,7 @@ describe("waitlist of a sold-out session", () => {
     await open(sessionId, 1);
 
     const now = new Date();
-    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     const passes = await Promise.all(Array.from({ length: 4 }, () => offerWaitlists(db.pool, cfg, now)));
     expect(passes.reduce((n, pass) => n + pass.offered, 0)).toBe(1);
     expect(outbox.sent).toHaveLength(1);
@@ -257,13 +257,32 @@ describe("waitlist of a sold-out session", () => {
 
     const sender = new RetryOnceOutbox();
     const now = new Date();
-    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ retried: 1, offered: 0 });
+    const pending = await db.pool.query(
+      `SELECT h.status AS hold_status, o.status AS offer_status, o.delivery_status, o.delivery_attempts
+       FROM public.ticketing_waitlist_offers o JOIN public.ticketing_holds h ON h.id = o.hold_id
+       WHERE o.session_id = $1`, [sessionId],
+    );
+    expect(pending.rows).toEqual([{ hold_status: "active", offer_status: "offered", delivery_status: "pending", delivery_attempts: 1 }]);
 
-    const retryAt = new Date(now.getTime() + 3 * 60_000);
+    // Simulate a worker crash after claiming the committed offer but before SMTP.
+    await db.pool.query(
+      `UPDATE public.ticketing_waitlist_offers SET delivery_status = 'sending', delivery_claimed_at = $2
+       WHERE session_id = $1 AND status = 'offered'`,
+      [sessionId, new Date(now.getTime() - 3 * 60_000)],
+    );
+    const retryAt = new Date(now.getTime() + 1000);
     expect(await offerWaitlists(db.pool, cfg, retryAt)).toMatchObject({ offered: 1 });
     expect(sender.keys).toHaveLength(2);
     expect(sender.keys[1]).toBe(sender.keys[0]);
+    const delivered = await db.pool.query(
+      `SELECT h.status AS hold_status, o.status AS offer_status, o.delivery_status, o.delivery_attempts,
+              o.delivered_at IS NOT NULL AS delivered
+       FROM public.ticketing_waitlist_offers o JOIN public.ticketing_holds h ON h.id = o.hold_id
+       WHERE o.session_id = $1`, [sessionId],
+    );
+    expect(delivered.rows).toEqual([{ hold_status: "active", offer_status: "offered", delivery_status: "sent", delivery_attempts: 2, delivered: true }]);
 
     const { rows: held } = await db.pool.query<{ id: string }>(
       `SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId],
@@ -288,7 +307,7 @@ describe("waitlist of a sold-out session", () => {
     await join(sessionId, "next@example.test");
     await open(sessionId, 1);
     const now = new Date();
-    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true };
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET };
     expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1 });
     const { rows: offers } = await db.pool.query<{ id: string; hold_id: string }>(
       `SELECT id, hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = 'offered'`, [sessionId],
@@ -369,7 +388,7 @@ describe("waitlist of a sold-out session", () => {
       [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, sessionId, waitlistId, hold.id, "a".repeat(64)],
     );
 
-    expect(await offerWaitlists(db.pool, { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true }, new Date()))
+    expect(await offerWaitlists(db.pool, { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET }, new Date()))
       .toMatchObject({ purged: 1 });
     const remaining = await db.pool.query(`SELECT id FROM public.ticketing_waitlist WHERE id = $1`, [waitlistId]);
     const offers = await db.pool.query(`SELECT id FROM public.ticketing_waitlist_offers WHERE waitlist_id = $1`, [waitlistId]);
@@ -416,7 +435,7 @@ describe("waitlist of a sold-out session", () => {
     await join(sessionId, "paid-offer@example.test");
     await open(sessionId, 1);
     const now = new Date();
-    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1 });
     const offered = await db.pool.query<{ hold_id: string }>("SELECT hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = $2", [sessionId, "offered"]);
     const type = seed.havana.types.find((item) => item.kind === "admission")!;
@@ -440,7 +459,7 @@ describe("waitlist of a sold-out session", () => {
     expect((await join(sessionId, "seated-fifo@example.test", "fr", 2)).status).toBe(202);
     await open(sessionId, 2);
     const sender = new ReservationAwareOutbox(db);
-    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     expect(await offerWaitlists(db.pool, cfg, new Date())).toMatchObject({ offered: 1, retried: 0 });
     expect(sender.sent).toHaveLength(1);
     const { rows } = await db.pool.query(
@@ -476,7 +495,7 @@ describe("waitlist of a sold-out session", () => {
     expect((await join(sessionId, "not-enough-seats@example.test", "fr", 2)).status).toBe(202);
     await open(sessionId, 2);
     const sender = new ReservationAwareOutbox(db);
-    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     expect(await offerWaitlists(db.pool, cfg, new Date())).toMatchObject({ offered: 0, retried: 1 });
     expect(sender.sent).toHaveLength(0);
     const state = await db.pool.query(

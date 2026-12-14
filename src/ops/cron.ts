@@ -73,7 +73,12 @@ export async function runBackgroundOnce(db: Db, deps: CronDeps, now = new Date()
         result.signupEmails = await deliverSignupConfirmations(db, deps.email, now);
         result.campaignEmails = await deliverCampaignEmails(db, deps.email, now);
         if (deps.waitlistOffersEnabled === true) {
-          result.waitlistOffers = await offerWaitlists(db, { sender: deps.email.sender, publicUrl: deps.email.publicUrl, enabled: true }, now);
+          result.waitlistOffers = await offerWaitlists(db, {
+            sender: deps.email.sender,
+            publicUrl: deps.email.publicUrl,
+            enabled: true,
+            tokenSecret: deps.email.credentialMasterSecret,
+          }, now);
         } else if (deps.legacyWaitlistEmailsEnabled === true) {
           result.waitlistEmails = await notifyWaitlists(db, deps.email, now);
         }
