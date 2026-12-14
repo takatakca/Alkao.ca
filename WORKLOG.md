@@ -1,4 +1,4 @@
-- 2026-12-14 | ChatGPT / TAKATAK | taktak/mobile-a11y-smoke-20261214 → draft PR | tests added; exact-head CI pending | Mobile Chromium 390x844 light and 375x812 dark, touch/mobile context, WCAG axe and page-level overflow for buyer event/quote/checkout/ticket and staff login/workspaces/dashboard/scanner; isolated fixtures only. | next: certify PR CI, fix any real mobile defects, review before merge; physical-device and live checks remain separate.
+- 2026-12-14 | ChatGPT / TAKATAK | taktak/mobile-a11y-smoke-20261214 → PR #138 (draft) | CSS fix committed; exact-head CI pending | CI 49223489249: 810/812 passed; both mobile axe tests identified serious scrollable-region-focusable on homepage .trust. Replaced hidden horizontal scroller with a wrapping two-column grid at <=720px (f8c40188); no test suppression. | next: check final-head CI, fix any remaining actual defects, review before merge; physical-device and live checks remain separate.
 
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
