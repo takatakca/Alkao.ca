@@ -93,3 +93,12 @@ Prochain pas : vérifier CI #604 sur HEAD #150; corriger les échecs éventuels 
 - La suite combinée sièges + FIFO est donc passée sur cette tête. Les logs PostgreSQL contiennent des erreurs attendues par des tests négatifs (contraintes/RLS/concurrence); le job QA et la suite complète sont SUCCESS.
 - Aucun workflow Package distinct n’a été retourné pour l’événement push. PR #150 reste OPEN/DRAFT, mergeable=true, base main exact a36f9ff0d7d7ba5008de07dbf4cf05b204f55814, HEAD inchangé 4d290ddfdc9ce469d4be6301bbaf1ec052ef4eee.
 - Aucun merge, déploiement, migration production, courriel réel, paiement, achat, secret ou action Coolify/DB. Risque restant : dispatch post-commit non durable; outbox transactionnel/reprise idempotente à compléter avant activation.
+
+
+## Final readback — 14 décembre 2026, 12:32 EST
+
+- Relecture GitHub finale : #127 OPEN/DRAFT HEAD a7efbfe95aaa14c71e461de5a52b1f7ec32f9f7b, #128 OPEN/DRAFT HEAD 21ee78815428ba4cacc160e48c4a92d61ecc7550, #150 OPEN/DRAFT HEAD 4d290ddfdc9ce469d4be6301bbaf1ec052ef4eee; aucune PR source fusionnée ou réécrite; #150 mergeable=true et 35 fichiers.
+- Le log CI #604 confirme explicitement test/api/waitlist.test.ts : 13 tests PASS; suite complète : 117/117 fichiers, 830/830 tests PASS.
+- Google Drive : nouveau Google Doc créé dans le dossier alkao, « ALKAO — Seats + FIFO integration checkpoint — 2026-12-14 » : https://docs.google.com/document/d/1gyWeStewl_OqihyG-vGD3Oz0H4KteDabA8DYJiwyhiY/edit?usp=drivesdk. Le batchUpdate initial et l’addendum CI ont été acceptés (revisionId retournés). La relecture Docs a répondu HTTP 429 quota read_requests; le contenu n’a donc pas pu être relu après écriture dans ce tour.
+- Le document master « 00 ALKAO — LIRE EN PREMIER » n’a pas été modifié : sa tentative batchUpdate a été bloquée par le même 429. Le checkpoint dédié est dans le dossier alkao.
+- Prochaine tâche technique prioritaire : durable transactional outbox / reprise post-commit, puis CI sur le nouveau HEAD si le code change; ne pas activer en production avant ce point et les gates opérateur.
