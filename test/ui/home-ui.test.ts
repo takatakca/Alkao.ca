@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { serve, type ServerType } from "@hono/node-server";
 import { chromium, type Browser, type BrowserContextOptions } from "playwright-core";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stopServer, testApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
@@ -251,6 +252,65 @@ describe("platform home in the browser", () => {
     await page.getByRole("dialog", { name: TITLE }).waitFor();
     expect(errors).toEqual([]);
     await context.close();
+  });
+
+  it("progressively appends catalogue pages and keeps the plain-link fallback", async () => {
+    const h = seed.havana;
+    const eventIds: string[] = [];
+    const sessionIds: string[] = [];
+    let context: Awaited<ReturnType<typeof home>>["context"] | undefined;
+    let noJsContext: Awaited<ReturnType<typeof home>>["context"] | undefined;
+    try {
+      for (let i = 1; i <= 25; i++) {
+        const { rows: events } = await db.pool.query<{ id: string }>(
+          `INSERT INTO public.ticketing_events (client_id, brand_id, venue_id, slug, title, status)
+           VALUES ($1, $2, $3, $4, $5, 'published') RETURNING id`,
+          [h.clientId, h.brandId, h.venueId, `browser-page-${randomUUID()}`, `Browser pagination ${String(i).padStart(2, "0")}`],
+        );
+        const eventId = events[0]!.id;
+        eventIds.push(eventId);
+        const { rows: sessions } = await db.pool.query<{ id: string }>(
+          `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+           VALUES ($1, $2, $3, now() + interval '40 days', 50, 'on_sale') RETURNING id`,
+          [h.clientId, h.brandId, eventId],
+        );
+        sessionIds.push(sessions[0]!.id);
+      }
+
+      const opened = await home();
+      context = opened.context;
+      const { page, errors } = opened;
+      const grid = page.locator("#evenements [data-event-grid]");
+      expect(await grid.locator(".card").count()).toBe(24);
+      const next = page.locator("#evenements [data-page-next]");
+      expect(await next.getAttribute("href")).toBe("/?page=2#evenements");
+      await next.click();
+      await expect.poll(() => grid.locator(".card").count()).toBe(26);
+      await expect.poll(() => page.url()).toContain("?page=2#evenements");
+      expect(await page.locator("#evenements [data-page-next]").count()).toBe(0);
+      expect(await page.locator("#evenements [rel=prev]").count()).toBe(1);
+
+      // Newly appended cards receive the same favourite and quick-view interactions as SSR cards.
+      const last = grid.locator(".card").last();
+      const title = (await last.locator(".card-title a").textContent())!.trim();
+      await last.locator("[data-fav]").click();
+      expect(await last.locator("[data-fav]").getAttribute("aria-pressed")).toBe("true");
+      await last.getByRole("button", { name: "Aperçu" }).click();
+      await page.getByRole("dialog", { name: title }).waitFor();
+      await page.keyboard.press("Escape");
+      expect(errors).toEqual([]);
+
+      const noJs = await home({ locale: "fr-CA", javaScriptEnabled: false }, "/?page=2");
+      noJsContext = noJs.context;
+      expect(await noJs.page.locator("#evenements [data-event-grid] .card").count()).toBe(26);
+      expect(await noJs.page.locator("#evenements [rel=prev]").getAttribute("href")).toBe("/#evenements");
+      expect(await noJs.page.locator("#evenements [data-page-next]").count()).toBe(0);
+    } finally {
+      await context?.close();
+      await noJsContext?.close();
+      if (sessionIds.length) await db.pool.query("DELETE FROM public.ticketing_sessions WHERE id = ANY($1::uuid[])", [sessionIds]);
+      if (eventIds.length) await db.pool.query("DELETE FROM public.ticketing_events WHERE id = ANY($1::uuid[])", [eventIds]);
+    }
   });
 
   it("still works without JavaScript: first slide, search form and answers", async () => {
