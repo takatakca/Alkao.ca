@@ -157,3 +157,9 @@ Prochain pas : vérifier CI #604 sur HEAD #150; corriger les échecs éventuels 
 
 ### Prochaine étape
 - Sans modifier les PR source : garder #127/#128/#150 draft; lorsque l'autorisation et l'accès opérateur existent, effectuer le déploiement contrôlé puis vérifier publiquement le SHA exact `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814` et `/health/ready`. Avant cette étape, le résultat technique est CI/restore vérifié mais production reste NON LIVE exact-SHA.
+
+
+### Recheck public en direct — limite externe
+- GET-only /health et /health/ready tenté. Web fetch répond inaccessible; le fetch alternatif a refusé l'appel car l'allocation quotidienne gratuite Fetch est épuisée, avec reset annoncé à 00:00 UTC. Aucune action payante ou activation wallet effectuée.
+- Donc aucune nouvelle preuve publique exacte-SHA dans cette reprise. Dernière preuve stockée reste CI GET-only #602 : alkao.ca répondait, DB/schema sains, mais build servi be5117554ca5 au lieu du main a36f9ff0. Ne pas présenter cette ancienne preuve comme un relevé frais.
+- Prochain contrôle sans mutation : retenter GET /health et /health/ready après le reset, ou lancer le workflow GET-only propriétaire lorsque disponible. Production demeure NON LIVE exact-SHA.
