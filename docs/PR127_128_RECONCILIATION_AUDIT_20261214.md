@@ -68,3 +68,19 @@ Liens :
 - [PR #139](https://github.com/takatakca/Alkao.ca/pull/139) · [CI #601](https://github.com/takatakca/Alkao.ca/actions/runs/49335314801)
 - [Issue #119](https://github.com/takatakca/Alkao.ca/issues/119)
 
+
+
+## Mise à jour — 14 décembre 2026, 12:24 EST — intégration réelle créée
+
+Le blocage checkout Git local persiste (git ls-remote échoue par résolution DNS), mais les objets GitHub API ont permis une réconciliation source contrôlée sans réécrire les branches #127/#128 :
+
+- Branche neuve fondée directement sur le main courant : taktak/alkao-seats-fifo-reconcile-20261214.
+- Draft PR #150 créée : https://github.com/takatakca/Alkao.ca/pull/150 ; HEAD exact 4d290ddfdc9ce469d4be6301bbaf1ec052ef4eee ; base exact a36f9ff0d7d7ba5008de07dbf4cf05b204f55814 ; ahead 1 / behind 0 ; 35 fichiers modifiés. PR #127 et #128 demeurent ouvertes/draft et inchangées.
+- Sept fichiers partagés ont été fusionnés à trois voies (base 720e823b…, main, #127, #128) sans conflit textuel : src/api/app.ts, src/contracts/api-v1.ts, src/ops/cron.ts, ops-ui/app.js, shop-ui/app.js, test/db/rls.test.ts, test/ui/ops-ui.test.ts. Les fichiers propres aux fonctions sièges et FIFO ont été repris depuis leurs têtes respectives; les changements main récents sont conservés.
+- Correctif dans src/delivery/waitlist.ts : choix/verrouillage de N sièges physiques disponibles, reserveHoldSeats dans la même transaction que le hold; manque d'inventaire => entrée différée/échouée sans hold ni offre; appel du sender seulement après commit; échec sender => libération hold/sièges + annulation offre dans une nouvelle transaction, clé idempotente stable par waitlistId.
+- Tests combinés ajoutés dans test/api/waitlist.test.ts : sender de test qui vérifie via une seconde connexion que le hold/offre et les N réservations sont déjà commis; cas positif quantité 2 / 2 sièges; cas négatif quantité 2 / 1 siège avec zéro offre, zéro hold actif et zéro envoi.
+- CI #604 / run 49347364809 était queued à la dernière lecture sur ce HEAD exact. Les CI sources #540 et #541 restent vertes mais ne remplacent pas le résultat du nouveau HEAD.
+
+Limite résiduelle : dispatch post-commit idempotent, pas encore un outbox durable; un crash entre commit et appel sender peut laisser une offre/hold sans courriel. À résoudre par outbox transactionnel ou reprise idempotente prouvée avant activation. Aucun courriel réel, merge, déploiement, migration production, paiement, achat, secret ou action Coolify/DB effectué. ALKAO reste NON LIVE exact-SHA.
+
+Prochain pas : vérifier CI #604 sur HEAD #150; corriger les échecs éventuels et ajouter/valider le mécanisme durable de reprise; maintenir #150 draft, #127/#128 ouvertes/draft, sans merge ni déploiement.
