@@ -177,6 +177,12 @@ describe("newsletter sign-up", () => {
     expect(await customer("annule-pending@example.com")).toEqual([]);
     expect((await app.request(confirmPath, { method: "POST" })).status).toBe(410);
 
+    const previousOptOut = new Date(Date.now() - 24 * 60 * 60_000);
+    await db.pool.query(
+      `INSERT INTO public.ticketing_customers (client_id, brand_id, email, email_opt_out_at)
+       VALUES ($1, $2, 'annule-confirmed@example.com', $3)`,
+      [seed.havana.clientId, seed.havana.brandId, previousOptOut],
+    );
     await signup({ email: "annule-confirmed@example.com" });
     outbox.sent = [];
     expect(await deliver(new Date(Date.now() + 1000))).toMatchObject({ sent: 1 });
@@ -184,10 +190,12 @@ describe("newsletter sign-up", () => {
     expect((await app.request(linkIn(confirmedMessage), { method: "POST" })).status).toBe(200);
     const [beforeOptOut] = await customer("annule-confirmed@example.com");
     expect(beforeOptOut.email_consent_at).not.toBeNull();
-    expect(beforeOptOut.email_opt_out_at).toBeNull();
+    expect(beforeOptOut.email_opt_out_at).not.toBeNull();
+    expect(beforeOptOut.email_consent_at.getTime()).toBeGreaterThan(beforeOptOut.email_opt_out_at.getTime());
     expect((await app.request(cancelLinkIn(confirmedMessage), { method: "POST" })).status).toBe(200);
     const [afterOptOut] = await customer("annule-confirmed@example.com");
     expect(afterOptOut.email_opt_out_at).not.toBeNull();
+    expect(afterOptOut.email_opt_out_at.getTime()).toBeGreaterThan(beforeOptOut.email_opt_out_at.getTime());
     const { rows: audit } = await db.pool.query(
       `SELECT action FROM public.ticketing_audit_log WHERE action = 'customer.unsubscribed'`,
     );
