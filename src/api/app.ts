@@ -401,6 +401,21 @@ export function createApp(deps: AppDeps) {
     return c.json({ events, brand: { name: brandName, ...appearance } });
   });
 
+  // Run 116: bounded keyset pages for clients that want progressive catalogue loading.
+  // Keep /events exhaustive for existing integrations and the separate SEO/venue loaders.
+  app.get(`${PUBLIC}/events/page`, publicGate, async (c) => {
+    const scope = c.get("scope");
+    const query = api.PublicEventsPageQuery.parse(c.req.query());
+    const cursor = query.cursor ? catalog.decodePublicEventsPageCursor(query.cursor, scope) : null;
+    if (query.cursor && !cursor) return fail(c, 400, "cursor_invalid");
+    const [page, look] = await Promise.all([
+      catalog.listPublicEventsPage(deps.db, scope, query.limit, cursor),
+      appearanceDb.getAppearance(deps.db, scope),
+    ]);
+    const { brandName, updatedAt: _u, showOnAlkao: _directory, ...appearance } = look;
+    return c.json({ ...page, brand: { name: brandName, ...appearance } });
+  });
+
   app.get(`${PUBLIC}/events/:eventId`, publicGate, async (c) => {
     const scope = c.get("scope");
     const eventId = param(c, "eventId");
