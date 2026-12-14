@@ -5,6 +5,7 @@
 - Added `GET /v1/public/clients/:clientId/brands/:brandId/events/page` with limit 1–100 (default 24), opaque versioned cursor bound to the Client + Brand, stable `title COLLATE "C", id` keyset, and `limit+1` hasMore detection. Cursor decode is strict; malformed/cross-Brand cursors fail closed with `400 cursor_invalid`.
 - Preserved existing exhaustive `GET …/events` unchanged for backward compatibility and for independent sitemap/venue/calendar loaders. This PR is the paginated API foundation only; homepage UI/progressive “next” link integration remains unimplemented and is not claimed complete.
 - Added integration coverage for equal-title tie-breaking, complete multi-page traversal without duplicates/skips, malformed and cross-tenant cursor rejection, legacy route compatibility, and an event inserted after the page boundary. Disposable test DB only; no production data or database write.
+- Added `supabase/migrations/20261214000100_alkao_public_event_keyset_index.sql`: a partial `(client_id, brand_id, title COLLATE "C", id)` index for published rows, matching the keyset filter/order. This migration file is proposed only; it has not been applied to Supabase or any production database.
 - Updated `docs/ALKAO_API_V1.md`. No migration, DB schema change, purchase, payment, email/SMS, merge, deploy, dispatch, secret, reset or DNS action.
 - Awaiting exact-head CI; source/API capability is not LIVE deployment proof.
 
