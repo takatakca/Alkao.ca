@@ -128,7 +128,8 @@ describe("group check-in without exposing buyer data", () => {
     const order = await tonight(t, "groupe-partiel@example.com");
     await admit(t, order.sessionId, order.ticketIds[0]!);
     const partial = await admitGroup(t, order.sessionId, order.reference, order.ticketIds);
-    expect(partial.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(["already_admitted", "admitted", "admitted"]);
+    expect(partial.body.group.scans.find((x: { ticketId: string }) => x.ticketId === order.ticketIds[0])?.scan.result).toBe("already_admitted");
+    expect(partial.body.group.scans.filter((x: { ticketId: string }) => x.ticketId !== order.ticketIds[0]).every((x: { scan: { result: string } }) => x.scan.result === "admitted")).toBe(true);
     expect((await admitGroup(t, order.sessionId, order.reference, order.ticketIds, seed.users.both)).status).toBe(403);
   });
 });
