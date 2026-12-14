@@ -22,6 +22,9 @@ export function signupTokenValid(masterSecret: string, signupId: string, token: 
 export const confirmUrl = (publicUrl: string, signupId: string, token: string) =>
   `${publicUrl.replace(/\/+$/, "")}/inscription?${new URLSearchParams({ s: signupId, k: token }).toString()}`;
 
+export const cancelUrl = (publicUrl: string, signupId: string, token: string) =>
+  `${publicUrl.replace(/\\/+$/, "")}/inscription/annuler?${new URLSearchParams({ s: signupId, k: token }).toString()}`;
+
 export interface SignupDeliveryConfig {
   sender: EmailSender;
   publicUrl: string;
@@ -47,7 +50,7 @@ export async function deliverSignupConfirmations(db: Db, cfg: SignupDeliveryConf
          FROM public.ticketing_newsletter_signups n
          JOIN public.ticketing_brands br ON br.id = n.brand_id AND br.client_id = n.client_id
          LEFT JOIN public.ticketing_brand_settings bs ON bs.client_id = n.client_id AND bs.brand_id = n.brand_id
-         WHERE n.email_status = 'pending' AND n.next_attempt_at <= $1
+         WHERE n.email_status = 'pending' AND n.cancelled_at IS NULL AND n.next_attempt_at <= $1
          ORDER BY n.next_attempt_at, n.id LIMIT 1 FOR UPDATE OF n SKIP LOCKED`,
         [now],
       );
@@ -57,9 +60,18 @@ export async function deliverSignupConfirmations(db: Db, cfg: SignupDeliveryConf
         await tx.query(`UPDATE public.ticketing_newsletter_signups SET email_status = 'skipped', last_error = $2 WHERE id = $1`, [row.id, row.status === "confirmed" ? "already_confirmed" : "too_old"]);
         return "skipped" as const;
       }
+      if (!row.sender_address?.trim() || !row.contact?.trim()) {
+        await tx.query(
+          `UPDATE public.ticketing_newsletter_signups SET next_attempt_at = $2, last_error = 'sender_details_missing' WHERE id = $1`,
+          [row.id, new Date(now.getTime() + 60 * 60_000)],
+        );
+        return "retried" as const;
+      }
+      const token = signupToken(cfg.credentialMasterSecret, row.id);
       const content = newsletterConfirmEmail({
         language: row.language, brandName: row.brand_name, firstName: row.first_name, rewardText: row.reward_text,
-        link: confirmUrl(cfg.publicUrl, row.id, signupToken(cfg.credentialMasterSecret, row.id)),
+        link: confirmUrl(cfg.publicUrl, row.id, token),
+        cancelLink: cancelUrl(cfg.publicUrl, row.id, token),
         senderAddress: row.sender_address, contact: row.contact,
         // Run 50: the Brand's logo and colours; its address and contact are already in the footer.
         look: { ...appearanceOf(row), websiteUrl: null, supportEmail: null, supportPhone: null, addressLine: null },
