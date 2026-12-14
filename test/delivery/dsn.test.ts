@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyDsnStatus, parseDsnStatusPart } from "../../src/delivery/dsn.js";
+import { classifyDsnStatus, isHardBounceCandidate, parseDsnStatusPart } from "../../src/delivery/dsn.js";
 
 describe("RFC 3464 delivery status parser", () => {
   it("parses a permanent failure and preserves the case-sensitive envelope id", () => {
@@ -86,6 +86,13 @@ describe("RFC 3464 delivery status parser", () => {
       "Action: unknown",
       "Status: 5.1.1",
     ].join("\n"))).toThrow("Invalid DSN Action");
+  });
+
+  it("only marks failed permanent status as a hard-bounce candidate", () => {
+    expect(isHardBounceCandidate({ action: "failed", status: "5.1.1" })).toBe(true);
+    expect(isHardBounceCandidate({ action: "failed", status: "4.2.0" })).toBe(false);
+    expect(isHardBounceCandidate({ action: "delayed", status: "5.1.1" })).toBe(false);
+    expect(isHardBounceCandidate({ action: "delivered", status: "2.0.0" })).toBe(false);
   });
 
   it("rejects malformed status codes and classifies standard status classes", () => {
