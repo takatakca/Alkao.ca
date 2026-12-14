@@ -95,6 +95,25 @@ describe("RFC 3464 delivery status parser", () => {
     expect(isHardBounceCandidate({ action: "delivered", status: "2.0.0" })).toBe(false);
   });
 
+  it("accepts RFC comments after Action and Status and empty Diagnostic-Code text", () => {
+    const report = parseDsnStatusPart([
+      "Reporting-MTA: dns; mx.example.net",
+      "",
+      "Final-Recipient: rfc822; alice@example.com",
+      "Action: failed (permanent failure)",
+      "Status: 5.0.0 (permanent (mailbox) failure)",
+      "Diagnostic-Code: smtp;",
+    ].join("\n"));
+
+    expect(report.recipients[0]).toMatchObject({
+      action: "failed",
+      status: "5.0.0 (permanent (mailbox) failure)",
+      diagnosticCode: { type: "smtp", value: "" },
+    });
+    expect(classifyDsnStatus(report.recipients[0]!.status)).toBe("permanent");
+    expect(isHardBounceCandidate(report.recipients[0]!)).toBe(true);
+  });
+
   it("rejects malformed status codes and classifies standard status classes", () => {
     expect(classifyDsnStatus("2.0.0")).toBe("success");
     expect(classifyDsnStatus("4.2.0")).toBe("transient");
