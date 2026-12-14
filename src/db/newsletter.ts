@@ -18,13 +18,14 @@ export const SIGNUP_VALID_DAYS = 7;
 const SIGNUP_REPEAT_AFTER_MINUTES = 10;
 
 export async function requestSignup(
-  tx: Tx, s: TenantScope, p: { email: string; firstName?: string | null | undefined; language: "fr" | "en"; source?: string | null | undefined }, now: Date,
+  tx: Tx, s: TenantScope, p: { email: string; firstName?: string | null | undefined; language: "fr" | "en"; source?: string | null | undefined; consent: true }, now: Date,
 ): Promise<{ queued: boolean }> {
+  if (p.consent !== true) return { queued: false };
   const email = normalizeEmail(p.email);
   if (!email) return { queued: false };
   const { rowCount: recent } = await tx.query(
     `SELECT 1 FROM public.ticketing_newsletter_signups
-     WHERE client_id = $1 AND brand_id = $2 AND email = $3 AND status = 'pending' AND created_at > $4::timestamptz - make_interval(mins => ${SIGNUP_REPEAT_AFTER_MINUTES})`,
+     WHERE client_id = $1 AND brand_id = $2 AND email = $3 AND status = 'pending' AND cancelled_at IS NULL AND created_at > $4::timestamptz - make_interval(mins => ${SIGNUP_REPEAT_AFTER_MINUTES})`,
     [s.clientId, s.brandId, email, now],
   );
   if (recent) return { queued: false };
@@ -44,6 +45,8 @@ export interface SignupContext {
   first_name: string | null;
   language: "fr" | "en";
   status: "pending" | "confirmed";
+  customer_id: string | null;
+  cancelled_at: Date | null;
   created_at: Date;
   brand_name: string;
   reward_code: string | null;
@@ -52,7 +55,7 @@ export interface SignupContext {
 
 export async function signupContext(q: Queryable, id: string): Promise<SignupContext | null> {
   const { rows } = await q.query<SignupContext>(
-    `SELECT n.id, n.client_id, n.brand_id, n.email, n.first_name, n.language, n.status, n.created_at, br.name AS brand_name,
+    `SELECT n.id, n.client_id, n.brand_id, n.email, n.first_name, n.language, n.status, n.customer_id, n.cancelled_at, n.created_at, br.name AS brand_name,
             bs.newsletter_reward_code AS reward_code, bs.newsletter_reward_text AS reward_text
      FROM public.ticketing_newsletter_signups n
      JOIN public.ticketing_brands br ON br.id = n.brand_id AND br.client_id = n.client_id
@@ -69,8 +72,14 @@ export async function signupContext(q: Queryable, id: string): Promise<SignupCon
  * harmless; a link older than SIGNUP_VALID_DAYS is refused.
  */
 export async function confirmSignup(tx: Tx, id: string, now: Date): Promise<SignupContext> {
+  const { rows: locked } = await tx.query<{ id: string }>(
+    `SELECT id FROM public.ticketing_newsletter_signups WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+  if (!locked[0]) throw new DomainError("signup_not_found");
   const ctx = await signupContext(tx, id);
   if (!ctx) throw new DomainError("signup_not_found");
+  if (ctx.cancelled_at) throw new DomainError("signup_cancelled");
   if (ctx.status === "confirmed") return ctx;
   if (now.getTime() - ctx.created_at.getTime() > SIGNUP_VALID_DAYS * 86_400_000) throw new DomainError("signup_expired");
   const scope = { clientId: ctx.client_id, brandId: ctx.brand_id };
@@ -101,6 +110,52 @@ export async function confirmSignup(tx: Tx, id: string, now: Date): Promise<Sign
   return { ...ctx, status: "confirmed" };
 }
 
+
+/**
+ * A signed cancellation link is valid for the lifetime of the signup. Pending requests are
+ * cancelled without creating a customer; confirmed requests become a recorded opt-out.
+ * The signup row lock serializes this action with confirmation.
+ */
+export async function cancelSignup(tx: Tx, id: string, now: Date): Promise<SignupContext> {
+  const { rows: locked } = await tx.query<{ id: string }>(
+    `SELECT id FROM public.ticketing_newsletter_signups WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+  if (!locked[0]) throw new DomainError("signup_not_found");
+  const ctx = await signupContext(tx, id);
+  if (!ctx) throw new DomainError("signup_not_found");
+  if (ctx.cancelled_at) return ctx;
+
+  const scope = { clientId: ctx.client_id, brandId: ctx.brand_id };
+  if (ctx.status === "confirmed") {
+    if (!ctx.customer_id) throw new DomainError("signup_customer_missing");
+    await tx.query(
+      `UPDATE public.ticketing_customers
+       SET email_opt_out_at = COALESCE(email_opt_out_at, $2)
+       WHERE id = $1 AND client_id = $3 AND brand_id = $4`,
+      [ctx.customer_id, now, scope.clientId, scope.brandId],
+    );
+    await writeAudit(
+      tx, scope, { type: "public", id: null }, "customer.unsubscribed",
+      { type: "customer", id: ctx.customer_id },
+      { signupId: id, source: "newsletter_confirmation_cancel" },
+    );
+  } else {
+    await writeAudit(
+      tx, scope, { type: "public", id: null }, "newsletter.signup_cancelled",
+      { type: "newsletter_signup", id },
+      { signupId: id },
+    );
+  }
+  await tx.query(
+    `UPDATE public.ticketing_newsletter_signups SET cancelled_at = $2 WHERE id = $1`,
+    [id, now],
+  );
+  const updated = await signupContext(tx, id);
+  if (!updated) throw new DomainError("signup_not_found");
+  return updated;
+}
+
 // ── Staff ───────────────────────────────────────────────────────────────────
 export async function getNewsletterSettings(q: Queryable, s: TenantScope) {
   const [{ rows: settings }, { rows: counts }] = await Promise.all([
@@ -109,7 +164,7 @@ export async function getNewsletterSettings(q: Queryable, s: TenantScope) {
       [s.clientId, s.brandId],
     ),
     q.query<{ pending: number; confirmed: number; confirmed30: number }>(
-      `SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
+      `SELECT count(*) FILTER (WHERE status = 'pending' AND cancelled_at IS NULL)::int AS pending, count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
               count(*) FILTER (WHERE status = 'confirmed' AND confirmed_at > now() - interval '30 days')::int AS confirmed30
        FROM public.ticketing_newsletter_signups WHERE client_id = $1 AND brand_id = $2`,
       [s.clientId, s.brandId],
