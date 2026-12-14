@@ -70,10 +70,13 @@ describe("newsletter sign-up", () => {
     );
     expect(rows).toEqual([{ email: "parallel@example.com", status: "pending" }]);
     expect(await customer("parallel@example.com")).toEqual([]);
-    // Keep this pending fixture out of the later delivery test; no mail is sent here.
-    await db.pool.query(
-      `UPDATE public.ticketing_newsletter_signups SET email_status = 'skipped', last_error = 'test_fixture_cleanup' WHERE email = 'parallel@example.com'`,
+    // Remove this isolated fixture so later delivery and metrics tests see only their own rows.
+    const { rowCount: removed } = await db.pool.query(
+      `DELETE FROM public.ticketing_newsletter_signups
+       WHERE client_id = $1 AND brand_id = $2 AND email = $3`,
+      [scope.clientId, scope.brandId, "parallel@example.com"],
     );
+    expect(removed).toBe(1);
   });
 
   it("e-mails a signed link; the page asks first, then records express consent and shows the code", async () => {
