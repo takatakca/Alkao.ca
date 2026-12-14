@@ -117,6 +117,43 @@ describe("group check-in without exposing buyer data", () => {
     expect(audits[0]!.n).toBe(order.ticketIds.length);
   });
 
+  it("serializes concurrent group admissions so every ticket is admitted exactly once", async () => {
+    const t = seed.havana;
+    const order = await tonight(t, "groupe-concurrent@example.com");
+
+    const responses = await Promise.all([
+      admitGroup(t, order.sessionId, order.reference, order.ticketIds),
+      admitGroup(t, order.sessionId, order.reference, order.ticketIds),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+
+    const outcomes = responses.flatMap((response) =>
+      response.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result),
+    );
+    expect(outcomes.filter((result) => result === "admitted")).toHaveLength(order.ticketIds.length);
+    expect(outcomes.filter((result) => result === "already_admitted")).toHaveLength(order.ticketIds.length);
+
+    const { rows: scans } = await db.pool.query(
+      `SELECT result, count(*)::int AS n
+       FROM public.ticketing_scans
+       WHERE session_id = $1 AND ticket_id = ANY($2::uuid[])
+       GROUP BY result ORDER BY result`,
+      [order.sessionId, order.ticketIds],
+    );
+    expect(scans).toEqual([
+      { result: "admitted", n: order.ticketIds.length },
+      { result: "already_admitted", n: order.ticketIds.length },
+    ]);
+
+    const { rows: audits } = await db.pool.query(
+      `SELECT count(*)::int AS n
+       FROM public.ticketing_audit_log
+       WHERE action = 'scan.manual_admission' AND entity_id = ANY($1::text[])`,
+      [order.ticketIds],
+    );
+    expect(audits[0]!.n).toBe(order.ticketIds.length);
+  });
+
   it("rejects a ticket from another order or session before admitting any selected ticket", async () => {
     const t = seed.havana;
     const order = await tonight(t, "groupe-mixte@example.com");
