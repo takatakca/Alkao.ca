@@ -226,6 +226,10 @@ describe("public event catalogue pagination", () => {
       expect(malformed.status).toBe(400);
       expect(malformed.body.error.code).toBe("cursor_invalid");
 
+      const nulCursor = Buffer.from(JSON.stringify({ v: 1, clientId: t.clientId, brandId: t.brandId, title: "\u0000", id: seed.havana.eventId })).toString("base64url");
+      const nulTitle = await call(app, "GET", base(t) + "/events/page?limit=1&cursor=" + encodeURIComponent(nulCursor));
+      expect(nulTitle.status).toBe(400);
+      expect(nulTitle.body.error.code).toBe("cursor_invalid");
       const crossBrand = await call(app, "GET", `${base(seed.festi)}/events/page?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`);
       expect(crossBrand.status).toBe(400);
       expect(crossBrand.body.error.code).toBe("cursor_invalid");
