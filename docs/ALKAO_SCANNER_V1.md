@@ -117,6 +117,7 @@ reference (on the confirmation email) and let a ticket in by hand.
 |---|---|---|---|
 | GET | `/v1/admin/…/sessions/:sessionId/lookup?reference=` | `scan` | `{ order: { reference, tickets: [{ id, ticketTypeName, status, admittedAt }], otherSessions: [{ startsAt }] } }`. Only the tickets for this session. `otherSessions` says when the order's other valid tickets are for |
 | POST | `/v1/admin/…/scanner/admit` | `scan` | `{ sessionId, ticketId, deviceId? }` → `{ scan }`, the same outcome as a QR scan |
+| POST | `/v1/admin/…/scanner/admit-group` | `scan` | `{ sessionId, reference, ticketIds: [uuid…], deviceId? }` → `{ group: { reference, scans: [{ ticketId, scan }] } }`; one order/session only, 1–100 unique selected tickets, per-ticket outcomes |
 
 - **Same rules as a scan.** A ticket enters at most once, only for this session, and only
   while the doors are open. It is refused if cancelled (`revoked`, `wrong_session`,
@@ -128,3 +129,10 @@ reference (on the confirmation email) and let a ticket in by hand.
 - **Session changes.** The reference of the original order also finds the tickets it was
   moved to by a session change (Flex Météo, or each change of an open-date ticket).
 - **Online only.** It works online only. In offline mode the Scanner says so.
+
+ 
+### Group check-in (API foundation, PR #139)
+ 
+Gate staff first use the existing order-reference lookup, then explicitly select the tickets that have arrived. The group endpoint accepts only IDs belonging to that exact order (including its direct session-change order) and current session (including a festival pass covering it). A mixed-order, wrong-session or cross-tenant selection is rejected before any scan is written.
+ 
+Each selected ticket runs through the same admission decision as an individual scan. The transaction locks ticket rows in stable ID order; outcomes and audit rows remain per ticket. Repeating a request returns `already_admitted` for tickets already entered. The API returns no buyer PII to gate staff. Online only; offline manifest and ALK1 protocol are unchanged. This PR is backend-only: the Scanner UI must add a clear “Groupe complet / billets sélectionnés” confirmation before this is usable by staff.
