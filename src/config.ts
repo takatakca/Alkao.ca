@@ -17,6 +17,8 @@ export const EnvSchema = z.object({
   ALKAO_OPERATIONAL_API_ENABLED: boolFlag,
   /** Run 80: public buyer/recipient transfer APIs. Off even when Ticketing is enabled. */
   ALKAO_TRANSFER_API_ENABLED: boolFlag,
+  /** Owner-only switch for reserved FIFO waitlist offers. Off by default until SMTP and LIVE are approved. */
+  ALKAO_WAITLIST_OFFERS_ENABLED: boolFlag,
   /** TAKATAK control-contract HMAC keys: "kid1:secret1,kid2:secret2" (rotation by key id). */
   ALKAO_CONTROL_KEYS: z.string().optional(),
   /** Supabase Auth: JWKS URL (asymmetric signing keys) or legacy HS256 JWT secret. */
@@ -65,6 +67,7 @@ export interface Config {
   databaseUrl: string;
   operationalApiEnabled: boolean;
   transferApiEnabled: boolean;
+  waitlistOffersEnabled: boolean;
   controlKeys: Map<string, string>;
   jwt: { jwksUrl?: string; secret?: string; issuer?: string };
   holdTtlSeconds: number;
@@ -137,6 +140,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: e.DATABASE_URL,
     operationalApiEnabled: e.ALKAO_OPERATIONAL_API_ENABLED,
     transferApiEnabled: e.ALKAO_TRANSFER_API_ENABLED,
+    waitlistOffersEnabled: e.ALKAO_WAITLIST_OFFERS_ENABLED,
     controlKeys: parseControlKeys(e.ALKAO_CONTROL_KEYS),
     jwt: {
       ...(e.SUPABASE_JWKS_URL ? { jwksUrl: e.SUPABASE_JWKS_URL } : {}),
