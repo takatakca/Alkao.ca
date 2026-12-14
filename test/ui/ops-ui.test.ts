@@ -331,19 +331,23 @@ describe("ALKAO Operations app", () => {
     expect(await found.getByRole("button", { name: "Faire entrer tout le groupe (3)" }).isVisible()).toBe(true);
 
     await found.getByRole("checkbox").first().check();
-    const firstDialog = page.waitForEvent("dialog");
+    const firstDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    }));
     await found.getByRole("button", { name: "Faire entrer la sélection (1)" }).click();
-    const firstConfirm = await firstDialog;
-    expect(firstConfirm.message()).toContain("1 billet");
-    await firstConfirm.accept();
+    expect(await firstDialog).toContain("1 billet");
     await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("1 admis · 0 déjà entré · 0 refusé").waitFor();
     expect(await found.getByRole("checkbox").count()).toBe(2);
 
-    const restDialog = page.waitForEvent("dialog");
+    const restDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    }));
     await found.getByRole("button", { name: "Faire entrer tout le groupe (2)" }).click();
-    const restConfirm = await restDialog;
-    expect(restConfirm.message()).toContain("2 billets");
-    await restConfirm.accept();
+    expect(await restDialog).toContain("2 billets");
     await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("2 admis · 0 déjà entré · 0 refusé").waitFor();
     await expect.poll(async () => (await db.pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM public.ticketing_scans
