@@ -1,45 +1,34 @@
-## Finalisation checkpoint — 2026-12-10 01:24 EST
+## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
-1. **Certified:** code head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS, 115/115 files and 820/820 tests.
-2. **Certified:** docs head `974e0ddb1724b3ff190a4be92b86298cee1336c7`, CI #48451580257 COMPLETED/SUCCESS.
-3. **Owner gate:** PR #128 remains open/draft/unmerged for Matt's approval. No merge or deployment.
-4. **Not LIVE:** no Coolify, production database, migration, SMTP/SMS, Stripe/payment or deployment action.
-5. **Still blocked:** #119/#123 DB restore/cutover/health; #124 approved isolated restore archive; #121 signed commission/identity; #126 SMTP owner approval; #127 seating owner review; first-sale proof. Broader Eventbrite parity items remain backlog.
-6. Next: await Matt's explicit PR approval and owner/operator execution of the separately gated production tasks.
+**Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
-## Run 116 — PR #128 certified; awaiting Matt — 2026-12-09 19:25 EST
+- Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
+- Le nouveau Live #49091733606 a échoué sur le SHA applicatif `19a3c70...` : le script de surveillance a reçu `/health = HTTP 503`, « aucun conteneur ALKAO en service ». La vérification Web directe de /health, /health/ready et de la racine n'est pas accessible dans cet environnement. Le dernier Live historique réussi #48988215194 servait l'ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`; il ne certifie pas le HEAD courant.
+- Deploy #49084011403 échoue à l'étape « Ask Coolify to deploy main »; le job Verify est SKIPPED. Les notes de release et le ticket #119 indiquent que les secrets GitHub Actions `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents/vides. Intervention de Matt requise dans GitHub/Coolify, sans partager les secrets.
+- #123 : transfert réel Supabase → PostgreSQL privé Coolify non prouvé. La base source Supabase est partagée avec FLEXS; aucune réinitialisation de mot de passe. La base cible `alkao-postgres` et sa sauvegarde quotidienne sont seulement rapportées dans les notes antérieures, non revalidées. Aucun restore/cutover réel; ne pas exécuter de migration sur la source.
+- Deux migrations restent absentes de la source : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. À appliquer sur la cible uniquement après sauvegarde/restauration validée et autorisation.
+- Havana existe déjà (Client/Brand/entitlement actifs); ne pas recréer. Snapshot du 13 décembre : commission persistée 3 % vs 0 % demandé (#121), un owner actif, `show_on_alkao=false`, seul événement Halloween 2026 en brouillon avec dates passées, 0 compte Stripe, 0 commande, 0 billet. Pas de programmation 2027 approuvée.
+- Restent : secrets de déploiement et rétablissement Coolify par Matt; sauvegarde/restore/copie PostgreSQL et preuve readiness; SMTP TLS configuré par Matt (aucun envoi ici); Stripe plateforme + Connect/webhook; décision commission et rattachement administrateur via contrôle signé; validation TPS/TVQ; événement 2027 approuvé/publié; recette réelle de vente/billet/QR/scan/remboursement et preuve terrain avec autorisations.
 
-1. **Done:** exact head `57a2431abe61f881db238c0a47eaca88c093a719`, CI #48439060049 SUCCESS; all checks passed; Vitest 115/115 files and 820/820 tests passed.
-2. **Done:** paid-order acceptance precondition/transition coverage; Chromium secure offer-link resume and decline; `/ops` waitlist-history UI test; tenant-isolation history test; previous FIFO concurrency/idempotency, retention, erasure and RLS coverage retained.
-3. **Done:** branch reconciled with main (`81 ahead / 0 behind`; merge-base equals main `720e823b35b15dee5749ec343c0d765a8719e9fd`).
-4. **Owner gate:** PR #128 stays open, draft and unmerged for Matt's review/approval. Do not merge, deploy or mark ready without explicit approval.
-5. **No LIVE action:** no Coolify, production DB migration/restore, SMTP/SMS send, Stripe/payment call or production change. Waitlist email flags remain default-off pending approved SMTP.
-6. Next: Matt reviews PR #128. Separate P0 #119/#123 database restore/cutover and production readiness remain owner/operator tasks; green CI is not live certification.
+**Prochaine étape sûre :** Matt configure les secrets de déploiement dans GitHub et corrige l'application Coolify/DB selon #119/#123; ensuite vérifier Deploy + Verify, /health (SHA exact), /health/ready (database up/schema current), puis reprise des gates dans `docs/PREMIERE_VENTE.md`. Ne jamais réinitialiser le mot de passe Supabase partagé, ne jamais lancer d'achat ou de courriel.
+
+Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit/76f00be0519a731157509a82ef9d7d8ff0776f72), [CI #49102878763](https://github.com/takatakca/Alkao.ca/actions/runs/49102878763), [Package #49102878744](https://github.com/takatakca/Alkao.ca/actions/runs/49102878744), [Deploy #49084011403](https://github.com/takatakca/Alkao.ca/actions/runs/49084011403), [Live #49091733606](https://github.com/takatakca/Alkao.ca/actions/runs/49091733606), [#119](https://github.com/takatakca/Alkao.ca/issues/119), [#123](https://github.com/takatakca/Alkao.ca/issues/123), [#121](https://github.com/takatakca/Alkao.ca/issues/121).
+
+— ChatGPT, reprise du 13 décembre 2026.
+
+---
 
 # ALKAO — Task queue (priority ordered)
 
-## Run 116 continuation — 2026-12-09 14:02 EST
+## Checkpoint 2026-12-11 — SMTP-only, tranche autonome
 
-1. Keep PR #128 open/unmerged. Re-run the full CI after the documentation checkpoint commit and verify the exact final SHA is green.
-2. Complete explicit paid-order acceptance transition/race coverage and deeper /ops waitlist history UI review; then update issue #120 with evidence.
-3. No SMTP, SMS, payment LIVE, migration LIVE, Coolify or production action. Both waitlist email modes remain disabled pending owner-approved SMTP.
-4. P0 #119/#123, PostgreSQL cutover/restore and first-sale checks remain Matt/operator-only.
+1. **P0 agent, issue #122 / PR #126:** branche canonique `claude/alkao-run114-smtp`, réconciliée avec `main=720e823b...`. CI précédente 810/810 verte; les derniers correctifs resserrent idempotence, erreurs SMTP et guides actifs. Aucun courriel réel.
+2. **P0 owner/operator, #119/#123:** ne pas basculer DATABASE_URL/SOURCE_DATABASE_URL, workers ou API sans autorisation explicite de Matt. La base PostgreSQL dédiée créée ne vaut pas preuve de cutover.
+3. **P0 owner:** secrets SMTP uniquement dans Coolify. Premier envoi externe seulement après autorisation explicite par item.
+4. **LIVE connu:** run #179 du 11 décembre 00:59 EST a échantillonné `/health` 200 build `720e823b...`, `/health/ready` 200 database up/schema current et accueil 200. Cela ne prouve ni l'hôte PostgreSQL actif ni l'uptime continu.
+5. Les mentions de l'ancien fournisseur plus bas sont historiques. Pour l'exploitation actuelle, `docs/PREMIERE_VENTE.md` et ce checkpoint font foi.
 
-## Run 116 continuation — 2026-12-09 13:45 EST
-
-1. Trigger and certify fresh CI on the latest PR #128 head after merging current main; inspect every job and full failure logs. The old #48065894258 is not valid proof for current code.
-2. Fix any remaining typecheck, migration, RLS, API, browser, accessibility or test failures. Do not weaken existing security or regression assertions.
-3. Complete secure offer deep-link checkout, payment acceptance race, concurrent release/decline/withdraw, tenant isolation, retention/erasure and deeper /ops history E2E. Re-run full CI until green.
-4. Keep PR #128 open and unmerged; return it to draft after CI trigger if possible. No SMTP, SMS, payment, migration, deployment, Coolify or production work. Both waitlist email flags remain off until owner-approved SMTP.
-5. P0 #119/#123, PostgreSQL cutover/restore, and first-sale checks remain Matt/operator-only.
-
-## Run 116 continuation (2026-12-08)
-
-1. Certify current PR #128 CI #48065241829 on code head `c9e7f52025813aede20a715210bf1262d3598cfb`; current static checks pass, full test suite pending.
-2. Fix any CI failures; add simultaneous release/accept/decline tests, tenant isolation, erasure/retention and secure deep-link E2E; finish the operations waitlist history UI.
-3. Keep both waitlist email paths disabled until owner-approved SMTP. No live sends or payment calls.
-4. Keep PR #127 and PR #128 draft/open/unmerged until Matt approves. Resolve P0 #119 only with Matt + Coolify operator and verified backup.
-
+Signature : ChatGPT — 2026-12-11 14:39 EST.
 
 ## Run 113b — then the first live sale (2026-12-06)
 
@@ -54,7 +43,7 @@ Signature : Claude (Claude Code, session cloud), 2026-12-06.
 1. **P0 operator, issue #119:** existing Coolify ALKAO app: update current `DATABASE_URL` securely, health check `/health/container`, redeploy main. Do not touch shared FLEXS settings or create a new billable Supabase project. Verify SHA and readiness.
 2. **P0 operator:** populate GitHub Actions `COOLIFY_WEBHOOK` (one HTTPS resource UUID, no tag) and `COOLIFY_TOKEN` (deploy permission). New `scripts/coolify-deploy-guard.mjs` validates before sending bearer token and checks the deployment UUID after 2xx.
 3. **P0 with backup:** read-only Supabase verification found 48 applied migrations vs 49 source files. Apply only pending `20261205000100_alkao_voucher_snapshot.sql` to the confirmed ALKAO database after backup, through the documented migration path. Confirm `schema=current`.
-4. **P1 commerce owner:** configure Stripe live Connect and webhook, Resend, Havana merchant Stripe onboarding, TPS/TVQ validation and publish a future real event; test $1 order, refund and scanner before announcing launch. No fake live readiness.
+4. **P1 commerce owner:** configure Stripe live Connect and webhook, SMTP TLS credentials, Havana merchant Stripe onboarding, TPS/TVQ validation and publish a future real event; test $1 order, refund and scanner before announcing launch. No fake live readiness.
 5. **P1 agent, independent:** finish newest CI/Package for source `768283a1`, update release handoff; then continue issue #109 NEED: secure voucher counter-code acceptance, merchant checks or related scoped tests, no enabling of live payments.
 
 Historical issue #84 is closed. Current outage is issue #119. Latest confirmed pre-change main `5f3481d` had green CI but Deploy failed because secrets were empty. Do not auto-retry the same failing POST without a configuration change.
@@ -64,7 +53,7 @@ Historical issue #84 is closed. Current outage is issue #119. Latest confirmed p
 
 Suivre `docs/PREMIERE_VENTE.md`, dans l'ordre. Les étapes du propriétaire d'abord :
 1. Coolify → ALKAO : mot de passe actuel dans `DATABASE_URL`, contrôle de santé `/health/container`, Redeploy. L'agent vérifie avec le workflow Live.
-2. Secrets `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` ; clés Stripe live et webhook Connect ; clé Resend ; Stripe de Havana dans /ops.
+2. Secrets `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` ; clés Stripe live et webhook Connect ; identifiants SMTP TLS ; Stripe de Havana dans /ops.
 3. Comptable : TPS/TVQ. Décision : base partagée avec FLEXS.
 4. Test d'acceptation à 1 $ et essai aux portes (étapes 9 et 10), vérifiés par l'agent dans la base et Stripe.
 5. Prochain événement Havana publié, « Afficher sur ALKAO ».

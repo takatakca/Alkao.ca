@@ -20,7 +20,7 @@ import { sweepExpiredHolds } from "./sweeper.js";
  * lock lets one pass work at a time. Each step is safe to repeat anyway.
  */
 export interface CronDeps {
-  /** Without it (no Resend settings), emails wait in the queue. */
+  /** Without it (no SMTP settings, Run 114), emails wait in the queue. */
   email: DeliveryConfig | null;
   /** Without it (no Stripe keys), cancellations wait. */
   payments: PaymentsService | null;

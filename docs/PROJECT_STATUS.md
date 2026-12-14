@@ -1,40 +1,35 @@
-## Finalisation checkpoint — 2026-12-10 01:24 EST
+## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
-- Freshly verified docs-head CI #48451580257: **COMPLETED / SUCCESS** on documentation head `974e0ddb1724b3ff190a4be92b86298cee1336c7`.
-- Code certification remains CI #48439060049 **SUCCESS** on exact code head `57a2431abe61f881db238c0a47eaca88c093a719`: 115/115 test files, 820/820 tests.
-- PR #128 remains OPEN, DRAFT and UNMERGED for Matt's approval. No merge/deploy/live action has been performed.
-- Project-level completion is still blocked by owner/operator work: PostgreSQL/Coolify backup-restore-cutover and health (#119/#123); approved ALKAO-only archive and isolated restore (#124); signed commission/identity decision (#121); SMTP credentials and explicitly approved send (#126); owner review of seating PR #127; first paid sale/ticket/scan evidence. The broader Eventbrite parity backlog is not part of the certified #128 code scope.
-- No production write, migration, Coolify operation, SMTP/SMS, Stripe/payment or deployment was performed. Green CI is source certification only.
+**Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
-## Run 116 final CI certification — 2026-12-09 19:25 EST
+- Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
+- Le nouveau Live #49091733606 a échoué sur le SHA applicatif `19a3c70...` : le script de surveillance a reçu `/health = HTTP 503`, « aucun conteneur ALKAO en service ». La vérification Web directe de /health, /health/ready et de la racine n'est pas accessible dans cet environnement. Le dernier Live historique réussi #48988215194 servait l'ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`; il ne certifie pas le HEAD courant.
+- Deploy #49084011403 échoue à l'étape « Ask Coolify to deploy main »; le job Verify est SKIPPED. Les notes de release et le ticket #119 indiquent que les secrets GitHub Actions `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents/vides. Intervention de Matt requise dans GitHub/Coolify, sans partager les secrets.
+- #123 : transfert réel Supabase → PostgreSQL privé Coolify non prouvé. La base source Supabase est partagée avec FLEXS; aucune réinitialisation de mot de passe. La base cible `alkao-postgres` et sa sauvegarde quotidienne sont seulement rapportées dans les notes antérieures, non revalidées. Aucun restore/cutover réel; ne pas exécuter de migration sur la source.
+- Deux migrations restent absentes de la source : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. À appliquer sur la cible uniquement après sauvegarde/restauration validée et autorisation.
+- Havana existe déjà (Client/Brand/entitlement actifs); ne pas recréer. Snapshot du 13 décembre : commission persistée 3 % vs 0 % demandé (#121), un owner actif, `show_on_alkao=false`, seul événement Halloween 2026 en brouillon avec dates passées, 0 compte Stripe, 0 commande, 0 billet. Pas de programmation 2027 approuvée.
+- Restent : secrets de déploiement et rétablissement Coolify par Matt; sauvegarde/restore/copie PostgreSQL et preuve readiness; SMTP TLS configuré par Matt (aucun envoi ici); Stripe plateforme + Connect/webhook; décision commission et rattachement administrateur via contrôle signé; validation TPS/TVQ; événement 2027 approuvé/publié; recette réelle de vente/billet/QR/scan/remboursement et preuve terrain avec autorisations.
 
-- Exact tested head: `57a2431abe61f881db238c0a47eaca88c093a719`; GitHub Actions CI #48439060049 **SUCCESS**.
-- All workflow steps passed: `npm ci`, Chromium install, `npm run typecheck`, `npm run check:migrations`, `npm run check:secrets`, Docker/Halloween catalog check, and full `npm test`.
-- Vitest: **115/115 files, 820/820 tests passed**, 123.45 s. This certifies the final code head including the additional payment acceptance, secure offer-link/decline browser and operations-history UI tests.
-- Waitlist delivery: FIFO reservation offers use existing holds; secure tenant-scoped offer links resume holds and prefill buyer email; explicit decline releases the reserved hold; successful payment transitions the offer and waitlist to accepted. The test confirms the order remains `pending_payment` and the offer remains offered until payment.
-- Operations history: event-scoped history endpoint and `/ops` table expose ticket type, quantity, state and offer/resolution times, not attendee email. Chromium verifies the UI; API tests verify tenant separation.
-- Other regression coverage includes concurrent FIFO workers/retry idempotency, concurrent decline, cross-tenant denial, retention/erasure, and RLS server-only offer table.
-- Branch reconciliation: compare `main...taktak/waitlist-reoffer-120` reports **81 ahead, 0 behind**; merge base equals main tip `720e823b35b15dee5749ec343c0d765a8719e9fd`. No main commits are missing from the PR branch.
-- PR #128 remains **open, draft, mergeable and unmerged**, awaiting Matt's review/approval. No merge or deployment was performed.
-- No live database migration, Coolify action, SMTP send, SMS, Stripe/payment call, or production change. Waitlist email flags remain default-off pending owner-approved SMTP. This is source/CI certification, not production/live certification.
+**Prochaine étape sûre :** Matt configure les secrets de déploiement dans GitHub et corrige l'application Coolify/DB selon #119/#123; ensuite vérifier Deploy + Verify, /health (SHA exact), /health/ready (database up/schema current), puis reprise des gates dans `docs/PREMIERE_VENTE.md`. Ne jamais réinitialiser le mot de passe Supabase partagé, ne jamais lancer d'achat ou de courriel.
+
+Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit/76f00be0519a731157509a82ef9d7d8ff0776f72), [CI #49102878763](https://github.com/takatakca/Alkao.ca/actions/runs/49102878763), [Package #49102878744](https://github.com/takatakca/Alkao.ca/actions/runs/49102878744), [Deploy #49084011403](https://github.com/takatakca/Alkao.ca/actions/runs/49084011403), [Live #49091733606](https://github.com/takatakca/Alkao.ca/actions/runs/49091733606), [#119](https://github.com/takatakca/Alkao.ca/issues/119), [#123](https://github.com/takatakca/Alkao.ca/issues/123), [#121](https://github.com/takatakca/Alkao.ca/issues/121).
+
+— ChatGPT, reprise du 13 décembre 2026.
+
+---
 
 # ALKAO — Project status
 
-## Run 116 continuation — 2026-12-09 14:02 EST — CI green
+## SMTP canonical branch — 2026-12-11 14:39 EST
 
-- Exact tested head 1c1a9627ca948da4e4ed069da387e21e16cc165a; CI #48380210687 SUCCESS. npm ci, Chromium, typecheck, migration check, secret check, Docker/catalog check all green; Vitest 115/115 files and 816/816 tests passed in 137.64s.
-- Fixes: text token hashes use hex; ticketing_access_tokens bytea uses a 32-byte Buffer; secure offer link resumes hold and returns buyer email. RLS coverage lists ticketing_waitlist_offers as server-only.
-- Added concurrent FIFO offer/retry idempotency, concurrent decline, cross-tenant denial, 30-day retention/purge and buyer-erasure tests. Buyer erasure releases active offer holds and removes same-Brand waitlist/offer/access-token data.
-- PR #128 remains open/unmerged. This note is a docs-only commit after tested head; final certification requires a fresh green CI on the resulting documentation commit.
-- Still outstanding: paid-order acceptance race test and deeper /ops history UI review. No SMTP, production, Coolify, payments, migrations LIVE or deployment. P0/LIVE reserved for Matt/operator.
+- Fresh main remains `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #130: OPEN, mergeable, non-draft, head `ab7fa0e...`, CI #454 SUCCESS; notes-only migration checkpoint.
+- PR #126 is the canonical SMTP implementation, not duplicate PR #134. Before today's refinements it was reconciled at `732ce320...` with CI 810/810 green. Today it gained: final SMTP error classification (4xx/network retry; 5xx/auth/config/envelope/message stop), cleanup of active operator guides, and provider-neutral comments/security labels. No real send or secret.
+- PR #134 also had green CI but is a duplicate implementation and must not become the production path; it will be closed in favor of #126 once #126's new exact-head CI is green.
+- LIVE proof unchanged: scheduled run #179 sampled health/ready/home 200 on build `720e823b...`; sustained uptime and runtime PostgreSQL host are not certified.
+- No merge, deployment, Coolify variable change, DB cutover, payment, purchase, reset, disconnect, or external message is authorized/performed in this checkpoint.
 
-## Run 116 continuation — 2026-12-09 13:45 EST
-
-- PR #128 branch taktak/waitlist-reoffer-120 now includes fixes for PostgreSQL text token hashes: the Node digest Buffer is hex-encoded for the three text-hash comparisons (waitlist withdrawal, offer deep-link lookup, offer decline); ticketing_access_tokens bytea hashes stay Buffer.
-- test/db/rls.test.ts now includes ticketing_waitlist_offers: none (server-only). New tests exercise four concurrent offer workers and retry idempotency, simultaneous decline (one 204, one 409), cross-tenant denial, 30-day offer/token/PII retention and buyer anonymization of same-Brand waitlist entries without deleting another tenant's data.
-- offerWaitlists now expires outstanding offers when sessions start/cancel/close and purges waitlist personal data, offer rows and hold bearer tokens after 30 days; buyer anonymization removes matching waitlist data and releases active reserved holds.
-- Main 720e823b35b15dee5749ec343c0d765a8719e9fd was merged into the branch; PR stays open/unmerged. No CI for the latest code head is yet visible. Certification is pending; no claim of green tests.
-- No production, Coolify, secrets, live migrations, payment or outbound messages. Email flags remain off. P0 #119/#123 and all LIVE work remain with Matt/operator.
+Signature: ChatGPT — 2026-12-11 14:39 EST.
 
 ## Benchmark Eventbrite — 2026-12-09
 
@@ -60,6 +55,15 @@ Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by 
 - Next: inspect CI on `96830b6`; resolve all tests, concurrency/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, operations history; reconcile/rebase branches against latest main; owner approval before merging.
 
 # ALKAO — Project status
+
+## Run 114 — courriel par SMTP seulement (2026-12-06)
+
+Directive du propriétaire du 6 décembre (issue #122) : ALKAO envoie ses courriels par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés.
+- Le propriétaire met les réglages `SMTP_*` dans Coolify (`docs/PREMIERE_VENTE.md`, étape 5).
+- Aucun courriel réel n'a été envoyé : les tests parlent à un serveur SMTP local.
+- Les rebonds ne sont plus retirés automatiquement. Le personnel arrête une adresse à la main (/ops → Clients → « Désabonner des courriels »).
+
+Signature : Claude (Claude Code, session cloud), 2026-12-06.
 
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 

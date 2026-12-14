@@ -45,6 +45,7 @@ interface DueRow extends LookRow {
   event_id: string;
   kind: "order_tickets" | "exchange_tickets" | "session_cancelled" | "refund" | "reminder" | "session_changed" | "voucher_expiry";
   attempts: number;
+  delivery_generation: number;
   created_at: Date;
   reference: string;
   order_status: string;
@@ -93,7 +94,7 @@ export async function deliverTicketEmails(db: Db, cfg: DeliveryConfig, now = new
   for (let i = 0; i < limit; i++) {
     const outcome = await withTransaction(db, async (tx) => {
       const { rows } = await tx.query<DueRow>(
-        `SELECT x.id, x.client_id, x.brand_id, x.order_id, x.kind, x.attempts, x.created_at,
+        `SELECT x.id, x.client_id, x.brand_id, x.order_id, x.kind, x.attempts, x.delivery_generation, x.created_at,
                 o.reference, o.status AS order_status, b.email, b.full_name, b.language, br.name AS brand_name,
                 ${APPEARANCE_COLUMNS}, e.image_url AS event_image_url,
                 e.title AS event_title, e.id AS event_id, s.starts_at, e.voucher, s.ends_at AS session_ends_at, v.name AS venue_name, v.city, v.timezone,
@@ -140,7 +141,7 @@ export async function deliverTicketEmails(db: Db, cfg: DeliveryConfig, now = new
       if (row.buyer_anonymized) return skip("buyer_anonymized");
       const send = async (content: Omit<EmailMessage, "to" | "idempotencyKey">) => {
         try {
-          const messageId = await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-email-${row.id}-${row.attempts}` });
+          const messageId = await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-email-${row.id}-${row.delivery_generation}` });
           await tx.query(
             `UPDATE public.ticketing_email_outbox
              SET status = 'sent', sent_at = $2, attempts = attempts + 1, provider_message_id = $3, last_error = NULL WHERE id = $1`,

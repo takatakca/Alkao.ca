@@ -65,7 +65,7 @@ export async function deliverSignupConfirmations(db: Db, cfg: SignupDeliveryConf
         look: { ...appearanceOf(row), websiteUrl: null, supportEmail: null, supportPhone: null, addressLine: null },
       });
       try {
-        const messageId = await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-signup-${row.id}-${row.attempts}` });
+        const messageId = await cfg.sender.send({ ...content, to: row.email, idempotencyKey: `alkao-signup-${row.id}` });
         await tx.query(
           `UPDATE public.ticketing_newsletter_signups SET email_status = 'sent', sent_at = $2, attempts = attempts + 1, provider_message_id = $3, last_error = NULL WHERE id = $1`,
           [row.id, now, messageId],

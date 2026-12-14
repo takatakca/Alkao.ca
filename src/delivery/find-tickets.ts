@@ -33,7 +33,7 @@ export async function resendTicketsToBuyer(db: Db, s: TenantScope, email: string
       await withTransaction(db, (tx) => requestTicketsEmail(tx, s, r.id, { type: "public", id: null }));
       queued++;
     } catch (error) {
-      // Resend limit reached, or the order changed meanwhile: skip it, say nothing.
+      // Re-send request limit reached, or the order changed meanwhile: skip it, say nothing.
       if (!(error instanceof DomainError)) throw error;
     }
   }
