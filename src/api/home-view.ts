@@ -613,7 +613,7 @@ export function clientWords(t: Words) {
     recent: t.recentTitle, addDate: t.addDateToCalendar("{d}"), directionsTo: t.directionsTo("{p}"),
     accessibilityTitle: t.accessibilityTitle,
     follow: t.follow("{b}"), followLead: t.followLead("{b}"), followNote: t.followNote("{b}"), followDone: t.followDone("{b}"),
-    followInvalid: t.followInvalid, followBusy: t.followBusy, followError: t.followError,
+    followInvalid: t.followInvalid, followBusy: t.followBusy, followError: t.followError, followConsent: t.followConsent,
     zoom: t.zoom,
   };
 }
