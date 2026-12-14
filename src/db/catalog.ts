@@ -399,7 +399,7 @@ export function decodePublicEventsPageCursor(value: string, scope: TenantScope):
     if (!parsed || typeof parsed !== "object") return null;
     const cursor = parsed as Record<string, unknown>;
     if (cursor.v !== 1 || cursor.clientId !== scope.clientId || cursor.brandId !== scope.brandId) return null;
-    if (typeof cursor.title !== "string" || cursor.title.length < 1 || cursor.title.length > 200 || !isUuid(cursor.id)) return null;
+    if (typeof cursor.title !== "string" || cursor.title.length < 1 || cursor.title.length > 200 || cursor.title.includes("\u0000") || !isUuid(cursor.id)) return null;
     return { title: cursor.title, id: cursor.id.toLowerCase() };
   } catch {
     return null;
