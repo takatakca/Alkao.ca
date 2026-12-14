@@ -1706,6 +1706,8 @@ function Scanner({ api, base }) {
   const [prep, setPrep] = useState(null);
   const [reference, setReference] = useState("");
   const [found, setFound] = useState(null);
+  const [groupSelection, setGroupSelection] = useState([]);
+  const [groupResult, setGroupResult] = useState(null);
   const [sound, setSound] = useState(soundWanted);
   // One FIFO per scanner instance. Sync, scan and exit must never read and
   // subsequently overwrite different snapshots of the same local admission log.
@@ -1839,14 +1841,41 @@ function Scanner({ api, base }) {
   // Run 22: no QR code (phone dead, code unreadable): find the order by its reference.
   const lookup = (ref) => api(`${base}/sessions/${sessionId}/lookup?reference=${encodeURIComponent(ref)}`).then((r) => r.order);
   const findOrder = async (e) => {
-    e.preventDefault(); setError(null); setFound(null);
+    e.preventDefault(); setError(null); setFound(null); setGroupSelection([]); setGroupResult(null);
     try { setFound(await lookup(reference.trim())); } catch (err) { setError(err); }
   };
   const admitTicket = (ticketId) => async () => {
-    setError(null);
+    setError(null); setGroupSelection([]); setGroupResult(null);
     try {
       setLast((await api(`${base}/scanner/admit`, { method: "POST", body: { sessionId, ticketId, deviceId } })).scan);
       refreshAttendance(); setFound(await lookup(found.reference));
+    } catch (err) { setError(err); }
+  };
+  const pendingGroup = found?.tickets?.filter((ticket) => ticket.status === "valid" && !ticket.admittedAt) ?? [];
+  const toggleGroupTicket = (ticketId) => setGroupSelection((ids) =>
+    ids.includes(ticketId) ? ids.filter((id) => id !== ticketId) : [...ids, ticketId]
+  );
+  const admitGroup = async (ticketIds, mode) => {
+    if (!found || ticketIds.length === 0) return;
+    const count = ticketIds.length;
+    const wording = mode === "all" ? "tout le groupe restant" : "la sélection";
+    if (!globalThis.confirm(`Faire entrer ${wording} (${count} billet${count > 1 ? "s" : ""}) pour ${found.reference} ?`)) return;
+    setError(null); setGroupResult(null);
+    try {
+      const result = (await api(`${base}/scanner/admit-group`, {
+        method: "POST",
+        body: { sessionId, reference: found.reference, ticketIds, deviceId },
+      })).group;
+      const counts = result.scans.reduce((acc, item) => {
+        if (item.scan.result === "admitted") acc.admitted += 1;
+        else if (item.scan.result === "already_admitted") acc.already += 1;
+        else acc.refused += 1;
+        return acc;
+      }, { admitted: 0, already: 0, refused: 0 });
+      setGroupResult(counts);
+      setGroupSelection([]);
+      refreshAttendance();
+      setFound(await lookup(found.reference));
     } catch (err) { setError(err); }
   };
 
@@ -1871,9 +1900,9 @@ function Scanner({ api, base }) {
   return html`<h1>Scanner</h1>
     ${error && html`<${Failure} error=${error} />`}
     <div class="inline card row">
-      <label>Événement<select value=${eventId} onChange=${(e) => { setEventId(e.target.value); setSessionId(""); setManifest(null); setFound(null); setReference(""); }}>
+      <label>Événement<select value=${eventId} onChange=${(e) => { setEventId(e.target.value); setSessionId(""); setManifest(null); setFound(null); setReference(""); setGroupSelection([]); setGroupResult(null); }}>
         <option value="">—</option>${(events.data?.events ?? []).map((ev) => html`<option value=${ev.id}>${ev.title}</option>`)}</select></label>
-      <label>Séance<select value=${sessionId} onChange=${(e) => { setSessionId(e.target.value); setFound(null); setReference(""); }}>
+      <label>Séance<select value=${sessionId} onChange=${(e) => { setSessionId(e.target.value); setFound(null); setReference(""); setGroupSelection([]); setGroupResult(null); }}>
         <option value="">—</option>${sessions.map((s) => html`<option value=${s.id}>${when(s.startsAt)}</option>`)}</select></label>
       ${manifest && html`<span class="muted">Portes : ${when(manifest.session.admission.opensAt)} → ${when(manifest.session.admission.closesAt)} · ${manifest.credentials.length} à entrer · ${manifest.admitted.length} entrés</span>`}
     </div>
@@ -1930,9 +1959,21 @@ function Scanner({ api, base }) {
         ${found.otherSessions.length > 0 && html`<div class="alert warn">Billets aussi pour : ${found.otherSessions.map((x) => when(x.startsAt)).join(", ")}</div>`}
         ${found.options?.length > 0 && html`<p><strong>Options :</strong> ${optionsText(found.options)}</p>`}
         ${found.tickets.length === 0 ? html`<p class="muted">Aucun billet de cette commande pour cette séance.</p>` : html`
+        ${pendingGroup.length > 1 && html`<div class="row" aria-label="Admission groupée">
+          <strong>Admission groupée</strong>
+          ${groupSelection.length > 0 && html`<button type="button" class="secondary" onClick=${() => admitGroup(groupSelection, "selection")}>Faire entrer la sélection (${groupSelection.length})</button>`}
+          <button type="button" onClick=${() => admitGroup(pendingGroup.map((ticket) => ticket.id), "all")}>Faire entrer tout le groupe (${pendingGroup.length})</button>
+        </div>`}
+        ${groupResult && html`<p role="status" aria-label="Résultat admission groupée" class=${groupResult.refused ? "alert warn" : "badge ok"}>
+          ${groupResult.admitted} admis · ${groupResult.already} déjà entré · ${groupResult.refused} refusé
+        </p>`}
         <table><thead><tr><th>Billet</th><th>Statut</th><th></th></tr></thead>
           <tbody>${found.tickets.map((k) => html`<tr><td>${k.ticketTypeName}</td><td><${Badge} status=${k.status} /></td>
-            <td>${k.admittedAt ? `Entré le ${when(k.admittedAt)}` : k.status === "valid" ? html`<button onClick=${admitTicket(k.id)}>Faire entrer</button>` : ""}</td></tr>`)}</tbody></table>`}
+            <td>${k.admittedAt ? `Entré le ${when(k.admittedAt)}` : k.status === "valid" ? html`
+              <span class="row">
+                <label class="check"><input type="checkbox" aria-label=${`Sélectionner ${k.ticketTypeName} (${k.id.slice(0, 8)})`} checked=${groupSelection.includes(k.id)} onChange=${() => toggleGroupTicket(k.id)} /> Sélectionner</label>
+                <button onClick=${admitTicket(k.id)}>Faire entrer</button>
+              </span>` : ""}</td></tr>`)}</tbody></table>`}
       </div>`}`}`}`;
 }
 
