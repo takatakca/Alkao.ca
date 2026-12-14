@@ -93,21 +93,28 @@ describe("group check-in without exposing buyer data", () => {
     const order = await tonight(t, "groupe-porte@example.com");
     const first = await admitGroup(t, order.sessionId, order.reference, order.ticketIds);
     expect(first.status).toBe(200);
-    expect(first.body.group.scans).toHaveLength(3);
-    expect(first.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(["admitted", "admitted", "admitted"]);
+    expect(first.body.group.scans).toHaveLength(order.ticketIds.length);
+    expect(first.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(
+      Array(order.ticketIds.length).fill("admitted"),
+    );
 
     const replay = await admitGroup(t, order.sessionId, order.reference, order.ticketIds);
-    expect(replay.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(["already_admitted", "already_admitted", "already_admitted"]);
+    expect(replay.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(
+      Array(order.ticketIds.length).fill("already_admitted"),
+    );
     const { rows } = await db.pool.query(
       `SELECT result, count(*)::int AS n FROM public.ticketing_scans WHERE session_id = $1 GROUP BY result ORDER BY result`,
       [order.sessionId],
     );
-    expect(rows).toEqual([{ result: "admitted", n: 3 }, { result: "already_admitted", n: 3 }]);
+    expect(rows).toEqual([
+      { result: "admitted", n: order.ticketIds.length },
+      { result: "already_admitted", n: order.ticketIds.length },
+    ]);
     const { rows: audits } = await db.pool.query(
       `SELECT count(*)::int AS n FROM public.ticketing_audit_log WHERE action = 'scan.manual_admission' AND entity_id = ANY($1::text[])`,
       [order.ticketIds],
     );
-    expect(audits[0]!.n).toBe(3);
+    expect(audits[0]!.n).toBe(order.ticketIds.length);
   });
 
   it("rejects a ticket from another order or session before admitting any selected ticket", async () => {
