@@ -37,73 +37,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: TEMP read-only Havana live probe
-        if: github.event_name == 'pull_request'
-        env:
-          EXPECTED_PROMO_MAIN: 0a9127a4f260a1467aa0c143f7300c852f5a5e3c
-          EXPECTED_ALKAO_MAIN: a36f9ff0d7d7ba5008de07dbf4cf05b204f55814
-        run: |
-          node --input-type=module <<'NODE'
-          const urls = [
-            "https://promohavana.ca/api/site/v1/health",
-            "https://www.promohavana.ca/api/site/v1/health",
-            "https://promohavana.ca/",
-            "https://www.promohavana.ca/",
-            "https://promohavana.ca/billets",
-            "https://billets.promohavana.ca/health/ready",
-            "https://alkao.ca/health",
-            "https://alkao.ca/health/ready"
-          ];
-          async function get(url) {
-            try {
-              const res = await fetch(url, {
-                cache: "no-store",
-                headers: { "cache-control": "no-cache", "pragma": "no-cache" },
-                signal: AbortSignal.timeout(12000)
-              });
-              const body = await res.text();
-              let json = null;
-              try { json = JSON.parse(body); } catch {}
-              return { url, status: res.status, redirected: res.redirected, finalUrl: res.url,
-                ok: res.ok, build: json?.build ?? null, service: json?.service ?? null,
-                database: json?.database ?? null, schema: json?.schema ?? null,
-                healthy: json?.ok ?? null, title: body.match(/<title[^>]*>(.*?)<\/title>/is)?.[1]?.trim() ?? null,
-                bodySample: body.slice(0,160).replace(/\s+/g," ") };
-            } catch (error) {
-              return { url, error: String(error).slice(0,240) };
-            }
-          }
-          const rounds = [];
-          for (let i = 1; i <= 4; i++) {
-            const results = await Promise.all(urls.map(get));
-            rounds.push({ round: i, at: new Date().toISOString(), results });
-            console.log(JSON.stringify(rounds[rounds.length - 1]));
-            if (i < 4) await new Promise(resolve => setTimeout(resolve, 15000));
-          }
-          const promoHealth = rounds.map(r => r.results.filter(x => x.url.includes("/api/site/v1/health")));
-          const promoMatches = promoHealth.map(items => items.length === 2 && items.every(x => x.status === 200 && x.healthy === true && x.build === process.env.EXPECTED_PROMO_MAIN.slice(0,12)));
-          const alkaoHealth = rounds.map(r => r.results.find(x => x.url === "https://alkao.ca/health"));
-          const alkaoMatches = alkaoHealth.map(x => !!x && x.status === 200 && x.healthy === true && x.build === process.env.EXPECTED_ALKAO_MAIN);
-          const readyMatches = rounds.map(r => ["https://billets.promohavana.ca/health/ready","https://alkao.ca/health/ready"].every(url => {
-            const x = r.results.find(y => y.url === url);
-            return !!x && x.status === 200 && x.healthy === true && x.database === "up" && x.schema === "current";
-          }));
-          const pageMatches = rounds.map(r => ["https://promohavana.ca/","https://www.promohavana.ca/","https://promohavana.ca/billets"].every(url => {
-            const x = r.results.find(y => y.url === url);
-            return !!x && x.status === 200;
-          }));
-          console.log(JSON.stringify({summary:{
-            promoExactShaRounds: promoMatches,
-            promoExactShaConsecutive: promoMatches.every(Boolean),
-            alkaoExactShaRounds: alkaoMatches,
-            alkaoExactShaConsecutive: alkaoMatches.every(Boolean),
-            ticketReadinessRounds: readyMatches,
-            ticketReadinessConsecutive: readyMatches.every(Boolean),
-            publicPagesRounds: pageMatches,
-            publicPagesConsecutive: pageMatches.every(Boolean)
-          }}));
-          NODE
-      - run: npm test
       - run: npm ci
       # Chromium for the Operations app end-to-end tests (test/ui).
       - run: npx playwright-core install --with-deps chromium
@@ -114,3 +47,4 @@ jobs:
         run: |
           docker build --build-arg SOURCE_COMMIT="$GITHUB_SHA" -t alkao-ci .
           docker run --rm alkao-ci node --import tsx --input-type=module -e 'import { readFileSync } from "node:fs"; import { EventFile } from "./src/ops/events-import.ts"; EventFile.parse(JSON.parse(readFileSync("catalogs/havana-halloween-2026.json", "utf8"))); console.log("Container Halloween catalog is valid");'
+      - run: npm test
