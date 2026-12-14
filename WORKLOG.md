@@ -1,3 +1,13 @@
+## Catalogue pagination API — 2026-12-14 04:50 EST
+
+- Independent uncovered sub-scope selected after reading #119 checkpoints and searching open branches/PRs: no existing pagination branch/PR or `listPublicEventsPage` / `nextCursor` implementation found. The old `codex/include-event-catalogs` branch is 138 commits behind and its only diff is CI/Dockerfile/WORKLOG, not catalogue pagination; left untouched.
+- From exact main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`, created `taktak/catalogue-keyset-pagination-20261214`.
+- Added `GET /v1/public/clients/:clientId/brands/:brandId/events/page` with limit 1–100 (default 24), opaque versioned cursor bound to the Client + Brand, stable `title COLLATE "C", id` keyset, and `limit+1` hasMore detection. Cursor decode is strict; malformed/cross-Brand cursors fail closed with `400 cursor_invalid`.
+- Preserved existing exhaustive `GET …/events` unchanged for backward compatibility and for independent sitemap/venue/calendar loaders. This PR is the paginated API foundation only; homepage UI/progressive “next” link integration remains unimplemented and is not claimed complete.
+- Added integration coverage for equal-title tie-breaking, complete multi-page traversal without duplicates/skips, malformed and cross-tenant cursor rejection, legacy route compatibility, and an event inserted after the page boundary. Disposable test DB only; no production data or database write.
+- Updated `docs/ALKAO_API_V1.md`. No migration, DB schema change, purchase, payment, email/SMS, merge, deploy, dispatch, secret, reset or DNS action.
+- Awaiting exact-head CI; source/API capability is not LIVE deployment proof.
+
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
