@@ -282,10 +282,13 @@ describe("platform home in the browser", () => {
       const { page, errors } = opened;
       const grid = page.locator("#evenements [data-event-grid]");
       expect(await grid.locator(".card").count()).toBe(24);
+      await grid.evaluate((element) => element.setAttribute("data-test-marker", "same-grid"));
       const next = page.locator("#evenements [data-page-next]");
       expect(await next.getAttribute("href")).toBe("/?page=2#evenements");
       await next.click();
       await expect.poll(() => grid.locator(".card").count()).toBe(26);
+      expect(await grid.getAttribute("data-test-marker")).toBe("same-grid");
+      expect(await grid.getAttribute("data-page")).toBe("2");
       await expect.poll(() => page.url()).toContain("?page=2#evenements");
       expect(await page.locator("#evenements [data-page-next]").count()).toBe(0);
       expect(await page.locator("#evenements [rel=prev]").count()).toBe(1);
