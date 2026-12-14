@@ -346,6 +346,9 @@ describe("hosted ticket shop", () => {
       });
     expect((await attempt("https://phishing.example/merci")).body.error.code).toBe("return_url_not_allowed");
     expect((await attempt(`${PUBLIC_URL}/acheter/merci/${f.clientId}/${f.brandId}/${hold.body.hold.id}`)).status).toBe(201);
+    const merci = await fetch(`${origin}/acheter/merci/${f.clientId}/${f.brandId}/${hold.body.hold.id}`);
+    expect(merci.status).toBe(200);
+    expect(merci.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
   it("puts a buy button on a Brand's own website", async () => {

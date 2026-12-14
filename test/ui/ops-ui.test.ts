@@ -63,7 +63,11 @@ describe("ALKAO Operations app", () => {
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
-    expect(await (await fetch(`${origin}/ops/config.json`)).json()).toEqual({ supabaseUrl: null, supabaseAnonKey: null, embedOrigins: [] });
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await res.text()).toContain('<meta name="robots" content="noindex, nofollow" />');
+    const config = await fetch(`${origin}/ops/config.json`);
+    expect(config.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await config.json()).toEqual({ supabaseUrl: null, supabaseAnonKey: null, embedOrigins: [] });
   });
 
   it("asks for credentials when signed out", async () => {

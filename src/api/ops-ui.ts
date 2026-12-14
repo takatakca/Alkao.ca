@@ -59,6 +59,7 @@ export function mountOpsUi(app: Hono<any>, cfg: OpsUiConfig): void {
     "referrer-policy": "no-referrer",
     "permissions-policy": "camera=(self), microphone=(), geolocation=()",
     "cache-control": "no-cache",
+    "x-robots-tag": "noindex, nofollow",
   });
 
   app.get("/ops", (c) => c.body(read(join(UI_DIR, "index.html")), 200, headers("text/html; charset=utf-8")));

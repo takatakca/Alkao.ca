@@ -102,7 +102,7 @@ export function mountShopUi(
   const page = (ids: (string | undefined)[]) => (ids.every((id) => id && isUuid(id)) ? read(join(UI_DIR, "index.html")) : null);
   app.get("/acheter/merci/:clientId/:brandId/:holdId", (c) => {
     const body = page([c.req.param("clientId"), c.req.param("brandId"), c.req.param("holdId")]);
-    return body === null ? c.notFound() : c.body(body, 200, HEADERS("text/html; charset=utf-8"));
+    return body === null ? c.notFound() : c.body(body, 200, { ...HEADERS("text/html; charset=utf-8"), "x-robots-tag": "noindex, nofollow" });
   });
   // Run 53: the shared page names the event; anything unknown, unpublished or closed keeps
   // the privacy-safe plain shell. Mark that fallback noindex so it cannot become a soft-404 in search.
