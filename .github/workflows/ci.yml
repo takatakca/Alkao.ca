@@ -48,3 +48,12 @@ jobs:
           docker build --build-arg SOURCE_COMMIT="$GITHUB_SHA" -t alkao-ci .
           docker run --rm alkao-ci node --import tsx --input-type=module -e 'import { readFileSync } from "node:fs"; import { EventFile } from "./src/ops/events-import.ts"; EventFile.parse(JSON.parse(readFileSync("catalogs/havana-halloween-2026.json", "utf8"))); console.log("Container Halloween catalog is valid");'
       - run: npm test
+      - name: TEMP read-only live probe for current main
+        env:
+          EXPECTED_MAIN: a36f9ff0d7d7ba5008de07dbf4cf05b204f55814
+        run: |
+          set +e
+          node --import tsx scripts/live-watch.ts --require-build --expect-build "$EXPECTED_MAIN" https://alkao.ca
+          status=$?
+          echo "TEMP_LIVE_PROBE_EXIT=$status"
+          exit 0
