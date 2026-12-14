@@ -11,13 +11,13 @@ Le modèle de sécurité `768283a1` ne permet que le webhook d'une seule applica
 En lecture seule, le projet Supabase ALKAO est sain, avec **48 migrations appliquées sur 50** selon le dernier relevé du 13 décembre (à revalider) ; `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql` restent en attente. Exiger une sauvegarde vérifiée avant l'exécution. Il n'existe aucun compte Stripe commerçant connecté. Les actions propriétaire et la séquence de preuves sont suivies dans **issue #119** et `docs/PREMIERE_VENTE.md`. L'ancien ticket #84 est fermé.
 
 
-Coolify builds ALKAO's `Dockerfile` from GitHub and keeps one container running. That one
-container does everything:
+Coolify builds ALKAO's `Dockerfile` from GitHub and keeps one container running. The runtime has three separate functions:
 
-- it applies the migrations before serving;
-- it serves the site (`/`, `/acheter`, `/billets`, `/ops`, the API);
-- it runs the background jobs every minute (freeing expired seats, emails, texts,
-  cancellations).
+- serving the site (`/`, `/acheter`, `/billets`, `/ops`, the API);
+- applying migrations only when `ALKAO_MIGRATE_ON_START` is explicitly enabled;
+- running background jobs only when `ALKAO_RUN_WORKERS` is explicitly enabled (expired seats, emails, texts, cancellations).
+
+The last two switches default to off in `src/ops/container.ts`. Defaults do not attest deployed values. While external sending is forbidden, no worker or scheduled cron activation is authorized.
 
 It is the same code as the MochaHost release ([ALKAO_DEPLOY_MOCHAHOST.md](ALKAO_DEPLOY_MOCHAHOST.md)),
 started by `scripts/container.ts` instead of Passenger and cron. The generic steps (Clients,
@@ -30,7 +30,7 @@ Promo Havana's application, nor TAKATAK's or FESTI-ICE's database.
 
 | What | Where | Notes |
 |---|---|---|
-| ALKAO's database | A **dedicated** PostgreSQL: a new Supabase project (region Canada (Central)), or a PostgreSQL 16 database in Coolify (step 2) | **Never** TAKATAK's Supabase project (`pcjfahhlozsseqqevimi`) or FESTI-ICE's |
+| ALKAO's database | **Existing ALKAO Supabase only** under owner decision #556 | Do not create or switch databases or reset the shared password; never use TAKATAK's Auth or FESTI-ICE's database. |
 | Staff sign-in | **TAKATAK's** Supabase project | Its URL, anon key and JWKS URL, so staff keep their TAKATAK accounts |
 | Payments | The Stripe platform account (Connect) | The secret key, and the signing secret of a Connect webhook |
 | Emails | An SMTP server (Run 114) | Host, port, user and password; TLS required; SPF, DKIM and DMARC for the sending domain |
@@ -41,8 +41,7 @@ Promo Havana's application, nor TAKATAK's or FESTI-ICE's database.
 - **Already running?** `alkao.ca` already answers from the Coolify server (2026-10-13). Keep
   that application. Change its settings to match this page (steps 1 and 3), then redeploy.
 
-In Coolify, open the project, then **+ New**, then the repository `takatakca/Alkao.ca`
-(public, or through the GitHub App), branch `main`.
+**Existing application only for current recovery.** Confirm the resource, current domains, source repository/branch, image and rollback before any changes. The historical `+ New` provisioning flow is not an instruction for this incident; do not create a second ALKAO application.
 
 | Setting | Value |
 |---|---|
@@ -63,8 +62,7 @@ In Coolify, open the project, then **+ New**, then the repository `takatakca/Alk
   `/health*` on the maintenance page, and the background jobs start after them.
   With `/health/ready` as the health check, Coolify removed the container instead, and the
   site answered a bare 503 (1–5 December 2026).
-- The database password lives in `DATABASE_URL`. If it is reset in Supabase, put the new one
-  there the same day, then Redeploy.
+- The existing database connection lives in `DATABASE_URL`. Only the authorized operator may confirm/correct it privately using the current approved credentials. Never reset the shared Supabase password. Do not redeploy before the backup/restore and explicit release gates.
 - Each merge to `main` that passes CI deploys by itself once [Automatic deployment](#automatic-deployment)
   is set up. Leave Coolify's own **Auto Deploy** off.
 
@@ -105,8 +103,8 @@ roles `anon`, `authenticated`, `service_role` and `auth.uid()`
 In the application, **Environment Variables**. Mark the secrets as **runtime only** (not
 available at build time), so they stay out of the image.
 
-- **Generate each secret** with `openssl rand -base64 48`.
-- Never paste one in a chat, an issue or a commit.
+- Existing secrets must be preserved; only the authorized operator may configure them privately when required. No generation, reset, rotation or readout is authorized by this guide.
+- Never paste a value in a chat, issue or commit.
 - The first value is `ALKAO_OPERATIONAL_API_ENABLED=false`. ALKAO answers, but nothing is
   sold until step 6.
 
@@ -144,9 +142,11 @@ take turns.
 minute does the same work. Keep one of the two. Both at once is harmless (same lock), but
 pointless.
 
-## 4. Deploy, then look
+## 4. Deploy, then look (operator-only, after approval)
 
-1. Click **Deploy** and follow the log. The container's first lines are:
+Do not dispatch or redeploy merely because CI is green. First prove a restorable backup and isolated restore; confirm current flags, resource identity, rollback image and database configuration. Only the authorized operator may release the explicitly approved SHA. Do not enable migrations, workers or sales during this restricted pass.
+
+1. After approval, follow the deployment log. Depending on the explicitly authorized runtime flags, the container's first lines may include:
 
    ```
    alkao migrations applied: …        (or "alkao migrations: up to date")
@@ -159,19 +159,17 @@ pointless.
      container keeps serving, and the database keeps the migrations that passed.
 2. Open `https://<subdomain>/health`. It answers `{"ok":true,"service":"alkao",…,"build":"<commit>"}`.
 3. Open `/health/ready` (`"database":"up"`, `"schema":"current"`), then `/`, the ALKAO platform home.
-   Since Run 70, `/health/ready` answers 503 with `"schema":"behind"` while a migration of this
-   build is not applied: the container stays unhealthy and Coolify keeps the previous one. Fix it
-   only after verified backup/restore evidence and explicit authorization. Do not enable startup migrations or run `scripts/migrate.ts` until then.
-   `"schema":"unknown"` means the database keeps no ALKAO migration record (a Supabase project
-   migrated with the Supabase CLI); readiness is not held back then.
+   `/health/ready` is the readiness evidence, not the Coolify health check. A missing build migration makes readiness fail with `"schema":"behind"`; `/health/container` must also reject an unproven schema. A process that has already confirmed its schema may keep serving a maintenance page during a later database outage. Check both endpoints separately and never accept a maintenance page as a working sale. `"schema":"unknown"` is not evidence of `"schema":"current"`; require exact migration reconciliation before declaring this release live. Apply pending migrations only after verified backup/restore evidence and explicit authorization.
 
-## 5. Stripe webhook
+## 5. Stripe webhook (historical setup; owner authorization required)
 
-As in [ALKAO_DEPLOY_MOCHAHOST.md](ALKAO_DEPLOY_MOCHAHOST.md), step 7, with the URL
+No Stripe connection, secret, payment or webhook change is authorized by this recovery guide. After separate approval, follow the appropriate instructions as in [ALKAO_DEPLOY_MOCHAHOST.md](ALKAO_DEPLOY_MOCHAHOST.md), step 7, with the URL
 `https://<subdomain>/v1/webhooks/stripe`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`,
 then **Restart**.
 
-## 6. Check, then turn on
+## 6. Check, then turn on (owner gates; no activation in current pass)
+
+Checks must not send real messages, create purchases, change permissions or publish events. The activation steps below are historical reference until separately authorized.
 
 1. **In the container**, from the application's **Terminal** in Coolify:
 
@@ -194,9 +192,9 @@ then **Restart**.
    - the Stripe connection in `/ops`;
    - a test purchase.
 
-## Moving an address from MochaHost
+## Moving an address from MochaHost (historical reference only)
 
-Applies, for example, to `billets.promohavana.ca`, which runs an older ALKAO on MochaHost.
+No data transfer, DNS move, second app or service shutdown is authorized under #556 in this recovery. Historical scenario: applies, for example, to `billets.promohavana.ca`, which runs an older ALKAO on MochaHost.
 
 1. **First check which database the old application uses, and whether it holds real orders.**
    - If it does, **move those orders first**. Starting on an empty database would leave
@@ -219,7 +217,7 @@ Each commit on `main` that passes CI goes live by itself:
 
 A commit that fails CI never reaches alkao.ca.
 
-**Set it up once:**
+**Historical setup, authorized operator only after the backup and release gates:**
 
 1. Coolify, **Settings → Advanced**: under **API and MCP**, set **API access** to **Enabled**, then save. A self-hosted Coolify has it off by default.
 2. Coolify, **Keys & Tokens → API Tokens**: create a token with the **Deploy** permission only. Copy it right away: Coolify shows it once.
@@ -252,4 +250,4 @@ the service, its database and the home page. A failed run is GitHub's e-mail to 
 1. In the application, open **Rollback**, choose the previous image, and deploy it.
 2. Check `/health`: `build` shows the commit that answers.
 
-Do not touch the database: migrations only add, so the previous code still runs on it.
+Do not touch the database or run a schema reversal as part of image rollback. Verify that the previous image is compatible with the actual schema and has an approved, tested restore plan before any rollback. Never assume all future migrations are backward compatible.
