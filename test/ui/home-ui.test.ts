@@ -160,6 +160,9 @@ describe("platform home in the browser", () => {
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Rechercher" });
     await palette.getByText("Vus récemment").waitFor();
+    const paletteInput = palette.locator("[data-palette-input]");
+    await expect.poll(() => paletteInput.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
+    expect(await palette.locator(".palette-bar").evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
     await palette.getByRole("link", { name: new RegExp(TITLE) }).waitFor();
     await page.keyboard.press("Escape");
     // Cleared on request, and stays cleared.
@@ -190,7 +193,10 @@ describe("platform home in the browser", () => {
     await dialog.getByRole("textbox", { name: "Courriel" }).fill("abonne@example.test");
     await dialog.getByRole("textbox", { name: "Prénom (facultatif)" }).fill("Alex");
     await dialog.getByRole("button", { name: "Suivre" }).click();
+    const done = dialog.getByRole("status");
     await dialog.getByText(`Presque fini! Ouvrez le courriel de ${brand} et confirmez votre inscription.`).waitFor();
+    await expect.poll(() => done.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
+    expect(await done.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
     const { rows } = await db.pool.query<{ status: string; source: string; first_name: string }>(
       `SELECT status, source, first_name FROM public.ticketing_newsletter_signups WHERE email = 'abonne@example.test'`);
     expect(rows).toEqual([{ status: "pending", source: "alkao", first_name: "Alex" }]);
