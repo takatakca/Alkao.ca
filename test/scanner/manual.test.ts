@@ -39,6 +39,10 @@ const lookup = async (t: TenantFixture, sessionId: string, reference: string, us
   call(app, "GET", `${adm(t.clientId, t.brandId)}/sessions/${sessionId}/lookup?reference=${encodeURIComponent(reference)}`, { token: await tokenFor(user) });
 const admit = async (t: TenantFixture, sessionId: string, ticketId: string, user = seed.users.havanaStaff) =>
   call(app, "POST", `${adm(t.clientId, t.brandId)}/scanner/admit`, { token: await tokenFor(user), body: { sessionId, ticketId, deviceId: "porte-2" } });
+const admitGroup = async (t: TenantFixture, sessionId: string, reference: string, ticketIds: string[], user = seed.users.havanaStaff) =>
+  call(app, "POST", `${adm(t.clientId, t.brandId)}/scanner/admit-group`, {
+    token: await tokenFor(user), body: { sessionId, reference, ticketIds, deviceId: "porte-2" },
+  });
 
 describe("finding an order at the gate", () => {
   it("gives gate staff the tickets for this session, without the buyer's name", async () => {
@@ -80,6 +84,52 @@ describe("finding an order at the gate", () => {
     expect((await lookup(f, order.sessionId, order.reference, seed.users.festiOwner)).status).toBe(404); // Havana's session
     // A viewer (no scanning) cannot look up.
     expect((await lookup(h, order.sessionId, order.reference, seed.users.both)).status).toBe(403);
+  });
+});
+
+describe("group check-in without exposing buyer data", () => {
+  it("admits selected tickets in one order, reports per-ticket idempotent outcomes, and audits each admission", async () => {
+    const t = seed.havana;
+    const order = await tonight(t, "groupe-porte@example.com");
+    const first = await admitGroup(t, order.sessionId, order.reference, order.ticketIds);
+    expect(first.status).toBe(200);
+    expect(first.body.group.scans).toHaveLength(3);
+    expect(first.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(["admitted", "admitted", "admitted"]);
+
+    const replay = await admitGroup(t, order.sessionId, order.reference, order.ticketIds);
+    expect(replay.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(["already_admitted", "already_admitted", "already_admitted"]);
+    const { rows } = await db.pool.query(
+      `SELECT result, count(*)::int AS n FROM public.ticketing_scans WHERE session_id = $1 GROUP BY result ORDER BY result`,
+      [order.sessionId],
+    );
+    expect(rows).toEqual([{ result: "admitted", n: 3 }, { result: "already_admitted", n: 3 }]);
+    const { rows: audits } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM public.ticketing_audit_log WHERE action = 'scan.manual_admission' AND entity_id = ANY($1::text[])`,
+      [order.ticketIds],
+    );
+    expect(audits[0]!.n).toBe(3);
+  });
+
+  it("rejects a ticket from another order or session before admitting any selected ticket", async () => {
+    const t = seed.havana;
+    const order = await tonight(t, "groupe-mixte@example.com");
+    const other = await tonight(t, "autre-groupe@example.com");
+    const rejected = await admitGroup(t, order.sessionId, order.reference, [order.ticketIds[0]!, other.ticketIds[0]!]);
+    expect(rejected.status).toBe(404);
+    const { rows } = await db.pool.query(
+      `SELECT count(*)::int AS n FROM public.ticketing_scans WHERE ticket_id = ANY($1::uuid[])`,
+      [[...order.ticketIds, ...other.ticketIds]],
+    );
+    expect(rows[0]!.n).toBe(0);
+  });
+
+  it("preserves individual admission and gate-role permissions", async () => {
+    const t = seed.havana;
+    const order = await tonight(t, "groupe-partiel@example.com");
+    await admit(t, order.sessionId, order.ticketIds[0]!);
+    const partial = await admitGroup(t, order.sessionId, order.reference, order.ticketIds);
+    expect(partial.body.group.scans.map((x: { scan: { result: string } }) => x.scan.result)).toEqual(["already_admitted", "admitted", "admitted"]);
+    expect((await admitGroup(t, order.sessionId, order.reference, order.ticketIds, seed.users.both)).status).toBe(403);
   });
 });
 
