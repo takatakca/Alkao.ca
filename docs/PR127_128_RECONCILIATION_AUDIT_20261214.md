@@ -163,3 +163,41 @@ Prochain pas : vérifier CI #604 sur HEAD #150; corriger les échecs éventuels 
 - GET-only /health et /health/ready tenté. Web fetch répond inaccessible; le fetch alternatif a refusé l'appel car l'allocation quotidienne gratuite Fetch est épuisée, avec reset annoncé à 00:00 UTC. Aucune action payante ou activation wallet effectuée.
 - Donc aucune nouvelle preuve publique exacte-SHA dans cette reprise. Dernière preuve stockée reste CI GET-only #602 : alkao.ca répondait, DB/schema sains, mais build servi be5117554ca5 au lieu du main a36f9ff0. Ne pas présenter cette ancienne preuve comme un relevé frais.
 - Prochain contrôle sans mutation : retenter GET /health et /health/ready après le reset, ou lancer le workflow GET-only propriétaire lorsque disponible. Production demeure NON LIVE exact-SHA.
+
+## Reprise LIVE + préparation du gate FIFO — 14 décembre 2026, après CI #619
+
+### Production — preuve publique fraîche
+- GET `https://alkao.ca/health` : HTTP 200, JSON `ok=true`, `service=alkao`, `api=alkao.api.v1`, `control=alkao.control.v1`, build servi `be5117554ca5d56fa749b5ee49c1a1489397cdf0`.
+- GET `https://alkao.ca/health/ready` : HTTP 200, `database=up`, `schema=current`.
+- Source de lecture publique directe, cache demandé à 0, sans authentification ni mutation.
+- Main relu : `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814`. Build public différent : service accessible et DB/schema sains, mais exact-SHA LIVE NON certifié.
+
+### Déploiement — blocage exact revalidé
+- Deploy #38 / run `49316308831`, attempt 2, sur le SHA exact de main : FAILURE. Log du job deploy `151831512792` à 16:49:42Z : `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` vides au runtime Actions; arrêt du preflight `Automatic deployment is not set up`; job Verify `151831717152` SKIPPED.
+- Aucun POST Coolify n'a été envoyé. Aucun Deploy #39, aucun run schedule ou workflow_dispatch sur le SHA main exact; seuls CI #598 et Package #177 sont verts sur main.
+- Ne pas relancer le Deploy : sans confirmation opérateur privée des deux secrets deploy-only, cela répéterait le même préflight. Les valeurs privées ne sont pas lisibles par cette connexion.
+
+### FIFO — correction indépendante préparée et certifiée sur PR #150
+- Défaut trouvé : `CronDeps.waitlistOffersEnabled` existait mais n'était pas câblé depuis `loadConfig()` dans `scripts/cron.ts`; un propriétaire ne pouvait donc pas activer le nouveau dispatcher via l'environnement Coolify.
+- Nouveau HEAD PR #150 : `3c7c735a6b1905e6c913b6ba246615552460a896`, OPEN/DRAFT/non fusionnée, base main `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814`.
+- Ajouts sur la branche draft uniquement : `ALKAO_WAITLIST_OFFERS_ENABLED` dans EnvSchema/Config, défaut false; propagation vers `runBackgroundOnce` par `scripts/cron.ts`; documentation `.env.example`; test de configuration/gate dans `test/ops/cron.test.ts`.
+- Garde : flag seul insuffisant; dispatcher appelé seulement si les dépendances email sont complètes (SMTP valide, URL publique et credential master). Le conteneur Coolify doit aussi avoir ALKAO_RUN_WORKERS=true. Ces variables ne sont pas activées ici; le flag reste false par défaut.
+- CI #619 / run `49365403044` SUCCESS sur le HEAD exact : 117/117 fichiers, 836/836 tests; `test/ops/cron.test.ts` 4/4; typecheck, migrations, secrets, catalogue/conteneur, cleanup PASS.
+- Restauration #12 / run `49365403334` SUCCESS sur le même HEAD : PostgreSQL 16 jetable, 52 migrations et 52 tables ticketing; manifeste identique; cas négatifs manifeste altéré, contrainte NOT VALID inconnue et table étrangère rejetés. Schéma synthétique uniquement, aucune donnée production restaurée.
+
+### SMTP / autorisation propriétaire
+- Issue #122 : directive propriétaire SMTP-only; le dernier checkpoint durable indique aucun secret SMTP lu/saisi, aucun worker activé et aucun email réel envoyé. Aucun signal opérateur/propriétaire plus récent trouvé.
+- Schéma requis par le code : `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM` (TLS 1.2+, STARTTLS si `SMTP_SECURE=false`); plus `ALKAO_PUBLIC_URL` et `ALKAO_CREDENTIAL_MASTER_SECRET`.
+- `ALKAO_RUN_WORKERS=true` exécute le cron complet (emails de billets, rappels, invitations, newsletter/campagnes et FIFO). Ne pas l'activer sans configuration SMTP approuvée et autorisation distincte du premier envoi réel.
+- Le nouveau `ALKAO_WAITLIST_OFFERS_ENABLED=true` ne doit être configuré qu'après déploiement exact-SHA, tests DB/scanner, SMTP TLS vérifié et activation explicite du propriétaire. Il reste absent de main et OFF sur la branche d'exemple.
+
+### Évitement des doublons / état des PR
+- #127 OPEN/DRAFT head `a7efbfe95aaa14c71e461de5a52b1f7ec32f9f7b`, base historique `720e823b...`; #128 OPEN/DRAFT head `21ee78815428ba4cacc160e48c4a92d61ecc7550`, même base historique. Aucun changement ou merge.
+- #150 OPEN/DRAFT head `3c7c735a...`; aucun merge.
+- PR #137 OPEN/DRAFT contient déjà la correction documentaire de `docs/ALKAO_DEPLOY_COOLIFY.md` selon #556 et les valeurs de sûreté. Ne pas dupliquer cette correction dans #150.
+- #556 prévaut : garder le Supabase ALKAO existant; Coolify héberge l'application seulement. Aucun cutover, SQL/DDL ou migration production.
+
+### Prochaine action et limites
+- Blocage externe : un opérateur habilité doit configurer en privé `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` (Deploy-only) pour l'application ALKAO existante; Matt doit autoriser explicitement la séquence Deploy → Verify. Critère : /health HTTP 200 avec build exact `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814`, /health/ready `database=up`, `schema=current`, job Verify vert sur ce SHA.
+- Séparément, Matt/opérateur doit approuver et configurer le SMTP TLS; l'activation des workers et l'envoi réel restent interdits sans approbation distincte.
+- Aucun courriel, envoi externe, SMTP réel, secret lu/manipulé, achat, paiement, reset, logout, SQL/DDL production, merge ou déploiement effectué.
