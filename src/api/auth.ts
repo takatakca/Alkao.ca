@@ -24,7 +24,7 @@ export function createSupabaseJwtVerifier(cfg: { jwksUrl?: string; secret?: stri
   try {
     const parsedIssuer = new URL(cfg.issuer ?? "");
     if (parsedIssuer.protocol === "https:" && !parsedIssuer.username && !parsedIssuer.password && !parsedIssuer.search && !parsedIssuer.hash) {
-      issuer = parsedIssuer.href.replace(/\/$/, "");
+      issuer = parsedIssuer.href;
     }
   } catch {
     issuer = null;
