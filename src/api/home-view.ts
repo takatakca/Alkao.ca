@@ -81,6 +81,8 @@ export interface HomeQuery {
   period: "" | "past";
   /** Run 107: only the events with a presale or a public coupon on now. */
   deals: boolean;
+  /** Server-rendered cumulative catalogue page; also the no-JavaScript fallback. */
+  page: number;
 }
 
 const WHENS: When[] = ["today", "weekend", "week", "month"];
@@ -103,6 +105,7 @@ export function parseQuery(get: (name: string) => string | undefined): HomeQuery
     view: text("vue") === "agenda" ? "agenda" : "",
     period: text("periode") === "passes" ? "past" : "",
     deals: text("offres") === "1",
+    page: /^[1-9]\\d{0,3}$/.test(text("page")) ? Number(text("page")) : 1,
   };
 }
 
@@ -798,6 +801,11 @@ export function renderHome({ origin, lang, brands, query: asked, now, asset, mod
   const cheapest = (c: Card) => (c.fromCents === undefined ? Number.POSITIVE_INFINITY : (c.fromCents ?? 0));
   const shown = filtered ? pool.filter((c) => matches(c, ask, now)) : pool;
   if (ask.sort === "price") shown.sort((a, b) => cheapest(a) - cheapest(b) || a.next.getTime() - b.next.getTime());
+  // Cumulative pages keep a plain next link useful without JavaScript; the browser can append the same page.
+  const PAGE_SIZE = 24;
+  const pageCount = Math.ceil(shown.length / PAGE_SIZE);
+  const currentPage = pageCount ? Math.min(ask.page, pageCount) : 1;
+  const pageItems = shown.slice(0, currentPage * PAGE_SIZE);
   // Run 109: a voucher is not an outing on a date: not in "Cette semaine", the agenda or the Event data.
   const week = all.filter((c) => !c.voucher && c.next.getTime() - now.getTime() <= 7 * 86_400_000);
   // Run 97: presales and coupons on now.
@@ -814,6 +822,19 @@ export function renderHome({ origin, lang, brands, query: asked, now, asset, mod
     periode: past ? "passes" : "",
     offres: ask.deals ? "1" : "",
   };
+  const pageParams = Object.fromEntries(Object.entries(current).filter(([, value]) => value));
+  const pageHref = (target: number) => {
+    const params = { ...pageParams };
+    if (target > 1) params.page = String(target);
+    return Object.keys(params).length ? link(params) : `${basePath}${langQuery(lang)}#evenements`;
+  };
+  const pageNav = pageCount > 1 && ask.view !== "agenda"
+    ? `<nav class="actions" data-catalogue-pagination aria-label="${esc(t.pagination.label)}">
+        ${currentPage > 1 ? `<a class="btn btn-ghost btn-sm" href="${esc(pageHref(currentPage - 1))}" rel="prev">${esc(t.pagination.previous)}</a>` : ""}
+        <span class="agenda-more" aria-current="page" aria-live="polite">${esc(t.pagination.page(currentPage, pageCount))}</span>
+        ${currentPage < pageCount ? `<a class="btn btn-primary btn-sm" href="${esc(pageHref(currentPage + 1))}" rel="next" data-page-next>${esc(t.pagination.next)}</a>` : ""}
+      </nav>`
+    : "";
   const refine = (change: Record<string, string>) =>
     link(Object.fromEntries(Object.entries({ ...current, ...change }).filter(([, v]) => v)));
   const organizers = brands
@@ -1118,10 +1139,10 @@ ${dealsSection(t, lang, deals, { link, card, origin })}
           : ask.view === "agenda"
             ? agendaRows.length ? agenda() : `<p class="empty-inline">${esc(t.noResults)}</p>`
           : filtered
-            ? shown.length ? `<div class="grid">${shown.map((c, i) => card(c, past && i < 3)).join("")}</div>` : `<p class="empty-inline">${esc(past ? t.noPast : ask.deals ? t.noDeals : t.noResults)}</p>`
+            ? shown.length ? `<div class="grid" data-event-grid data-page="${currentPage}">${pageItems.map((c, i) => card(c, past && i < 3)).join("")}</div>${pageNav}` : `<p class="empty-inline">${esc(past ? t.noPast : ask.deals ? t.noDeals : t.noResults)}</p>`
             : `${rail("recent", t.recentTitle, "", [], `<button class="link-btn" type="button" data-recent-clear aria-label="${esc(t.clearRecentLabel)}">${esc(t.clearRecent)}</button>`).replace('<div class="rail-block">', '<div class="rail-block" data-recent hidden>')}
                ${week.length && all.length > 3 ? `${rail("week", t.weekTitle, "", week)}<h3 class="grid-title">${esc(t.allEvents)}</h3>` : ""}
-               <div class="grid">${all.map((c, i) => card(c, i < 3)).join("")}</div>`}
+               <div class="grid" data-event-grid data-page="${currentPage}">${pageItems.map((c, i) => card(c, i < 3)).join("")}</div>${pageNav}`}
       </div>
     </section>
 
