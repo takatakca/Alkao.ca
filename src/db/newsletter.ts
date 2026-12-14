@@ -69,6 +69,12 @@ export async function signupContext(q: Queryable, id: string): Promise<SignupCon
  * harmless; a link older than SIGNUP_VALID_DAYS is refused.
  */
 export async function confirmSignup(tx: Tx, id: string, now: Date): Promise<SignupContext> {
+  // Serialize concurrent POSTs for this signed link. Re-read status after the lock so only
+  // the first confirmation can create/update a customer or append the consent audit event.
+  await tx.query(
+    `SELECT id FROM public.ticketing_newsletter_signups WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
   const ctx = await signupContext(tx, id);
   if (!ctx) throw new DomainError("signup_not_found");
   if (ctx.status === "confirmed") return ctx;

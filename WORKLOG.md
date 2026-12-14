@@ -1,5 +1,7 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
+- 2026-12-14 | ChatGPT | fix/newsletter-confirmation-concurrency-20261214 → ALKAO #144 | active | Lock the pending newsletter signup row before reading status; add a concurrent double-POST regression proving one customer and one consent audit event. No migration or SMTP change. | next: run exact-head CI, update handoff/status/queue, keep PR unmerged and no LIVE email/deploy.
+
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
 - Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
