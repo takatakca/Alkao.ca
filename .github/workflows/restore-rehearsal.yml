@@ -52,7 +52,7 @@ jobs:
           grep -F 'differ from the approved source manifest' /tmp/alkao-restore.log
 
           # Negative constraint check: only the one migration-documented legacy exception is allowed.
-          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER TABLE public.ticketing_access_tokens ADD CONSTRAINT synthetic_unvalidated_ck CHECK (id IS NOT NULL) NOT VALID;"
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER TABLE public.ticketing_access_tokens ADD CONSTRAINT synthetic_unvalidated_ck CHECK (token_hash IS NOT NULL) NOT VALID;"
           docker exec alkao-source pg_dump -U postgres -Fc postgres > /tmp/alkao-unvalidated.dump
           if bash scripts/verify-postgres-restore.sh /tmp/alkao-unvalidated.dump > /tmp/alkao-unvalidated.log 2>&1; then
             echo 'Unexpected unvalidated constraint accepted' >&2
