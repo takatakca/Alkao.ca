@@ -11,7 +11,7 @@ async function signedToken(opts: {
   audience?: string;
   role?: string;
   subject?: string;
-  key?: CryptoKey;
+  key?: Parameters<SignJWT['sign']>[0];
   alg?: "HS256" | "ES256";
   kid?: string;
 } = {}) {
