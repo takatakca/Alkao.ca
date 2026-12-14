@@ -241,7 +241,7 @@ describe("public event catalogue pagination", () => {
   });
 
   it("includes a newly published event inserted after the current cursor boundary", async () => {
-    const anchor = await addPublishedEvent("A cursor anchor");
+    const anchor = await addPublishedEvent("!cursor anchor");
     let inserted: string | null = null;
     try {
       const first = await call(app, "GET", `${base(seed.havana)}/events/page?limit=1`);
