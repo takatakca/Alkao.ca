@@ -69,8 +69,8 @@ function hasOnlyCommentsAndWhitespace(suffix: string): boolean {
 
 /** Classify an RFC 3463 enhanced status code without discarding unknown sub-codes. */
 export function classifyDsnStatus(status: string): DsnStatusClass {
-  const match = /^([245]\.\d{1,3}\.\d{1,3})(.*)$/.exec(status.trim());
-  if (!match || !hasOnlyCommentsAndWhitespace(match[2] ?? "")) throw new Error("Invalid DSN status code");
+  const match = /^([245])\.(\d{1,3})\.(\d{1,3})(.*)$/.exec(status.trim());
+  if (!match || !hasOnlyCommentsAndWhitespace(match[4] ?? "")) throw new Error("Invalid DSN status code");
 
   switch (match[1]) {
     case "2": return "success";
