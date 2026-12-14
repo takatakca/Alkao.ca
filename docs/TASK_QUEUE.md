@@ -1,5 +1,17 @@
 # ALKAO — Task queue (priority ordered)
 
+## Exact continuation — 2026-12-13 22:13 HNE
+
+1. **P0 operator** — inspect the existing Coolify ALKAO application only (not a new database): image/SHA, logs, domains/port 8787, /health/container, rollback, and private DATABASE_URL to the existing ALKAO Supabase project/TLS. Deploy #33 failed; Live #183 observed 503.
+2. **P0 operator** — configure COOLIFY_WEBHOOK and COOLIFY_TOKEN in GitHub Actions secrets privately from the existing Coolify resource. Never paste or share values; no deploy dispatch without explicit approval.
+3. **P0 data safety** — ALKAO remains on existing Supabase per #556; #123's database cutover to Coolify is superseded. Prove an approved ALKAO backup/PITR, manifest and isolated restore before applying the two pending migrations. Do not reset the shared password.
+4. **P0 owner decision** — actual connected Supabase organization reports Pro/tier_pro, conflicting with the Free-only scope in #556. Do not downgrade or create/transfer projects; Matt must decide how to reconcile the shared organization safely.
+5. **P1 Havana owner** — resolve #121 via signed control flow only after confirmation of 0% + 0 CAD vs stored 300 bps; do not SQL-edit or alter existing owner. Brand visibility OFF and no future session; owner must publish/activate the correct future event.
+6. **P1 commerce** — Stripe Connect account/webhook, SMTP and workers remain owner-gated. No real email, payment, purchase, refund or sale until separately authorized; then test sale→ticket→scan→refund.
+7. **P2 competitor parity after P0** — group check-in (atomic/idempotent per order/session/tenant), organization→Brand→event refund policy snapshot, progressive accessible event pagination. #127/#128 are stale drafts; do not duplicate or rebase without approval and new CI.
+8. **P2 existing roadmap** — do not rebuild voucher report #6 or manual scanner foundation #7; they are already implemented/tested on main. #8 merchant live ID, #9 /deals showcase and #10 verified reviews still lack end-to-end proof.
+9. **P2 shared Supabase security** — triage advisor findings only with shared-project scope and regression plan; no blind DDL.
+
 ## Priorités de reprise — 2026-12-13 21:54 HNE — P0 bloqué opérateur
 
 1. **P0 Matt/opérateur — Coolify existant** : vérifier la ressource ALKAO actuelle, l'image/SHA, les logs, domaines/port 8787, healthcheck /health/container, rollback et DATABASE_URL/TLS en privé. Déploiement #33 échoué; ne pas relancer avant correction de configuration.

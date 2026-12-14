@@ -1,5 +1,20 @@
 # ALKAO — Project status
 
+## Latest exact verification — 2026-12-13 22:13 HNE
+
+- PR #137 prior head d1a3b971 passed CI #531 / run 49203670484: 116/116 files, 810/810 tests, typecheck, migration, secret and catalog checks. A documentation-only handoff commit follows; its own CI must be verified separately. PR remains draft/open/unmerged.
+- Production remains NO-GO: main 76f00be CI/Package green; Deploy #33 failed before Coolify and Verify skipped; Live #183 failed with /health 503. No production SHA or stable public reachability is proven.
+- #123's ALKAO database cutover to Coolify is superseded by #556. Keep the existing ALKAO Supabase database; Coolify is the app host only. #124 is a local restore verifier, not a real backup/restore.
+- Supabase organization reports Pro/tier_pro while #556 requires Free; no plan change or transfer without Matt's decision. Project is healthy, 48/50 migrations, 48/48 ticketing RLS, no orders/tickets/payments, no published/future event; two migrations pending behind backup/restore gate.
+
+## Pull request freshness and non-regression
+
+- #127: seating, head edd4c28f, CI #515 passed, 72 commits ahead / 45 behind main; draft and nonmergeable.
+- #128: FIFO waitlist, head 83289a59, CI #517 passed, 92 ahead / 45 behind; draft and nonmergeable.
+- #133: docs, head 3a6247e3, 21 ahead / 45 behind, no current-head run returned; draft and nonmergeable.
+- #132: synthetic signed reconciliation test only, head 93d2d62a, CI #525 passed, 2 ahead / 7 behind; not a real Havana change.
+- #137: documentation-only guard PR, prior head d1a3b971 CI #531 passed; new docs commit's exact-head CI still required.
+
 ## Snapshot vérifié — 2026-12-13 21:54 HNE — NON LIVE
 
 - Main 76f00be0519a731157509a82ef9d7d8ff0776f72 : CI #527 et Package #172 SUCCESS; Deploy #33 FAILURE avant Coolify, Verify SKIPPED; Live #183 FAILURE /health 503. Aucun SHA de production prouvé.

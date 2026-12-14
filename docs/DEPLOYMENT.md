@@ -1,5 +1,11 @@
 # ALKAO — Deployment state and verification
 
+## Scope correction — 2026-12-13 22:13 HNE
+
+ALKAO remains on its existing Supabase database under owner decision #556. The older issue #123 plan to migrate the ALKAO database to PostgreSQL on Coolify is superseded. Coolify hosts the existing ALKAO application only; do not create a second app/database, run a data cutover, request SOURCE_DATABASE_URL, reset the shared password or change other projects. Issue #124's local restore verifier does not prove a production backup/restore.
+
+PR #137 prior docs head d1a3b971 passed CI #531 (810/810); the next docs-only handoff commit requires its own exact-head CI. Production remains not live: main CI/Package green, Deploy #33 failed before Coolify, Live #183 observed /health 503, and no production SHA is attested. The connected Supabase organization reports Pro/tier_pro despite the Free-only owner scope; no plan changes without Matt.
+
 ## Current release gate — 2026-12-13 21:54 HNE — NOT LIVE
 
 - Current main: 76f00be0519a731157509a82ef9d7d8ff0776f72; CI #527 and Package #172 SUCCESS.
