@@ -114,21 +114,22 @@ export function mountShopUi(
   // Run 53: the shared page names the event; anything unknown, unpublished or closed keeps
   // the privacy-safe plain shell. Mark that fallback noindex so it cannot become a soft-404 in search.
   const withPreview = async (body: string, path: string, clientId: string, brandId: string, eventId: string | null, lang: "fr" | "en") => {
-    if (!cfg.preview) return { body, indexable: false };
+    const localizedBody = lang === "en" ? body.replace('<html lang="fr-CA">', '<html lang="en-CA">') : body;
+    if (!cfg.preview) return { body: localizedBody, indexable: false };
     let p: ShopPreview | null = null;
     try {
       p = await cfg.preview(clientId, brandId, eventId);
     } catch {
       p = null;
     }
-    if (!p) return { body, indexable: false };
+    if (!p) return { body: localizedBody, indexable: false };
     const pageUrl = cfg.publicUrl ? `${new URL(cfg.publicUrl).origin}${path}` : null;
     const head = previewHead(p, pageUrl, lang);
     const fallbackTitle = p.title || p.brandName || (lang === "en" ? "Ticketing" : "Billetterie");
     const fallbackDescription = (p.description?.trim() || p.place || "").replace(/\s+/g, " ").slice(0, 300);
     const fallback = `<main class="boot server-preview" data-server-preview><h1>${attr(fallbackTitle)}</h1>${p.brandName && p.brandName !== fallbackTitle ? `<p><strong>${attr(p.brandName)}</strong></p>` : ""}${fallbackDescription ? `<p>${attr(fallbackDescription)}</p>` : ""}<p>${lang === "en" ? "Loading secure ticketing…" : "Chargement de la billetterie sécurisée…"}</p></main>`;
     // Replacement callbacks keep replacement metacharacters in staff-entered text literal.
-    const headed = body.replace(/<title>[^<]*<\/title>/, () => head);
+    const headed = localizedBody.replace(/<title>[^<]*<\/title>/, () => head);
     return {
       body: headed.replace('<div id="app"><p class="boot">Chargement…</p></div>', () => `<div id="app">${fallback}</div>`),
       indexable: true,
