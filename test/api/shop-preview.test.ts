@@ -53,6 +53,7 @@ describe("shared shop links", () => {
     expect(meta(body, "og:site_name")).toBe("Havana Resort — Événements");
     expect(meta(body, "twitter:card")).toBe("summary_large_image");
     const en = await html(`/acheter/${t.clientId}/${t.brandId}/${t.eventId}?lang=en`);
+    expect(en.body).toContain('<html lang="en-CA">');
     expect(meta(en.body, "og:locale")).toBe("en_CA");
     expect(meta(en.body, "og:url")).toBe(`${canonical}?lang=en`);
     expect(en.body).toContain(`<link rel="canonical" href="${canonical}?lang=en" />`);
