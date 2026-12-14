@@ -15,9 +15,9 @@ export interface Finding {
 
 const PATTERNS: [string, RegExp][] = [
   ["Stripe secret key", /\b[rs]k_(live|test)_[A-Za-z0-9]{20,}/],
-  ["Stripe or Resend webhook secret", /\bwhsec_[A-Za-z0-9+/=]{16,}/],
+  ["Webhook signing secret", /\bwhsec_[A-Za-z0-9+/=]{16,}/],
   ["Supabase secret key", /\bsb_secret_[A-Za-z0-9_-]{10,}/],
-  ["Resend API key", /\bre_[A-Za-z0-9]{6,}_[A-Za-z0-9]{12,}/],
+  ["Legacy mail-provider API key", /\bre_[A-Za-z0-9]{6,}_[A-Za-z0-9]{12,}/],
   ["Twilio API key", /\bSK[0-9a-f]{32}\b/],
   ["Anthropic API key", /\bsk-ant-[a-z]+\d*-[A-Za-z0-9_-]{20,}/],
   ["Private key", /-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----/],

@@ -143,7 +143,7 @@ export async function deliverCampaignEmails(db: Db, cfg: CampaignDeliveryConfig,
       });
       try {
         const messageId = await cfg.sender.send({
-          ...content, to: row.email, idempotencyKey: `alkao-campaign-${row.id}-${row.attempts}`,
+          ...content, to: row.email, idempotencyKey: `alkao-campaign-${row.id}`,
           headers: { "List-Unsubscribe": `<${link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         });
         await tx.query(

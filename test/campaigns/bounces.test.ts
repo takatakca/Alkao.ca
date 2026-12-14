@@ -1,18 +1,20 @@
-import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseReservationsReport } from "../../ops-ui/reservations-csv.js";
-import { emailEventOf, resendSignatureValid } from "../../src/delivery/bounces.js";
+import type { EmailEvent } from "../../src/delivery/bounces.js";
 import { deliverCampaignEmails } from "../../src/delivery/campaigns.js";
 import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
-import { HOLD_RULES } from "../../src/db/campaigns.js";
+import { HOLD_RULES, recordEmailEvent } from "../../src/db/campaigns.js";
+import { withTransaction } from "../../src/db/pool.js";
 import { adm, call, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { line, report } from "../helpers/reservations.js";
 import { seedPaidOrder, seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult } from "../helpers/seed.js";
 
 /**
- * Run 48: e-mails that bounce or are marked as spam, as Resend reports them. 120 made-up
- * customers (client000@example.com …); "today" is 2026-06-25 in Québec.
+ * Run 48: e-mails that bounce or are marked as spam. 120 made-up customers
+ * (client000@example.com …); "today" is 2026-06-25 in Québec.
+ * Run 114: Resend and its webhook are gone (SMTP only); the reports are recorded directly, as a
+ * later reader of the SMTP server's bounce reports will.
  */
 let db: TestDatabase;
 let seed: SeedResult;
@@ -20,7 +22,6 @@ let app: TestApp;
 const NOON = new Date("2026-06-25T16:00:00Z");
 let clock = NOON;
 const hours = (n: number) => new Date(NOON.getTime() + n * 3600_000);
-const SECRET = `whsec_${Buffer.from("test-only-resend-signing-key-0123456789").toString("base64")}`;
 
 class Outbox implements EmailSender {
   sent: EmailMessage[] = [];
@@ -33,25 +34,14 @@ const deliver = (at: Date, campaignEmailsPerHour?: number) => deliverCampaignEma
 const base = () => adm(seed.havana.clientId, seed.havana.brandId);
 const owner = () => tokenFor(seed.users.havanaOwner);
 
-function sign(body: string, at: Date, secret = SECRET) {
-  const id = `msg_${Math.random().toString(36).slice(2)}`;
-  const timestamp = String(Math.floor(at.getTime() / 1000));
-  const signature = `v1,${createHmac("sha256", Buffer.from(secret.slice(6), "base64")).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
-  return { id, timestamp, signature };
+/** Records one report, as the SMTP bounce reader will (a temporary bounce is no report). */
+async function hook(event: EmailEvent | null) {
+  if (event) await withTransaction(db.pool, (tx) => recordEmailEvent(tx, event, clock));
+  return { status: 200 };
 }
-function hook(payload: unknown, opts: { at?: Date; secret?: string; raw?: string; target?: TestApp } = {}) {
-  const body = opts.raw ?? JSON.stringify(payload);
-  const h = sign(body, opts.at ?? clock, opts.secret);
-  return (opts.target ?? app).request("/v1/webhooks/resend", {
-    method: "POST", body,
-    headers: { "content-type": "application/json", "svix-id": h.id, "svix-timestamp": h.timestamp, "svix-signature": h.signature },
-  });
-}
-const bounce = (emailId: string, to: string, type = "Permanent") => ({
-  type: "email.bounced", created_at: "2026-06-25T16:05:00.000Z",
-  data: { email_id: emailId, to: [to], subject: "Test", bounce: { type, subType: "General", message: "The mailbox does not exist." } },
-});
-const complaint = (emailId: string, to: string) => ({ type: "email.complained", created_at: "2026-06-25T16:05:00.000Z", data: { email_id: emailId, to: [to] } });
+const bounce = (emailId: string, to: string, type = "Permanent"): EmailEvent | null =>
+  type === "Permanent" ? { kind: "bounce", emailId, to: [to], detail: "General" } : null; // a full mailbox may work tomorrow
+const complaint = (emailId: string, to: string): EmailEvent => ({ kind: "complaint", emailId, to: [to], detail: null });
 
 const sentMessages = async (campaignId: string) =>
   (await db.pool.query<{ provider_message_id: string; email: string }>(
@@ -75,7 +65,7 @@ async function startCampaign(name: string) {
 beforeAll(async () => {
   db = await createTestDatabase();
   seed = await seedTwoTenants(db.pool);
-  app = testApp(db.pool, { now: () => clock, credentialMasterSecret: TEST_CREDENTIAL_SECRET, resendWebhookSecret: SECRET });
+  app = testApp(db.pool, { now: () => clock, credentialMasterSecret: TEST_CREDENTIAL_SECRET });
   const n = (i: number) => String(i).padStart(3, "0");
   const rows = parseReservationsReport(report(Array.from({ length: 120 }, (_, i) =>
     line(String(1000 + i), "CHALET 1", "2026-05-01", "2026-05-03", { Nom: `Fictif${n(i)}`, Prénom: "Client", Courriel: `client${n(i)}@example.com` })))).rows;
@@ -88,44 +78,10 @@ afterAll(async () => {
   await db?.drop();
 });
 
-describe("Resend's signature (Svix)", () => {
-  const body = JSON.stringify(bounce("re_x", "a@example.com"));
-  it("takes a fresh, signed delivery and nothing else", () => {
-    const h = sign(body, NOON);
-    expect(resendSignatureValid(SECRET, h, body, NOON)).toBe(true);
-    // Svix may send several signatures (key rotation): one valid is enough.
-    expect(resendSignatureValid(SECRET, { ...h, signature: `v1,AAAA ${h.signature}` }, body, NOON)).toBe(true);
-    expect(resendSignatureValid(SECRET, h, body.replace("a@", "b@"), NOON)).toBe(false);
-    expect(resendSignatureValid(SECRET, { ...h, signature: h.signature.replace("v1,", "v2,") }, body, NOON)).toBe(false);
-    expect(resendSignatureValid(SECRET, sign(body, NOON, `whsec_${Buffer.from("another-test-only-key-9876543210").toString("base64")}`), body, NOON)).toBe(false);
-    expect(resendSignatureValid(SECRET, h, body, new Date(NOON.getTime() + 6 * 60_000))).toBe(false); // replayed later
-    expect(resendSignatureValid(SECRET, { ...h, id: undefined }, body, NOON)).toBe(false);
-  });
-
-  it("acts on permanent bounces, suppressions and complaints only", () => {
-    expect(emailEventOf(bounce("re_1", "Marie <Marie@Example.com>"))).toEqual({ kind: "bounce", emailId: "re_1", to: ["marie@example.com"], detail: "General" });
-    expect(emailEventOf(bounce("re_1", "marie@example.com", "Transient"))).toBeNull(); // a full mailbox may work tomorrow
-    expect(emailEventOf({ type: "email.suppressed", data: { email_id: "re_2", to: ["x@example.com"] } })).toMatchObject({ kind: "bounce", detail: "Suppressed" });
-    expect(emailEventOf(complaint("re_3", "y@example.com"))).toMatchObject({ kind: "complaint", to: ["y@example.com"] });
-    expect(emailEventOf({ type: "email.delivered", data: { email_id: "re_4", to: ["z@example.com"] } })).toBeNull();
-    expect(emailEventOf("nonsense")).toBeNull();
-  });
-});
-
 describe("bounces and complaints", () => {
   let first = "";
   let second = "";
   let dead: string[] = [];
-
-  it("the webhook exists once configured, and refuses forged or replayed deliveries", async () => {
-    expect((await hook(bounce("re_1", "a@example.com"), { target: testApp(db.pool, { now: () => clock }) })).status).toBe(404);
-    expect((await hook(bounce("re_1", "a@example.com"), { secret: `whsec_${Buffer.from("forged-test-only-key-000000000000").toString("base64")}` })).status).toBe(403);
-    expect((await hook(bounce("re_1", "a@example.com"), { at: hours(-1) })).status).toBe(403);
-    expect((await hook(null, { raw: "{not json" })).status).toBe(400);
-    const ok = await hook({ type: "email.delivered", data: { email_id: "re_1", to: ["client000@example.com"] } });
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ received: true });
-  });
 
   it("a hard bounce stops marketing to that address, in every Brand's file", async () => {
     ({ id: first } = await startCampaign("Été 1"));
@@ -137,7 +93,7 @@ describe("bounces and complaints", () => {
       [seed.festi.clientId, seed.festi.brandId, dead[0]]);
     const before = await audienceNow();
     expect((await hook(bounce(sent[0]!.provider_message_id, dead[0]!))).status).toBe(200);
-    expect((await hook(bounce(sent[0]!.provider_message_id, dead[0]!))).status).toBe(200); // Resend retries: same result
+    expect((await hook(bounce(sent[0]!.provider_message_id, dead[0]!))).status).toBe(200); // reported twice: same result
     const { rows } = await db.pool.query(`SELECT brand_id FROM public.ticketing_customers WHERE email = $1 AND email_bounced_at IS NOT NULL ORDER BY brand_id`, [dead[0]]);
     expect(rows.map((r) => r.brand_id).sort()).toEqual([seed.festi.brandId, seed.havana.brandId].sort());
     const { rows: audit } = await db.pool.query(`SELECT actor_type FROM public.ticketing_audit_log WHERE action = 'customer.email_bounced'`);
@@ -212,7 +168,7 @@ describe("bounces and complaints", () => {
     );
     const order = await seedPaidOrder(db.pool, { ...t, sessionId: s[0]!.id }, "billets-perdus@example.com");
     await db.pool.query(`UPDATE public.ticketing_email_outbox SET status = 'sent', sent_at = now(), provider_message_id = 're_ticket_1' WHERE order_id = $1`, [order.orderId]);
-    await hook({ type: "email.suppressed", data: { email_id: "re_ticket_1", to: ["billets-perdus@example.com"] } });
+    await hook({ kind: "bounce", emailId: "re_ticket_1", to: ["billets-perdus@example.com"], detail: "Suppressed" });
     const todo = (await call(app, "GET", `${base()}/attention`, { token: await owner() })).body.attention;
     const item = todo.emails.find((e: { orderId: string }) => e.orderId === order.orderId);
     expect(item).toMatchObject({ status: "sent", lastError: "bounced: Suppressed", buyerEmail: "billets-perdus@example.com" });

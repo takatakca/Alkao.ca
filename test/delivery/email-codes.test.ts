@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { emailCodes, MAX_CODES_IN_EMAIL, qrGif } from "../../src/delivery/codes.js";
-import { ResendEmailSender, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
+import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
 import { deliverTicketEmails } from "../../src/delivery/worker.js";
 import { call, pub, testApp, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
@@ -133,16 +133,5 @@ describe("QR codes inside the e-mails", () => {
     expect(m!.attachments).toHaveLength(ex.body.exchange.tickets);
   });
 
-  it("go to Resend as inline attachments with their content id", async () => {
-    let body: Record<string, unknown> = {};
-    const fetchImpl = (async (_url: string, init: RequestInit) => {
-      body = JSON.parse(String(init.body));
-      return new Response(JSON.stringify({ id: "em_1" }), { status: 200 });
-    }) as typeof fetch;
-    await new ResendEmailSender("re_test_key", "billets@alkao.ca", fetchImpl).send({
-      to: "a@example.com", fromName: "B", subject: "S", text: "T", html: `<img src="cid:billet-1@alkao">`, idempotencyKey: "k",
-      attachments: [{ filename: "billet-1.gif", content: "R0lGOD", contentType: "image/gif", contentId: "billet-1@alkao" }],
-    });
-    expect(body.attachments).toEqual([{ filename: "billet-1.gif", content: "R0lGOD", content_type: "image/gif", content_id: "billet-1@alkao" }]);
-  });
+  // Run 114: how SMTP carries them (Content-Id) is in test/delivery/smtp.test.ts.
 });

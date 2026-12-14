@@ -1,4 +1,36 @@
+## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
+
+**Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
+
+- Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
+- Le nouveau Live #49091733606 a échoué sur le SHA applicatif `19a3c70...` : le script de surveillance a reçu `/health = HTTP 503`, « aucun conteneur ALKAO en service ». La vérification Web directe de /health, /health/ready et de la racine n'est pas accessible dans cet environnement. Le dernier Live historique réussi #48988215194 servait l'ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`; il ne certifie pas le HEAD courant.
+- Deploy #49084011403 échoue à l'étape « Ask Coolify to deploy main »; le job Verify est SKIPPED. Les notes de release et le ticket #119 indiquent que les secrets GitHub Actions `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents/vides. Intervention de Matt requise dans GitHub/Coolify, sans partager les secrets.
+- #123 : transfert réel Supabase → PostgreSQL privé Coolify non prouvé. La base source Supabase est partagée avec FLEXS; aucune réinitialisation de mot de passe. La base cible `alkao-postgres` et sa sauvegarde quotidienne sont seulement rapportées dans les notes antérieures, non revalidées. Aucun restore/cutover réel; ne pas exécuter de migration sur la source.
+- Deux migrations restent absentes de la source : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. À appliquer sur la cible uniquement après sauvegarde/restauration validée et autorisation.
+- Havana existe déjà (Client/Brand/entitlement actifs); ne pas recréer. Snapshot du 13 décembre : commission persistée 3 % vs 0 % demandé (#121), un owner actif, `show_on_alkao=false`, seul événement Halloween 2026 en brouillon avec dates passées, 0 compte Stripe, 0 commande, 0 billet. Pas de programmation 2027 approuvée.
+- Restent : secrets de déploiement et rétablissement Coolify par Matt; sauvegarde/restore/copie PostgreSQL et preuve readiness; SMTP TLS configuré par Matt (aucun envoi ici); Stripe plateforme + Connect/webhook; décision commission et rattachement administrateur via contrôle signé; validation TPS/TVQ; événement 2027 approuvé/publié; recette réelle de vente/billet/QR/scan/remboursement et preuve terrain avec autorisations.
+
+**Prochaine étape sûre :** Matt configure les secrets de déploiement dans GitHub et corrige l'application Coolify/DB selon #119/#123; ensuite vérifier Deploy + Verify, /health (SHA exact), /health/ready (database up/schema current), puis reprise des gates dans `docs/PREMIERE_VENTE.md`. Ne jamais réinitialiser le mot de passe Supabase partagé, ne jamais lancer d'achat ou de courriel.
+
+Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit/76f00be0519a731157509a82ef9d7d8ff0776f72), [CI #49102878763](https://github.com/takatakca/Alkao.ca/actions/runs/49102878763), [Package #49102878744](https://github.com/takatakca/Alkao.ca/actions/runs/49102878744), [Deploy #49084011403](https://github.com/takatakca/Alkao.ca/actions/runs/49084011403), [Live #49091733606](https://github.com/takatakca/Alkao.ca/actions/runs/49091733606), [#119](https://github.com/takatakca/Alkao.ca/issues/119), [#123](https://github.com/takatakca/Alkao.ca/issues/123), [#121](https://github.com/takatakca/Alkao.ca/issues/121).
+
+— ChatGPT, reprise du 13 décembre 2026.
+
+---
+
 # ALKAO — Agent handoff (mandatory)
+
+## Handoff — 2026-12-11 14:46 EST — Drive laissé intact, SMTP #126
+
+- Instruction superviseur : ne pas invoquer Google Drive ni aucun connecteur expiré dans ce passage; aucune carte Reconnect touchée, aucune reconnexion/déconnexion.
+- Blocage Drive exact : les notes Google Drive ne sont pas mises à jour tant que Matt n'a pas restauré l'accès/autorisation du connecteur. Jusqu'à cette restauration, GitHub est le journal signé actif.
+- main frais : `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #126 est la branche SMTP canonique; head courant `dd07bbdb002ee572af269a946475d00e7376e81f` au début de la vérification, CI #511 lancée. La branche a ensuite reçu les corrections d'erreur SMTP et de documentation; relire le head exact et sa CI avant toute conclusion.
+- PR #134 est un doublon fonctionnel créé pendant la reprise; ne pas le fusionner. Le fermer en faveur de #126 seulement après CI exacte verte de #126.
+- Production publique : `https://alkao.ca/` est lisible au 11 décembre; aucun événement n'est actuellement affiché en vente. Les endpoints `/health` et `/health/ready` n'étaient pas accessibles au vérificateur web de ce passage, donc ne pas extrapoler leur état au-delà du dernier run Live GitHub documenté.
+- Aucun secret, courriel réel, achat, paiement, reset, déconnexion, merge, déploiement ou changement Coolify/DB/DNS.
+
+Signature: ChatGPT — 2026-12-11 14:46 EST.
 
 ## Handoff — 2026-12-09 10:28 EST
 
@@ -35,6 +67,17 @@ Chemin, état vérifié et blocages : [ALKAO_SORTIE_SUPABASE.md](ALKAO_SORTIE_SU
 - **À confirmer par Matt :** « garder ALKAO comme projet gratuit » est lu comme : le projet Supabase reste (connexion du personnel, FLEXS), la base de la billetterie passe sur Coolify.
 
 Signature : Claude (Cowork), 2026-12-08.
+
+## Run 114 — SMTP only (2026-12-06, issue #122)
+
+- **Sender:** `src/delivery/email.ts` `SmtpEmailSender`, nodemailer pinned at `10.6.2`. Options: `requireTLS` unless `secure`, TLS 1.2 or later, `disableFileAccess`/`disableUrlAccess`, 15/10/30 s timeouts. The Message-ID is `<sha256(idempotencyKey)[0..32]@from-domain>`. QR codes go as inline `Content-ID` parts. `List-Unsubscribe` headers pass through.
+- **Errors:** `smtpError` keeps only `smtp <code> <reply>`, never the server's text, which can quote an address. Connection, TLS and login codes are retryable whatever the reply. Otherwise 4xx is retryable and 5xx is final. `EENVELOPE`/`EMESSAGE` without a reply are final.
+- **Settings:** `SmtpEnvSchema` and `smtpSettingsFrom(env)`: `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (`"true"`/`"false"`), `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`. `worker:email` refuses to start without them. `npm run cron` leaves e-mails queued.
+- **Removed:** `ResendEmailSender`, `POST /v1/webhooks/resend`, `RESEND_WEBHOOK_SECRET` and `resendSignatureValid`/`emailEventOf`. `EmailEvent` and `recordEmailEvent` stay for a later DSN reader.
+- **`check:golive`:** reports the SMTP host, port and TLS mode. It warns about a missing setting and about Resend leftovers.
+- **Tests:** `test/delivery/smtp.test.ts` uses `smtp-server` (dev) on 127.0.0.1. It covers the message, inline codes, TLS required by default, retry classes and settings. The bounce tests now call `recordEmailEvent` directly.
+
+Signature: Claude (Claude Code, cloud session), 2026-12-06.
 
 ## Run 113b — review fixes for Run 113 (2026-12-06)
 

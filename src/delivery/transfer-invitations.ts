@@ -132,7 +132,7 @@ export async function deliverRecipientInvitations(db: Db, cfg: RecipientInviteDe
       try {
         const messageId = await cfg.sender.send({
           ...letter, to: row.recipient_email,
-          idempotencyKey: `alkao-transfer-${row.id}-${row.attempts}`,
+          idempotencyKey: `alkao-transfer-${row.id}`,
         });
         await tx.query(`UPDATE public.ticketing_transfer_invitation_outbox
           SET status = 'sent', sent_at = $2, attempts = attempts + 1,
