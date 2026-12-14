@@ -156,3 +156,8 @@ export function parseDsnStatusPart(input: string): DsnReport {
     ...(originalEnvelopeId !== undefined ? { originalEnvelopeId } : {}),
   };
 }
+
+/** A candidate for hard-bounce suppression; callers still need trusted source and correlation. */
+export function isHardBounceCandidate(recipient: Pick<DsnRecipient, "action" | "status">): boolean {
+  return recipient.action === "failed" && classifyDsnStatus(recipient.status) === "permanent";
+}
