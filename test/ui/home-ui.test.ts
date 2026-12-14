@@ -193,6 +193,10 @@ describe("platform home in the browser", () => {
     expect(await dialog.getByRole("status").isVisible()).toBe(false);
     await dialog.getByRole("textbox", { name: "Courriel" }).fill("abonne@example.test");
     await dialog.getByRole("textbox", { name: "Prénom (facultatif)" }).fill("Alex");
+    // PR #148 owns the consent control/semantics. If it lands first, satisfy that UI
+    // without duplicating its implementation or asserting its business rules here.
+    const optionalConsent = dialog.getByRole("checkbox", { name: /J’accepte de recevoir/ });
+    if (await optionalConsent.count()) await optionalConsent.check();
     await dialog.getByRole("button", { name: "Suivre" }).click();
     const done = dialog.getByRole("status");
     await dialog.getByText(`Presque fini! Ouvrez le courriel de ${brand} et confirmez votre inscription.`).waitFor();
