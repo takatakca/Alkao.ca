@@ -189,6 +189,9 @@ describe("platform home in the browser", () => {
     expect(await dialog.getByRole("status").isVisible()).toBe(false);
     await dialog.getByRole("textbox", { name: "Courriel" }).fill("abonne@example.test");
     await dialog.getByRole("textbox", { name: "Prénom (facultatif)" }).fill("Alex");
+    const consent = dialog.getByRole("checkbox", { name: /J’accepte de recevoir/ });
+    expect(await consent.isChecked()).toBe(false);
+    await consent.check();
     await dialog.getByRole("button", { name: "Suivre" }).click();
     await dialog.getByText(`Presque fini! Ouvrez le courriel de ${brand} et confirmez votre inscription.`).waitFor();
     const { rows } = await db.pool.query<{ status: string; source: string; first_name: string }>(
