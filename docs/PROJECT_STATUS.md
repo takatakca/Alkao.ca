@@ -1,5 +1,25 @@
 # ALKAO — Project status
 
+## Snapshot vérifié — 2026-12-13 21:54 HNE — NON LIVE
+
+- Main 76f00be0519a731157509a82ef9d7d8ff0776f72 : CI #527 et Package #172 SUCCESS; Deploy #33 FAILURE avant Coolify, Verify SKIPPED; Live #183 FAILURE /health 503. Aucun SHA de production prouvé.
+- PR #137 doc-only ouverte/draft/non fusionnée; head c64eb3086bd32cd8ea525e7da721567e8ee6f99b, CI #530 SUCCESS exact head (810/810 tests). PR #127 et #128 drafts non mergeables; #132 test synthétique draft; #133 draft non mergeable.
+- ALKAO Supabase ACTIVE_HEALTHY, PG 17.11.0.003; 48/50 migrations appliquées; 48/48 tables ticketing RLS ON. Deux migrations en attente : voucher_snapshot (20261205000100) et email_delivery_generation (20261207000100). Aucun compte de paiement, commande, billet, paiement ou remboursement; marque non publique, aucun événement publié/futur; commission persistée 300 bps.
+- **Contradiction plan** : organisation connectée retourne Pro/tier_pro alors que #556 impose « ALKAO sur Supabase Free ». Aucun changement de plan, projet, transfert ou reset; arbitrage Matt requis, car organisation partagée par plusieurs projets.
+- Advisors Supabase du projet partagé : 3 vues SECURITY DEFINER critiques, 5 fonctions anon, 44 authenticated, 67 avertissements RLS initplan, 1 pg_net dans public, 17 ensembles de policies permissives multiples. Ne pas modifier à l'aveugle dans un projet partagé.
+
+## Benchmark concurrent direct — Eventbrite, décembre 2026
+
+Eventbrite a publié : waitlist FIFO par type/quantité (1 déc.); chargement progressif du profil organisateur (2 déc.); politique de remboursement par défaut à l'échelle organisation (10 déc.); check-in groupé ou individuel d'une commande (11 déc.). Il propose aussi des plans de salle, sections/rangées/allées/accessibilité, prix par section, holds et analytics par section.
+
+- ALKAO scanner : scan individuel + synchronisation offline batch (≤500), pas d'admission de groupe attestée.
+- ALKAO remboursement : refund_policy au niveau Brand seulement; héritage organisation→Brand→événement non attesté.
+- ALKAO FIFO waitlist #128 et sièges assignés #127 : drafts ouverts non mergeables, donc non LIVE.
+- Pagination progressive du catalogue public : non prouvée.
+- Après P0 : implémenter groupe atomique/idempotent par commande/séance/tenant; défaut organisation→Brand→événement figé au checkout; pagination stable, accessible et tenant-safe.
+- Prix Eventbrite Canada non cohérents entre pages officielles : 3,7% + 1,79 CAD/billet sur organizer pricing versus 3,5% + 1,29 CAD/billet sur le centre d'aide/la page de vente, plus 2,9%/commande. Confirmer au compte/contrat avant chiffrage.
+Sources : https://www.eventbrite.com/product-updates/ ; https://www.eventbrite.ca/organizer/pricing/ ; https://www.eventbrite.ca/help/fr-ca/articles/193833/nouveaux-tarifs-d-eventbrite/ ; https://www.eventbrite.ca/organizer/features/reserved-seating/
+
 ## SMTP canonical branch — 2026-12-11 14:39 EST
 
 - Fresh main remains `720e823b35b15dee5749ec343c0d765a8719e9fd`.

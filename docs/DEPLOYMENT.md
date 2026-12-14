@@ -1,5 +1,14 @@
 # ALKAO — Deployment state and verification
 
+## Current release gate — 2026-12-13 21:54 HNE — NOT LIVE
+
+- Current main: 76f00be0519a731157509a82ef9d7d8ff0776f72; CI #527 and Package #172 SUCCESS.
+- Deploy #33 / run 49103209031 FAILURE at Ask Coolify to deploy main; Verify SKIPPED. Existing note reports COOLIFY_WEBHOOK and COOLIFY_TOKEN absent. Last Live #183 / run 49190850955 FAILURE; /health 503, no ALKAO container in service. No production build SHA is attested.
+- Direct verification attempts in this session returned no HTTP response due local DNS/resolution errors (HTTP 000), not a server HTTP status. Operator browser/Coolify access unavailable.
+- Existing ALKAO Supabase project remains ACTIVE_HEALTHY on PostgreSQL 17.11.0.003; 48 migrations applied / 50 in main; 48/48 ticketing tables have RLS. Two migrations remain pending. No payment account/order/ticket; brand visibility OFF; no published/future event.
+- The connected Supabase organization reports Pro/tier_pro, contradicting the #556/Drive note that ALKAO remains Free. Do not create a project, change plans, downgrade, transfer, or reset; Matt must resolve the conflict with awareness of other projects in the organization.
+- Release sequence remains operator-gated: inspect existing Coolify resource/image/logs/rollback and private DATABASE_URL/TLS; configure GitHub deployment secrets privately; prove backup/PITR and isolated restore before migrations; only then, with separate authorization, Deploy/Verify exact SHA and verify /health, /health/ready, /health/container, all domains and /offres. Keep workers/email/payment activation off without separate approval.
+
 ## New verified checkpoint — 2026-12-05
 
 ALKAO is **not live** at latest `main`. Live workflow 47586821887: `/health` HTTP 503 (Coolify has no healthy container). Deploy workflow 47590763857 fails **before HTTP** because both GitHub repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` are empty. The connected Supabase project is ACTIVE_HEALTHY (read only): 48 migrations applied; 49 migration files on main; only `20261205000100_alkao_voucher_snapshot.sql` remains to apply. No merchant payment accounts. Prior incident evidence: stale database password in the running application's `DATABASE_URL` after FLEXS reset a shared Supabase password. Issue #119 tracks active recovery; #84 is closed.

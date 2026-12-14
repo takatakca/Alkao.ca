@@ -1,5 +1,16 @@
 # ALKAO — Task queue (priority ordered)
 
+## Priorités de reprise — 2026-12-13 21:54 HNE — P0 bloqué opérateur
+
+1. **P0 Matt/opérateur — Coolify existant** : vérifier la ressource ALKAO actuelle, l'image/SHA, les logs, domaines/port 8787, healthcheck /health/container, rollback et DATABASE_URL/TLS en privé. Déploiement #33 échoué; ne pas relancer avant correction de configuration.
+2. **P0 Matt/opérateur — secrets de déploiement** : configurer COOLIFY_WEBHOOK et COOLIFY_TOKEN dans GitHub Actions Secrets, depuis l'application existante. Ne jamais partager les valeurs; Deploy/Verify seulement après autorisation.
+3. **P0 backup/restore** : preuve backup/PITR restaurable + restore isolé réel + manifeste avant toute migration. 48/50 migrations; deux fichiers en attente (voucher_snapshot, email_delivery_generation). Aucun reset ou changement du mot de passe Supabase partagé.
+4. **P0 décision plan** : l'organisation Supabase connectée retourne Pro/tier_pro alors que #556 exige Free. Ne pas rétrograder/créer/transférer; Matt doit confirmer la stratégie compatible avec les autres projets de l'organisation.
+5. **P1 Havana** : résoudre #121 via flux signé après validation de la demande 0% + 0 CAD vs 300 bps stockés; ne pas SQL-edit ni toucher les propriétaires. La marque est cachée et l'événement est brouillon/passé; publication/séance future par l'organisateur.
+6. **P1 commerce** : Stripe Connect/webhook, SMTP et workers seulement après autorisations distinctes; aucune transaction, achat ou courriel réel dans ce passage. Ensuite recette complète vente→billet→scan→remboursement.
+7. **P2 différenciation Eventbrite après P0** : check-in groupé atomique/idempotent par commande/séance/tenant; héritage de politique remboursement organisation→Brand→événement avec snapshot au checkout; pagination progressive accessible. #127/#128 restent drafts non mergeables; ne pas dupliquer leur travail avant revue/rebase.
+8. **P2 sécurité partagée** : examiner les advisors Supabase (vues/fonctions SECURITY DEFINER, policies, pg_net) avec périmètre partagé et tests; aucune correction DDL sans autorisation et plan de régression multi-projets.
+
 ## Checkpoint 2026-12-11 — SMTP-only, tranche autonome
 
 1. **P0 agent, issue #122 / PR #126:** branche canonique `claude/alkao-run114-smtp`, réconciliée avec `main=720e823b...`. CI précédente 810/810 verte; les derniers correctifs resserrent idempotence, erreurs SMTP et guides actifs. Aucun courriel réel.
