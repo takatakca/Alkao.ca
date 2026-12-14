@@ -1060,6 +1060,10 @@ the tickets:
 - Offline scans show them too, from the scanner manifest (Run 58,
   [ALKAO_SCANNER_V1.md](ALKAO_SCANNER_V1.md)).
 
+### Group check-in by order reference (PR #139)
+
+`POST …/scanner/admit-group` accepts `{ sessionId, reference, ticketIds, deviceId? }`. The order reference is resolved within the authenticated Client and Brand; every selected ticket must belong to that order (or its direct session-change order) and be valid for the requested session, including festival-pass coverage. Selection is limited to 100 unique IDs. The operation is one transaction, ticket locks are acquired in stable ID order, and the response contains an outcome per ticket. A repeated admission returns `already_admitted`; a mixed-order/session request fails before any admission is written. Gate staff receive no buyer PII. This is an online API foundation only; no Scanner UI group-confirmation flow is included yet.
+
 ### Options on the tickets page and in the e-mails (Run 54)
 
 Add-ons (a meal, an activity, a session-change option) have no QR code of their own. The
