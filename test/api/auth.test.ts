@@ -12,7 +12,7 @@ async function signedToken(opts: {
   role?: string;
   subject?: string;
   key?: CryptoKey;
-  alg?: string;
+  alg?: "HS256" | "ES256";
   kid?: string;
 } = {}) {
   const key = opts.key ?? new TextEncoder().encode(JWT_SECRET);
