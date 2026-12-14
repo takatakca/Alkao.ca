@@ -606,6 +606,8 @@ export const NewsletterSignup = z.object({
   language: z.enum(["fr", "en"]).default("fr"),
   /** Where it came from, e.g. the storefront's short name. */
   source: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,59}$/).nullish(),
+  /** The source form's explicit opt-in; absent/false is acknowledged but never queued. */
+  consent: z.boolean().optional(),
 });
 /** Run 71: the waitlist of a sold-out session. */
 export const WaitlistJoin = z.object({
