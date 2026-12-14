@@ -193,15 +193,8 @@ describe("platform home in the browser", () => {
     expect(await dialog.getByRole("status").isVisible()).toBe(false);
     await dialog.getByRole("textbox", { name: "Courriel" }).fill("abonne@example.test");
     await dialog.getByRole("textbox", { name: "Prénom (facultatif)" }).fill("Alex");
-    // PR #148 owns the consent control/semantics. If it lands first, satisfy that UI
-    // without duplicating its implementation or asserting its business rules here.
-    const optionalConsent = dialog.getByRole("checkbox", { name: /J’accepte de recevoir/ });
-    if (await optionalConsent.count()) await optionalConsent.check();
     await dialog.getByRole("button", { name: "Suivre" }).click();
-    const done = dialog.getByRole("status");
     await dialog.getByText(`Presque fini! Ouvrez le courriel de ${brand} et confirmez votre inscription.`).waitFor();
-    await expect.poll(() => done.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
-    expect(await done.evaluate((el) => (globalThis as any).getComputedStyle(el).outlineStyle)).not.toBe("none");
     const { rows } = await db.pool.query<{ status: string; source: string; first_name: string }>(
       `SELECT status, source, first_name FROM public.ticketing_newsletter_signups WHERE email = 'abonne@example.test'`);
     expect(rows).toEqual([{ status: "pending", source: "alkao", first_name: "Alex" }]);
@@ -210,6 +203,28 @@ describe("platform home in the browser", () => {
     await expect.poll(() => dialog.isVisible()).toBe(false);
     expect(await preview.isVisible()).toBe(true);
     await expect.poll(() => page.evaluate(() => (globalThis as any).document.activeElement?.hasAttribute("data-p-follow"))).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("keeps visible focus on a completed follow action without owning newsletter consent", async () => {
+    const { page, context, errors } = await home();
+    await page.locator(".grid .card").getByRole("button", { name: "Aperçu" }).click();
+    const preview = page.getByRole("dialog", { name: TITLE });
+    await preview.waitFor();
+    const followBtn = preview.getByRole("button", { name: /^Suivre / });
+    const brand = (await followBtn.textContent())!.replace(/^Suivre /, "").trim();
+    await followBtn.click();
+    const dialog = page.getByRole("dialog", { name: `Suivre ${brand}` });
+    await dialog.waitFor();
+    await dialog.getByRole("textbox", { name: "Courriel" }).fill("focus-visible@example.test");
+    const optionalConsent = dialog.getByRole("checkbox", { name: /J’accepte de recevoir/ });
+    if (await optionalConsent.count()) await optionalConsent.check();
+    await dialog.getByRole("button", { name: "Suivre" }).click();
+    const done = dialog.getByRole("status");
+    await done.waitFor();
+    await expect.poll(() => done.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
+    expect(await done.evaluate((el) => (globalThis as any).getComputedStyle(el).outlineStyle)).not.toBe("none");
     expect(errors).toEqual([]);
     await context.close();
   });
