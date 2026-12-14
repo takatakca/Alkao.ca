@@ -61,6 +61,10 @@ describe("newsletter sign-up", () => {
     );
     expect(rows).toEqual([{ email: "parallel@example.com", status: "pending" }]);
     expect(await customer("parallel@example.com")).toEqual([]);
+    // Keep this pending fixture out of the later delivery test; no mail is sent here.
+    await db.pool.query(
+      `UPDATE public.ticketing_newsletter_signups SET email_status = 'skipped', last_error = 'test_fixture_cleanup' WHERE email = 'parallel@example.com'`,
+    );
   });
 
   it("e-mails a signed link; the page asks first, then records express consent and shows the code", async () => {

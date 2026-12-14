@@ -1,6 +1,6 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
-- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → ALKAO #145 | active | Serialize the 10-minute duplicate-signup check and insert with a tenant/Brand/address transaction advisory lock; add a concurrent public-POST regression. No schema or SMTP change. | next: exact-head CI, PR and docs; no real mail/signup, merge or deployment.
+- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → PR #145 | CI retry after fixture isolation fix | Advisory-lock test itself passed; first full CI exposed its pending fixture leaking into a later delivery test (expected 1 send, got 2). Test now marks its fake pending row skipped after assertions; no mail sent. | next: rerun exact-head CI; keep PR draft/unmerged and no LIVE mail/deploy.
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
