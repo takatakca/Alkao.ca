@@ -1,6 +1,6 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
-- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → PR #145 | CI retry after test-path correction | First CI found pending fixture leakage; fixed by marking the test row skipped. Review then showed the HTTP test was stopped by the in-memory email limiter before DB lock; replaced with two independent withTransaction/requestSignup calls so both reach pg_advisory_xact_lock. | next: rerun exact-head CI; keep PR draft/unmerged and no LIVE mail/deploy.
+- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → PR #145 | exact-head CI SUCCESS #49283308143, 116/116 files, 811/811 tests | Concurrent DB test bypasses the HTTP limiter with two independent withTransaction/requestSignup calls; synthetic pending row is deleted tenant-scoped after assertions. Typecheck, migrations, secret scan and catalog/container check PASS. | next: owner review; keep PR draft/unmerged; no LIVE mail/deploy until #142/#143 and production gates.
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
