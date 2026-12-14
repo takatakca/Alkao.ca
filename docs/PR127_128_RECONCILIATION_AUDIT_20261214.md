@@ -84,3 +84,12 @@ Le blocage checkout Git local persiste (git ls-remote échoue par résolution DN
 Limite résiduelle : dispatch post-commit idempotent, pas encore un outbox durable; un crash entre commit et appel sender peut laisser une offre/hold sans courriel. À résoudre par outbox transactionnel ou reprise idempotente prouvée avant activation. Aucun courriel réel, merge, déploiement, migration production, paiement, achat, secret ou action Coolify/DB effectué. ALKAO reste NON LIVE exact-SHA.
 
 Prochain pas : vérifier CI #604 sur HEAD #150; corriger les échecs éventuels et ajouter/valider le mécanisme durable de reprise; maintenir #150 draft, #127/#128 ouvertes/draft, sans merge ni déploiement.
+
+
+## CI update — 14 décembre 2026, 12:30 EST
+
+- CI #604 / run 49347364809 terminé SUCCESS sur le HEAD exact 4d290ddfdc9ce469d4be6301bbaf1ec052ef4eee : 117/117 fichiers, 830/830 tests PASS.
+- Étapes PASS : npm ci, Playwright Chromium, typecheck, check:migrations, check:secrets, validation du catalogue/conteneur, npm test, cleanup PostgreSQL/containers.
+- La suite combinée sièges + FIFO est donc passée sur cette tête. Les logs PostgreSQL contiennent des erreurs attendues par des tests négatifs (contraintes/RLS/concurrence); le job QA et la suite complète sont SUCCESS.
+- Aucun workflow Package distinct n’a été retourné pour l’événement push. PR #150 reste OPEN/DRAFT, mergeable=true, base main exact a36f9ff0d7d7ba5008de07dbf4cf05b204f55814, HEAD inchangé 4d290ddfdc9ce469d4be6301bbaf1ec052ef4eee.
+- Aucun merge, déploiement, migration production, courriel réel, paiement, achat, secret ou action Coolify/DB. Risque restant : dispatch post-commit non durable; outbox transactionnel/reprise idempotente à compléter avant activation.
