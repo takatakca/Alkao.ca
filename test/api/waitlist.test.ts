@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EmailSendError, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
 import { createHold, createOrderFromHold, recordOrderPaid } from "../../src/db/commerce.js";
 import { buildQuote } from "../../src/domain/pricing.js";
-import { withTransaction } from "../../src/db/pool.js";
+import { createPool, withTransaction } from "../../src/db/pool.js";
 import { notifyWaitlists, offerWaitlists } from "../../src/delivery/waitlist.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
@@ -54,6 +54,20 @@ class RetryOnceOutbox implements EmailSender {
     if (this.calls === 1) throw new EmailSendError("smtp ETIMEDOUT", true);
     return "msg_ok";
   }
+}
+class BlockingOutbox implements EmailSender {
+  sent: EmailMessage[] = [];
+  private announce!: () => void;
+  private resume!: () => void;
+  readonly started = new Promise<void>((resolve) => { this.announce = resolve; });
+  private readonly gate = new Promise<void>((resolve) => { this.resume = resolve; });
+  async send(m: EmailMessage) {
+    this.sent.push(m);
+    this.announce();
+    await this.gate;
+    return "msg_blocked";
+  }
+  release() { this.resume(); }
 }
 
 let db: TestDatabase;
@@ -572,7 +586,14 @@ describe("waitlist of a sold-out session", () => {
       );
       const sender = new ReservationAwareOutbox(db);
       const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
-      const passes = await Promise.all(Array.from({ length: 3 }, () => offerWaitlists(db.pool, cfg, now)));
+      // A new pool represents a replacement worker process; PostgreSQL is the only hand-off.
+      const restartedPool = createPool(db.url, 5);
+      let passes;
+      try {
+        passes = await Promise.all(Array.from({ length: 3 }, () => offerWaitlists(restartedPool, cfg, now)));
+      } finally {
+        await restartedPool.end();
+      }
       expect(passes.reduce((n, p) => n + p.offered, 0)).toBe(mode === "pending" ? 1 : 0);
       expect(sender.sent).toHaveLength(mode === "pending" ? 1 : 0);
       if (mode === "pending") {
@@ -596,5 +617,61 @@ describe("waitlist of a sold-out session", () => {
       await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
     });
   }
+
+  it("serializes a concurrent expiry against a committed offer already being delivered", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    expect((await join(sessionId, "expiry-race@example.test")).status).toBe(202);
+    await open(sessionId, 1);
+
+    const sender = new BlockingOutbox();
+    const now = new Date();
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
+    const dispatch = offerWaitlists(db.pool, cfg, now);
+    await sender.started; // Dispatch now holds the offer, waiter and hold locks.
+
+    let expirySettled = false;
+    const expire = offerWaitlists(db.pool, cfg, new Date(now.getTime() + 16 * 60_000))
+      .finally(() => { expirySettled = true; });
+    let blockedOnHold = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const waiting = await db.pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'
+           AND position('UPDATE public.ticketing_holds SET status = ''expired''' in query) > 0`,
+      );
+      if (waiting.rows[0]!.n > 0) { blockedOnHold = true; break; }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(blockedOnHold).toBe(true);
+    expect(expirySettled).toBe(false);
+
+    // Delivery owns the row locks first; expiry commits immediately after the delivery.
+    sender.release();
+    const [sent, expired] = await Promise.all([dispatch, expire]);
+    expect(sent.offered).toBe(1);
+    expect(expired.expired).toBe(1);
+    expect(sender.sent).toHaveLength(1);
+    const state = await db.pool.query(
+      `SELECT o.status, o.delivery_status, h.status AS hold_status, w.status AS waiter_status
+       FROM public.ticketing_waitlist_offers o
+       JOIN public.ticketing_holds h ON h.id = o.hold_id
+       JOIN public.ticketing_waitlist w ON w.id = o.waitlist_id
+       WHERE o.session_id = $1`,
+      [sessionId],
+    );
+    expect(state.rows).toEqual([{
+      status: "expired", delivery_status: "sent", hold_status: "expired", waiter_status: "expired",
+    }]);
+    await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id IN (SELECT hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1)`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
 
 });
