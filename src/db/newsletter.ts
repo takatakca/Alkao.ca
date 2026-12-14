@@ -22,6 +22,12 @@ export async function requestSignup(
 ): Promise<{ queued: boolean }> {
   const email = normalizeEmail(p.email);
   if (!email) return { queued: false };
+  // Serialize the duplicate-window check and insert for this tenant/Brand/address.
+  // Transaction-scoped locks preserve the 10-minute repeat policy without a schema change.
+  await tx.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+    [`alkao:newsletter-signup:${s.clientId}:${s.brandId}:${email}`],
+  );
   const { rowCount: recent } = await tx.query(
     `SELECT 1 FROM public.ticketing_newsletter_signups
      WHERE client_id = $1 AND brand_id = $2 AND email = $3 AND status = 'pending' AND created_at > $4::timestamptz - make_interval(mins => ${SIGNUP_REPEAT_AFTER_MINUTES})`,

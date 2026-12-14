@@ -49,6 +49,20 @@ describe("newsletter sign-up", () => {
     expect(await customer("nouvelle@example.com")).toEqual([]);
   });
 
+  it("deduplicates simultaneous requests for the same address within the repeat window", async () => {
+    const responses = await Promise.all([
+      signup({ email: "parallel@example.com", firstName: "Alex" }),
+      signup({ email: "PARALLEL@example.com", firstName: "Alex" }),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([202, 202]);
+
+    const { rows } = await db.pool.query(
+      `SELECT email, status FROM public.ticketing_newsletter_signups WHERE email = 'parallel@example.com'`,
+    );
+    expect(rows).toEqual([{ email: "parallel@example.com", status: "pending" }]);
+    expect(await customer("parallel@example.com")).toEqual([]);
+  });
+
   it("e-mails a signed link; the page asks first, then records express consent and shows the code", async () => {
     outbox.sent = [];
     expect(await deliver()).toMatchObject({ sent: 1 });

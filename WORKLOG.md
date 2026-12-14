@@ -1,5 +1,7 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
+- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → ALKAO #145 | active | Serialize the 10-minute duplicate-signup check and insert with a tenant/Brand/address transaction advisory lock; add a concurrent public-POST regression. No schema or SMTP change. | next: exact-head CI, PR and docs; no real mail/signup, merge or deployment.
+
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
 - Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
