@@ -473,7 +473,7 @@
           existing.add(id);
           const clone = doc.importNode(item, true);
           if (clone.matches(".reveal")) clone.classList.add("is-visible");
-          $(".reveal", clone).forEach((el) => el.classList.add("is-visible"));
+          Array.from(clone.querySelectorAll(".reveal")).forEach((el) => el.classList.add("is-visible"));
           appended.push(clone);
         }
         grid.append(...appended);
