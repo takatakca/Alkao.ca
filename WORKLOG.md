@@ -1,3 +1,15 @@
+## Progressive catalogue — final code CI and live recheck — 2026-12-14 06:24 EST
+
+- Corrected the sole failure from CI #49273114149 (814/815): the browser app queried descendants of each direct `<article class="card">`, so it skipped the root card. The fix checks `item.matches(".card[data-id]")`, marks the imported root reveal card visible, and appends only IDs not already in the grid.
+- Added a DOM identity marker assertion to the Chromium test so a normal full-page navigation cannot masquerade as progressive enhancement. The test now proves the same grid element survives, its `data-page` advances, and the appended card's favourite and quick-view controls work.
+- Exact code HEAD `065fd22db8f7b2b154eead9212dc5c76245e361c`: CI [49274149795](https://github.com/takatakca/Alkao.ca/actions/runs/49274149795) COMPLETED/SUCCESS. 116/116 test files; 815/815 tests. `test/api/home.test.ts`: 23 tests passed; `test/ui/home-ui.test.ts`: 9 tests passed; the new progressive/no-script pagination test passed in 3.947s. Typecheck, migration rules, secret scan, Chromium install and container catalog validation all SUCCESS.
+- PR #140 remains OPEN/DRAFT, mergeable, not merged. It includes the tenant-bound public API cursor endpoint and the homepage's cumulative 24-card server-rendered navigation; the proposed partial index migration is not applied.
+- Fresh LIVE retry after CI: `curl` to `https://alkao.ca/`, `/health`, `/health/ready`, `https://billets.promohavana.ca/` and its `/health` still returns `Could not resolve host`, HTTP `000`, from this verification environment. The web reader also cannot access them. No HTTP body, build SHA or readiness response was obtained; do not infer global DNS failure from this environment-only resolver error.
+- GitHub reads on main SHA `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: no `schedule` or `workflow_dispatch` run found; the recorded push CI #536 and Package #176 remain SUCCESS. No new live deployment proof.
+- Independent task selection was checked against all open PRs/issues: #127 assigned seating, #128 FIFO waitlist reoffers, #138 mobile accessibility, #139 group check-in, #141 JWT issuer, #132 owner reconciliation, #137 deployment docs, #123 database cutover and #121 commission/owner identity are already active or owner-gated. No duplicate branch opened.
+- Exact production blocker, one line: **Coolify Deploy #37 failed before POST because `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` were absent; current external probes cannot resolve the ALKAO/Havana hostnames from this environment.**
+- No merge, deploy, workflow dispatch, production DB write, migration application, purchase, payment, email/SMS, reset, secret change, logout or DNS change.
+
 ## Progressive public catalogue — 2026-12-14 06:02 EST
 
 - Re-read ALKAO handoff #119, PR #140 and the Drive journal's last verified revision before continuing. The latest Drive read attempt in this turn returned 429 (rate limited); last confirmed journal revision is `AIABs58pCGZxxSjhHDkYWdbMAEuCY5jlFhNIlvO2mOTHrJAMA3GEU3LFnADYkIFLNH1CsaTMJH8VIMCGexeaOBvFdSE43JrDA2oKurUtpgw`.
