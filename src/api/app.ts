@@ -1347,6 +1347,16 @@ export function createApp(deps: AppDeps) {
     return c.json({ scan: outcome });
   });
 
+  app.post(`${ADMIN}/scanner/admit-group`, ...admin, can("ticketing.scan"), async (c) => {
+    const body = api.ManualAdmitGroupRequest.parse(await readJson(c));
+    const result = await credentials.admitGroupManually(
+      c.get("scope"),
+      { sessionId: body.sessionId, reference: body.reference, ticketIds: body.ticketIds, deviceId: body.deviceId ?? null },
+      c.get("userId"),
+    );
+    return c.json({ group: result });
+  });
+
   app.post(`${ADMIN}/scanner/scans/batch`, ...admin, can("ticketing.scan"), async (c) => {
     const body = api.ScanBatchRequest.parse(await readJson(c));
     const results = await credentials.scanBatch(
