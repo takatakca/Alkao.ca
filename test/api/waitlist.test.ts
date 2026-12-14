@@ -519,12 +519,19 @@ describe("waitlist of a sold-out session", () => {
     it("recovers a committed seated offer safely: " + mode, async () => {
       const sessionId = await createSeatedSession(2);
       const email = "restart-" + mode + "@example.test";
-      expect((await join(sessionId, email, "fr", 2)).status).toBe(202);
-      await open(sessionId, 2);
       const now = new Date();
       const expiresAt = new Date(now.getTime() + 15 * 60_000);
       const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
       const type = seed.havana.types.find(t => t.kind === "admission")!;
+      // This fixture models a waiter that already existed before the simulated worker crash.
+      // Insert it directly so repeated recovery cases do not consume the public join rate-limit.
+      await db.pool.query(
+        `INSERT INTO public.ticketing_waitlist
+           (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at)
+         VALUES ($1,$2,$3,$4,$5,'fr',$6,2,$7)`,
+        [scope.clientId, scope.brandId, seed.havana.eventId, sessionId, email, type.id, now],
+      );
+      await open(sessionId, 2);
       const fixture = await withTransaction(db.pool, async tx => {
         const w = (await tx.query<{id: string}>(
           `SELECT id FROM public.ticketing_waitlist WHERE session_id = $1 AND email = $2`, [sessionId, email],
