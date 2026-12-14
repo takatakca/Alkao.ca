@@ -32,10 +32,46 @@ const MAX_DSN_PART_LENGTH = 64_000;
 const ACTIONS = new Set<string>(["failed", "delayed", "delivered", "relayed", "expanded"]);
 const STATUS_PATTERN = /^([245])\.\d{1,3}\.\d{1,3}$/;
 
+function hasOnlyCommentsAndWhitespace(suffix: string): boolean {
+  let index = 0;
+  while (index < suffix.length) {
+    while (index < suffix.length && /[ \t]/.test(suffix[index] ?? "")) index += 1;
+    if (index >= suffix.length) return true;
+    if (suffix[index] !== "(") return false;
+
+    let depth = 0;
+    let escaped = false;
+    while (index < suffix.length) {
+      const character = suffix[index] ?? "";
+      if (escaped) {
+        escaped = false;
+        index += 1;
+        continue;
+      }
+      if (character === "\\") {
+        escaped = true;
+        index += 1;
+        continue;
+      }
+      if (character === "(") depth += 1;
+      if (character === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          index += 1;
+          break;
+        }
+      }
+      index += 1;
+    }
+    if (depth !== 0) return false;
+  }
+  return true;
+}
+
 /** Classify an RFC 3463 enhanced status code without discarding unknown sub-codes. */
 export function classifyDsnStatus(status: string): DsnStatusClass {
-  const match = STATUS_PATTERN.exec(status.trim());
-  if (!match) throw new Error("Invalid DSN status code");
+  const match = /^([245]\.\d{1,3}\.\d{1,3})(.*)$/.exec(status.trim());
+  if (!match || !hasOnlyCommentsAndWhitespace(match[2] ?? "")) throw new Error("Invalid DSN status code");
 
   switch (match[1]) {
     case "2": return "success";
@@ -86,12 +122,12 @@ function oneField(fields: Map<string, string[]>, name: string, required = false)
   return values[0];
 }
 
-function parseTypedValue(value: string, name: string): DsnTypedValue {
+function parseTypedValue(value: string, name: string, allowEmptyValue = false): DsnTypedValue {
   const separator = value.indexOf(";");
   if (separator <= 0) throw new Error("Invalid DSN field: " + name);
   const type = value.slice(0, separator).trim();
   const content = value.slice(separator + 1).trim();
-  if (!type || !content) throw new Error("Invalid DSN field: " + name);
+  if (!type || (!allowEmptyValue && !content)) throw new Error("Invalid DSN field: " + name);
   return { type: type.toLowerCase(), value: content };
 }
 
@@ -129,8 +165,11 @@ export function parseDsnStatusPart(input: string): DsnReport {
   const recipients = blocks.slice(1).map((block): DsnRecipient => {
     const fields = parseFieldBlock(block);
     const finalRecipient = parseTypedValue(oneField(fields, "final-recipient", true)!, "Final-Recipient");
-    const actionValue = oneField(fields, "action", true)!.toLowerCase();
-    if (!ACTIONS.has(actionValue)) throw new Error("Invalid DSN Action");
+    const actionValue = oneField(fields, "action", true)!;
+    const actionMatch = /^([A-Za-z]+)(.*)$/.exec(actionValue.trim());
+    if (!actionMatch || !hasOnlyCommentsAndWhitespace(actionMatch[2] ?? "")) throw new Error("Invalid DSN Action");
+    const action = actionMatch[1]!.toLowerCase();
+    if (!ACTIONS.has(action)) throw new Error("Invalid DSN Action");
     const status = oneField(fields, "status", true)!;
     classifyDsnStatus(status);
 
@@ -141,11 +180,11 @@ export function parseDsnStatusPart(input: string): DsnReport {
 
     return {
       finalRecipient,
-      action: actionValue as DsnAction,
+      action: action as DsnAction,
       status,
       ...(originalRecipient !== undefined ? { originalRecipient: parseTypedValue(originalRecipient, "Original-Recipient") } : {}),
       ...(remoteMta !== undefined ? { remoteMta: parseTypedValue(remoteMta, "Remote-MTA") } : {}),
-      ...(diagnosticCode !== undefined ? { diagnosticCode: parseTypedValue(diagnosticCode, "Diagnostic-Code") } : {}),
+      ...(diagnosticCode !== undefined ? { diagnosticCode: parseTypedValue(diagnosticCode, "Diagnostic-Code", true) } : {}),
       ...(lastAttemptDate !== undefined ? { lastAttemptDate } : {}),
     };
   });
