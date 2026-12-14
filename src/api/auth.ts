@@ -20,18 +20,36 @@ export class AuthError extends Error {
 export function createSupabaseJwtVerifier(cfg: { jwksUrl?: string; secret?: string; issuer?: string }): AuthVerifier {
   let key: JWTVerifyGetKey | Uint8Array | null = null;
   let algorithms: string[] = [];
-  if (cfg.jwksUrl) {
-    key = createRemoteJWKSet(new URL(cfg.jwksUrl));
-    algorithms = ["ES256", "RS256", "EdDSA"];
-  } else if (cfg.secret) {
+  let issuer: string | null = null;
+  try {
+    const parsedIssuer = new URL(cfg.issuer ?? "");
+    if (parsedIssuer.protocol === "https:" && !parsedIssuer.username && !parsedIssuer.password && !parsedIssuer.search && !parsedIssuer.hash) {
+      issuer = parsedIssuer.href.replace(/\/$/, "");
+    }
+  } catch {
+    issuer = null;
+  }
+
+  if (issuer && cfg.jwksUrl) {
+    try {
+      const jwksUrl = new URL(cfg.jwksUrl);
+      const issuerUrl = new URL(issuer);
+      if (jwksUrl.protocol === "https:" && !jwksUrl.username && !jwksUrl.password && !jwksUrl.hash && jwksUrl.origin === issuerUrl.origin) {
+        key = createRemoteJWKSet(jwksUrl, { cacheMaxAge: 600_000, timeoutDuration: 5000 });
+        algorithms = ["ES256", "RS256"];
+      }
+    } catch {
+      key = null;
+    }
+  } else if (issuer && cfg.secret) {
     key = new TextEncoder().encode(cfg.secret);
     algorithms = ["HS256"];
   }
   return {
     async verify(token) {
-      if (!key) throw new AuthError("auth_not_configured");
+      if (!key || !issuer) throw new AuthError("auth_not_configured");
       try {
-        const options = { audience: "authenticated", algorithms, ...(cfg.issuer ? { issuer: cfg.issuer } : {}) };
+        const options = { issuer, audience: "authenticated", algorithms };
         // Two calls only because jose's overloads differ by key type.
         const { payload } = key instanceof Uint8Array
           ? await jwtVerify(token, key, options)
