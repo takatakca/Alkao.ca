@@ -214,10 +214,10 @@
   const toggleFav = (id) => {
     if (favs.has(id)) favs.delete(id); else favs.add(id);
     saveFavs();
-    $(`[data-fav="${CSS.escape(id)}"]`).forEach((b) => paintFav(b, id));
+    $$(`[data-fav="${CSS.escape(id)}"]`).forEach((b) => paintFav(b, id));
   };
   const bindFavorites = (scope = doc) => {
-    $("[data-fav]", scope).forEach((btn) => {
+    $$("[data-fav]", scope).forEach((btn) => {
       if (btn.dataset.favBound) return;
       btn.dataset.favBound = "1";
       btn.hidden = false;
@@ -403,7 +403,7 @@
     viewed(ev.id);
   };
   const bindPreviewButtons = (scope = doc) => {
-    $("[data-preview]", scope).forEach((btn) => {
+    $$("[data-preview]", scope).forEach((btn) => {
       if (btn.dataset.previewBound) return;
       btn.dataset.previewBound = "1";
       btn.hidden = false;
@@ -464,7 +464,7 @@
         const nextGrid = parsed.querySelector("#evenements [data-event-grid]");
         const nextNav = parsed.querySelector("#evenements [data-catalogue-pagination]");
         if (!nextGrid) throw new Error("catalogue_page_invalid");
-        const existing = new Set($(".card[data-id]", grid).map((card) => card.dataset.id));
+        const existing = new Set($$(".card[data-id]", grid).map((card) => card.dataset.id));
         const appended = [];
         for (const item of Array.from(nextGrid.children)) {
           const card = $(".card[data-id]", item);
@@ -472,7 +472,7 @@
           if (!id || existing.has(id)) continue;
           existing.add(id);
           const clone = doc.importNode(item, true);
-          $(".reveal", clone).forEach((el) => el.classList.add("is-visible"));
+          $$(".reveal", clone).forEach((el) => el.classList.add("is-visible"));
           appended.push(clone);
         }
         grid.append(...appended);
