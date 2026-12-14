@@ -194,7 +194,7 @@ export function mountHome(app: Hono<any>, cfg: HomeConfig): void {
     };
     // Only what the home lists: opted-in Brands with Ticketing active and dates on sale.
     const listed = await cfg.load();
-    const shops = listed.flatMap((b) => b.events.map((e) => `<url><loc>${xml(`${origin}${e.shopPath}`)}</loc></url>`));
+    const shops = listed.flatMap((b) => b.events.flatMap((e) => pair(e.shopPath)));
     const venuePages = cfg.homeUrl ? [] : publicVenues(listed).flatMap((venue) => pair(venuePath(venue)));
     const body = [
       '<?xml version="1.0" encoding="UTF-8"?>',

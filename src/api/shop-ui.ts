@@ -51,20 +51,30 @@ export interface ShopPreview {
 const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const httpsOnly = (u: string | null) => (u && /^https:\/\/[^\s"'<>\\]+$/.test(u) && u.length <= 500 ? u : null);
 
-/** The page's title and Open Graph tags for a published event (or the Brand's list of events). */
-export function previewHead(p: ShopPreview, pageUrl: string | null): string {
+/** The page's title and share/search tags for a published event (or the Brand's list of events). */
+export function previewHead(p: ShopPreview, pageUrl: string | null, lang: "fr" | "en" = "fr"): string {
   const title = [p.title, p.brandName].filter(Boolean).join(" — ") || "Billetterie";
-  const description = (p.description?.trim() || [p.place, "Billets en ligne"].filter(Boolean).join(" · ")).replace(/\s+/g, " ").slice(0, 200);
+  const description = (p.description?.trim() || [p.place, lang === "en" ? "Tickets online" : "Billets en ligne"].filter(Boolean).join(" · ")).replace(/\s+/g, " ").slice(0, 200);
   const image = httpsOnly(p.imageUrl);
+  const frUrl = pageUrl;
+  const enUrl = pageUrl ? `${pageUrl}?lang=en` : null;
+  const canonical = lang === "en" ? enUrl : frUrl;
   const tags = [
     `<title>${attr(title)}</title>`,
     `<meta name="description" content="${attr(description)}" />`,
+    ...(canonical && frUrl && enUrl ? [
+      `<link rel="canonical" href="${attr(canonical)}" />`,
+      `<link rel="alternate" hreflang="fr-CA" href="${attr(frUrl)}" />`,
+      `<link rel="alternate" hreflang="en-CA" href="${attr(enUrl)}" />`,
+      `<link rel="alternate" hreflang="x-default" href="${attr(frUrl)}" />`,
+    ] : []),
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${attr(title)}" />`,
     `<meta property="og:description" content="${attr(description)}" />`,
-    `<meta property="og:locale" content="fr_CA" />`,
+    `<meta property="og:locale" content="${lang === "en" ? "en_CA" : "fr_CA"}" />`,
+    `<meta property="og:locale:alternate" content="${lang === "en" ? "fr_CA" : "en_CA"}" />`,
     ...(p.brandName ? [`<meta property="og:site_name" content="${attr(p.brandName)}" />`] : []),
-    ...(pageUrl ? [`<meta property="og:url" content="${attr(pageUrl)}" />`] : []),
+    ...(canonical ? [`<meta property="og:url" content="${attr(canonical)}" />`] : []),
     ...(image ? [`<meta property="og:image" content="${attr(image)}" />`] : []),
     `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}" />`,
   ];
@@ -95,6 +105,19 @@ export function mountShopUi(
     return body === null ? c.notFound() : c.body(body, 200, HEADERS("text/html; charset=utf-8"));
   });
   // Run 53: the shared page names the event; anything unknown, unpublished or closed keeps
+  // the privacy-safe plain shell. Mark that fallback noindex so it cannot become a soft-404 in search.
+  const withPreview = async (body: string, path: string, clientId: string, brandId: string, eventId: string | null, lang: "fr" | "en") => {
+    if (!cfg.preview) return { body, indexable: false };
+    let p: ShopPreview | null = null;
+    try {
+      p = await cfg.preview(clientId, brandId, eventId);
+    } catch {
+      p = null;
+    }
+    if (!p) return { body, indexable: false };
+    const pageUrl = cfg.publicUrl ? `${new URL(cfg.publicUrl).origin}${path}` : null;
+    const head = previewHead(p, pageUrl, lang);
+    // A function, so "  // Run 53: the shared page names the event; anything unknown, unpublished or closed keeps
   // the plain page, which reveals nothing.
   const withPreview = async (body: string, path: string, clientId: string, brandId: string, eventId: string | null) => {
     if (!cfg.preview) return body;
@@ -121,6 +144,26 @@ export function mountShopUi(
     const body = page([clientId, brandId]);
     if (body === null) return c.notFound();
     return c.body(await withPreview(body, c.req.path, clientId, brandId, null), 200, HEADERS("text/html; charset=utf-8"));
+  });" or "$1" in a title stays text.
+    return { body: body.replace(/<title>[^<]*<\/title>/, () => head), indexable: true };
+  };
+  const htmlHeaders = (indexable: boolean) => ({
+    ...HEADERS("text/html; charset=utf-8"),
+    ...(indexable ? {} : { "x-robots-tag": "noindex, nofollow" }),
+  });
+  app.get("/acheter/:clientId/:brandId/:eventId", async (c) => {
+    const [clientId, brandId, eventId] = [c.req.param("clientId"), c.req.param("brandId"), c.req.param("eventId")];
+    const body = page([clientId, brandId, eventId]);
+    if (body === null) return c.notFound();
+    const rendered = await withPreview(body, c.req.path, clientId, brandId, eventId, c.req.query("lang") === "en" ? "en" : "fr");
+    return c.body(rendered.body, 200, htmlHeaders(rendered.indexable));
+  });
+  app.get("/acheter/:clientId/:brandId", async (c) => {
+    const [clientId, brandId] = [c.req.param("clientId"), c.req.param("brandId")];
+    const body = page([clientId, brandId]);
+    if (body === null) return c.notFound();
+    const rendered = await withPreview(body, c.req.path, clientId, brandId, null, c.req.query("lang") === "en" ? "en" : "fr");
+    return c.body(rendered.body, 200, htmlHeaders(rendered.indexable));
   });
   // Run 12: the button for Brand websites. Loaded cross-origin by a <script> tag.
   app.get("/widget.js", (c) =>
