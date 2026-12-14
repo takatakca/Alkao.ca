@@ -473,7 +473,7 @@ describe("Run 68: robots.txt and sitemap.xml", () => {
     expect(xml).toContain("<url><loc>https://alkao.test/</loc><xhtml:link rel=\"alternate\" hreflang=\"fr-CA\" href=\"https://alkao.test/\"/>");
     expect(xml).toContain("<loc>https://alkao.test/?lang=en</loc>");
     expect(xml).toContain("<loc>https://alkao.test/accessibilite?lang=en</loc>");
-    expect(xml).toContain(`<url><loc>${shop}</loc><xhtml:link rel="alternate" hreflang="fr-CA" href="${shop}"/><xhtml:link rel="alternate" hreflang="en-CA" href="${shop}?lang=en"/></url>`);
+    expect(xml).toContain(`<url><loc>${shop}</loc><xhtml:link rel="alternate" hreflang="fr-CA" href="${shop}"/><xhtml:link rel="alternate" hreflang="en-CA" href="${shop}?lang=en"/><xhtml:link rel="alternate" hreflang="x-default" href="${shop}"/></url>`);
     expect(xml).toContain(`<loc>${shop}?lang=en</loc>`);
     // Sales closed: off the home, so off the sitemap.
     await db.pool.query(`UPDATE public.ticketing_events SET sales_close_at = now() - interval '1 hour' WHERE id = $1`, [h.eventId]);
