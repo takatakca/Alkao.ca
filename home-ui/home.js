@@ -467,12 +467,13 @@
         const existing = new Set($$(".card[data-id]", grid).map((card) => card.dataset.id));
         const appended = [];
         for (const item of Array.from(nextGrid.children)) {
-          const card = $(".card[data-id]", item);
+          const card = item.matches(".card[data-id]") ? item : $(".card[data-id]", item);
           const id = card?.dataset.id;
           if (!id || existing.has(id)) continue;
           existing.add(id);
           const clone = doc.importNode(item, true);
-          $$(".reveal", clone).forEach((el) => el.classList.add("is-visible"));
+          if (clone.matches(".reveal")) clone.classList.add("is-visible");
+          $(".reveal", clone).forEach((el) => el.classList.add("is-visible"));
           appended.push(clone);
         }
         grid.append(...appended);
