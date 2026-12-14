@@ -51,6 +51,16 @@ jobs:
           fi
           grep -F 'differ from the approved source manifest' /tmp/alkao-restore.log
 
+          # Negative constraint check: only the one migration-documented legacy exception is allowed.
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER TABLE public.ticketing_access_tokens ADD CONSTRAINT synthetic_unvalidated_ck CHECK (id IS NOT NULL) NOT VALID;"
+          docker exec alkao-source pg_dump -U postgres -Fc postgres > /tmp/alkao-unvalidated.dump
+          if bash scripts/verify-postgres-restore.sh /tmp/alkao-unvalidated.dump > /tmp/alkao-unvalidated.log 2>&1; then
+            echo 'Unexpected unvalidated constraint accepted' >&2
+            exit 1
+          fi
+          grep -F 'Unexpected unvalidated ALKAO constraint' /tmp/alkao-unvalidated.log
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER TABLE public.ticketing_access_tokens DROP CONSTRAINT synthetic_unvalidated_ck;"
+
           # Negative allowlist check: an unrelated public table must be rejected.
           docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "DELETE FROM alkao_meta.schema_migrations WHERE name = 'synthetic-mismatch'; CREATE TABLE public.foreign_fixture (id int);"
           docker exec alkao-source pg_dump -U postgres -Fc postgres > /tmp/alkao-foreign.dump

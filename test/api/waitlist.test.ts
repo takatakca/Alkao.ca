@@ -633,27 +633,36 @@ describe("waitlist of a sold-out session", () => {
     const now = new Date();
     const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     const dispatch = offerWaitlists(db.pool, cfg, now);
-    await sender.started; // Dispatch now holds the offer, waiter and hold locks.
-
+    let expire: ReturnType<typeof offerWaitlists> | undefined;
     let expirySettled = false;
-    const expire = offerWaitlists(db.pool, cfg, new Date(now.getTime() + 16 * 60_000))
-      .finally(() => { expirySettled = true; });
     let blockedOnHold = false;
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const waiting = await db.pool.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE datname = current_database() AND wait_event_type = 'Lock'
-           AND position('UPDATE public.ticketing_holds SET status = ''expired''' in query) > 0`,
-      );
-      if (waiting.rows[0]!.n > 0) { blockedOnHold = true; break; }
-      await new Promise((resolve) => setTimeout(resolve, 10));
+    try {
+      await Promise.race([
+        sender.started,
+        dispatch.then(() => { throw new Error("waitlist dispatch finished before entering sender"); }),
+      ]); // Dispatch now holds the offer, waiter and hold locks.
+      expire = offerWaitlists(db.pool, cfg, new Date(now.getTime() + 16 * 60_000))
+        .finally(() => { expirySettled = true; });
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const waiting = await db.pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'
+             AND position('UPDATE public.ticketing_holds SET status = ''expired''' in query) > 0`,
+        );
+        if (waiting.rows[0]!.n > 0) { blockedOnHold = true; break; }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(blockedOnHold).toBe(true);
+      expect(expirySettled).toBe(false);
+    } finally {
+      // Always release the fake SMTP gate, including assertion/SQL failures, so the suite
+      // cannot strand a database transaction or hang its disposable database cleanup.
+      sender.release();
+      await Promise.allSettled([dispatch, ...(expire ? [expire] : [])]);
     }
-    expect(blockedOnHold).toBe(true);
-    expect(expirySettled).toBe(false);
 
     // Delivery owns the row locks first; expiry commits immediately after the delivery.
-    sender.release();
-    const [sent, expired] = await Promise.all([dispatch, expire]);
+    const [sent, expired] = await Promise.all([dispatch, expire!]);
     expect(sent.offered).toBe(1);
     expect(expired.expired).toBe(1);
     expect(sender.sent).toHaveLength(1);

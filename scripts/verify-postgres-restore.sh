@@ -36,8 +36,22 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND starts_with(c.relname, 'ticketing_') AND c.relkind IN ('r','p') AND NOT c.relrowsecurity) THEN
     RAISE EXCEPTION 'Missing RLS on ALKAO table';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND starts_with(t.relname, 'ticketing_') AND NOT c.convalidated) THEN
-    RAISE EXCEPTION 'Unvalidated ALKAO constraint';
+  -- This one compatibility check is intentionally NOT VALID in migration
+  -- 20261011000100: old checkout tokens predate link_nonce. Preserve it on restore,
+  -- but reject every other unvalidated ticketing constraint.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+    WHERE n.nspname='public' AND t.relname='ticketing_access_tokens'
+      AND c.conname='ticketing_access_tokens_email_nonce_ck'
+  ) THEN
+    RAISE EXCEPTION 'Missing approved legacy-token compatibility constraint';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+    WHERE n.nspname='public' AND starts_with(t.relname, 'ticketing_') AND NOT c.convalidated
+      AND NOT (t.relname='ticketing_access_tokens' AND c.conname='ticketing_access_tokens_email_nonce_ck')
+  ) THEN
+    RAISE EXCEPTION 'Unexpected unvalidated ALKAO constraint';
   END IF;
 END $$;
 SELECT count(*) AS migration_count FROM alkao_meta.schema_migrations;
