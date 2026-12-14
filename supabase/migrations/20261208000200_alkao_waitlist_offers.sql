@@ -36,7 +36,15 @@ CREATE TABLE public.ticketing_waitlist_offers (
   session_id uuid NOT NULL,
   waitlist_id uuid NOT NULL,
   hold_id uuid NOT NULL,
-  token_hash text NOT NULL CHECK (token_hash ~ '^[0-9a-f]{64}
+  token_hash text NOT NULL CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  delivery_status text NOT NULL DEFAULT 'pending' CHECK (delivery_status IN ('pending', 'sending', 'sent', 'failed')),
+  delivery_attempts integer NOT NULL DEFAULT 0 CHECK (delivery_attempts >= 0),
+  delivery_next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  delivery_claimed_at timestamptz,
+  delivery_last_error text CHECK (delivery_last_error IS NULL OR length(delivery_last_error) <= 500),
+  provider_message_id text,
+  delivered_at timestamptz,
+  status text NOT NULL DEFAULT 'offered'
     CHECK (status IN ('offered', 'accepted', 'declined', 'expired', 'cancelled')),
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
