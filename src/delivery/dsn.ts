@@ -30,7 +30,6 @@ export interface DsnReport {
 
 const MAX_DSN_PART_LENGTH = 64_000;
 const ACTIONS = new Set<string>(["failed", "delayed", "delivered", "relayed", "expanded"]);
-const STATUS_PATTERN = /^([245])\.\d{1,3}\.\d{1,3}$/;
 
 function hasOnlyCommentsAndWhitespace(suffix: string): boolean {
   let index = 0;
