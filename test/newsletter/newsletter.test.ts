@@ -105,6 +105,31 @@ describe("newsletter sign-up", () => {
     expect(settings.body.newsletter.signups).toMatchObject({ pending: 0, confirmed: 1, confirmedLast30Days: 1 });
   });
 
+  it("serializes concurrent POSTs for the same signed confirmation link", async () => {
+    await signup({ email: "double-click@example.com", firstName: "Camille" });
+    outbox.sent = [];
+    expect(await deliver()).toMatchObject({ sent: 1 });
+    const path = linkIn(outbox.sent[0]!);
+    const signupId = new URL(path, "https://billets.alkao.test").searchParams.get("s")!;
+
+    const responses = await Promise.all([
+      app.request(path, { method: "POST" }),
+      app.request(path, { method: "POST" }),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+
+    const customers = await customer("double-click@example.com");
+    expect(customers).toHaveLength(1);
+    expect(customers[0]!.email_consent_at).not.toBeNull();
+
+    const { rows: audit } = await db.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.ticketing_audit_log
+       WHERE action = 'customer.subscribed' AND data->>'signupId' = $1`,
+      [signupId],
+    );
+    expect(audit[0]!.n).toBe(1);
+  });
+
   it("re-subscribes a customer who had unsubscribed, on their own confirmation", async () => {
     await db.pool.query(
       `INSERT INTO public.ticketing_customers (client_id, brand_id, first_name, email, email_opt_out_at) VALUES ($1, $2, 'Retour', 'retour@example.com', now() - interval '1 day')`,
