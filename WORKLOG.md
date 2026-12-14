@@ -1,6 +1,6 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
-- 2026-12-14 | ChatGPT | docs/smtp-only-reference-cleanup-20261214 → ALKAO #146 | active | Remove stale current-source Resend wording and correct the archived SMTP setup location; retain immutable historical migration/worklog references and the intentional leftover-secret warning. No runtime changes or email sends. | next: exact-head CI, verify search results and update handoff/status.
+- 2026-12-14 | ChatGPT | docs/smtp-only-reference-cleanup-20261214 → PR #146 | exact-head CI SUCCESS #49283213650, 116/116 files, 810/810 tests | Current source/test comments and archived SMTP setup location corrected; no runtime behavior changed. SMTP-only runtime audit found no Resend sender/API/package/env dependency; only intentional stale-secret warning remains. | next: owner review; keep PR draft/unmerged; no live SMTP sends.
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
