@@ -1959,10 +1959,10 @@ function Scanner({ api, base }) {
         ${found.otherSessions.length > 0 && html`<div class="alert warn">Billets aussi pour : ${found.otherSessions.map((x) => when(x.startsAt)).join(", ")}</div>`}
         ${found.options?.length > 0 && html`<p><strong>Options :</strong> ${optionsText(found.options)}</p>`}
         ${found.tickets.length === 0 ? html`<p class="muted">Aucun billet de cette commande pour cette séance.</p>` : html`
-        ${pendingGroup.length > 1 && html`<div class="row" aria-label="Admission groupée">
+        ${pendingGroup.length > 1 && html`<div class="row" role="group" aria-label="Admission groupée">
           <strong>Admission groupée</strong>
-          ${groupSelection.length > 0 && html`<button type="button" class="secondary" onClick=${() => admitGroup(groupSelection, "selection")}>Faire entrer la sélection (${groupSelection.length})</button>`}
-          <button type="button" onClick=${() => admitGroup(pendingGroup.map((ticket) => ticket.id), "all")}>Faire entrer tout le groupe (${pendingGroup.length})</button>
+          ${groupSelection.length > 0 && html`<button type="button" class="secondary" aria-label=${`Admission groupée : sélection (${groupSelection.length})`} onClick=${() => admitGroup(groupSelection, "selection")}>Faire entrer la sélection (${groupSelection.length})</button>`}
+          <button type="button" aria-label=${`Admission groupée : tout le groupe restant (${pendingGroup.length})`} onClick=${() => admitGroup(pendingGroup.map((ticket) => ticket.id), "all")}>Faire entrer tout le groupe (${pendingGroup.length})</button>
         </div>`}
         ${groupResult && html`<p role="status" aria-label="Résultat admission groupée" class=${groupResult.refused ? "alert warn" : "badge ok"}>
           ${groupResult.admitted} admis · ${groupResult.already} déjà entré · ${groupResult.refused} refusé
