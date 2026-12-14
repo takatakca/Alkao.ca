@@ -1,4 +1,4 @@
-2026-12-14 | ChatGPT | feat/smtp-dsn-rfc3464-parser-20261214 → PR #147 | PR #147 draft / CI #581 pending | provider-neutral RFC 3464 DSN parser + tests; no ingestion or send | verify exact-head CI; source adapter waits for #143 operator decision
+2026-12-14 | ChatGPT | feat/smtp-dsn-rfc3464-parser-20261214 → PR #147 | PR #147 draft / exact-head CI pending | provider-neutral RFC 3464 parser, status classifier and hard-bounce candidate helper; no ingestion or send | verify new exact-head CI; source adapter waits for #143 operator decision
 
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
