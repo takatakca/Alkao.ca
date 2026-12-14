@@ -121,6 +121,7 @@ describe("RFC 3464 delivery status parser", () => {
     expect(classifyDsnStatus("5.999.999")).toBe("permanent");
     expect(() => classifyDsnStatus("3.1.1")).toThrow("Invalid DSN status code");
     expect(() => classifyDsnStatus("5.1")).toThrow("Invalid DSN status code");
+    expect(() => classifyDsnStatus("5.1.1 trailing text")).toThrow("Invalid DSN status code");
   });
 
   it("rejects orphan continuations, empty input, NUL and oversized parts", () => {
