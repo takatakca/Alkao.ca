@@ -173,9 +173,9 @@ describe("public event catalogue pagination", () => {
   async function addPublishedEvent(title: string): Promise<string> {
     const t = seed.havana;
     const { rows } = await db.pool.query<{ id: string }>(
-      \`INSERT INTO public.ticketing_events (client_id, brand_id, venue_id, slug, title, status)
-       VALUES ($1, $2, $3, $4, $5, 'published') RETURNING id\`,
-      [t.clientId, t.brandId, t.venueId, \`page-\${randomUUID()}\`, title],
+      `INSERT INTO public.ticketing_events (client_id, brand_id, venue_id, slug, title, status)
+       VALUES ($1, $2, $3, $4, $5, 'published') RETURNING id`,
+      [t.clientId, t.brandId, t.venueId, `page-${randomUUID()}`, title],
     );
     return rows[0]!.id;
   }
@@ -189,15 +189,15 @@ describe("public event catalogue pagination", () => {
     const added = await Promise.all(["Bravo", "Alpha", "Alpha", "Delta", "Charlie"].map(addPublishedEvent));
     try {
       const expected = await db.pool.query<{ id: string }>(
-        \`SELECT id FROM public.ticketing_events
+        `SELECT id FROM public.ticketing_events
          WHERE client_id = $1 AND brand_id = $2 AND status = 'published'
-         ORDER BY title COLLATE "C", id\`,
+         ORDER BY title COLLATE "C", id`,
         [t.clientId, t.brandId],
       );
       const actual: string[] = [];
       let cursor: string | null = null;
       for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
-        const url = \`\${base(t)}/events/page?limit=2\${cursor ? \`&cursor=\${encodeURIComponent(cursor)}\` : ""}\`;
+        const url = `${base(t)}/events/page?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
         const response = await call(app, "GET", url);
         expect(response.status).toBe(200);
         expect(response.body.events.length).toBeLessThanOrEqual(2);
@@ -218,19 +218,19 @@ describe("public event catalogue pagination", () => {
     const t = seed.havana;
     const added = await Promise.all(["Pagination A", "Pagination B"].map(addPublishedEvent));
     try {
-      const first = await call(app, "GET", \`\${base(t)}/events/page?limit=1\`);
+      const first = await call(app, "GET", `${base(t)}/events/page?limit=1`);
       expect(first.status).toBe(200);
       expect(first.body.nextCursor).toEqual(expect.any(String));
 
-      const malformed = await call(app, "GET", \`\${base(t)}/events/page?limit=1&cursor=not-a-cursor\`);
+      const malformed = await call(app, "GET", `${base(t)}/events/page?limit=1&cursor=not-a-cursor`);
       expect(malformed.status).toBe(400);
       expect(malformed.body.error.code).toBe("cursor_invalid");
 
-      const crossBrand = await call(app, "GET", \`\${base(seed.festi)}/events/page?limit=1&cursor=\${encodeURIComponent(first.body.nextCursor)}\`);
+      const crossBrand = await call(app, "GET", `${base(seed.festi)}/events/page?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`);
       expect(crossBrand.status).toBe(400);
       expect(crossBrand.body.error.code).toBe("cursor_invalid");
 
-      const legacy = await call(app, "GET", \`\${base(t)}/events\`);
+      const legacy = await call(app, "GET", `${base(t)}/events`);
       expect(legacy.status).toBe(200);
       expect(legacy.body.events.map((event: { id: string }) => event.id)).toEqual(expect.arrayContaining(added));
       expect(legacy.body).toHaveProperty("brand");
@@ -244,13 +244,13 @@ describe("public event catalogue pagination", () => {
     const anchor = await addPublishedEvent("A cursor anchor");
     let inserted: string | null = null;
     try {
-      const first = await call(app, "GET", \`\${base(seed.havana)}/events/page?limit=1\`);
+      const first = await call(app, "GET", `${base(seed.havana)}/events/page?limit=1`);
       expect(first.status).toBe(200);
       expect(first.body.events[0].id).toBe(anchor);
       expect(first.body.nextCursor).toEqual(expect.any(String));
 
       inserted = await addPublishedEvent("B inserted after first page");
-      const next = await call(app, "GET", \`\${base(seed.havana)}/events/page?limit=10&cursor=\${encodeURIComponent(first.body.nextCursor)}\`);
+      const next = await call(app, "GET", `${base(seed.havana)}/events/page?limit=10&cursor=${encodeURIComponent(first.body.nextCursor)}`);
       expect(next.status).toBe(200);
       expect(next.body.events.map((event: { id: string }) => event.id)).toContain(inserted);
       expect(next.body.events.map((event: { id: string }) => event.id)).not.toContain(anchor);
