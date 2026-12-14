@@ -1,6 +1,6 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
-- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → PR #145 | CI retry after fixture isolation fix | Advisory-lock test itself passed; first full CI exposed its pending fixture leaking into a later delivery test (expected 1 send, got 2). Test now marks its fake pending row skipped after assertions; no mail sent. | next: rerun exact-head CI; keep PR draft/unmerged and no LIVE mail/deploy.
+- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → PR #145 | CI retry after test-path correction | First CI found pending fixture leakage; fixed by marking the test row skipped. Review then showed the HTTP test was stopped by the in-memory email limiter before DB lock; replaced with two independent withTransaction/requestSignup calls so both reach pg_advisory_xact_lock. | next: rerun exact-head CI; keep PR draft/unmerged and no LIVE mail/deploy.
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 

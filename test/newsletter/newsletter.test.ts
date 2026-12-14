@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
 import { deliverSignupConfirmations } from "../../src/delivery/newsletter.js";
+import { requestSignup } from "../../src/db/newsletter.js";
+import { withTransaction } from "../../src/db/pool.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult } from "../helpers/seed.js";
@@ -49,12 +51,19 @@ describe("newsletter sign-up", () => {
     expect(await customer("nouvelle@example.com")).toEqual([]);
   });
 
-  it("deduplicates simultaneous requests for the same address within the repeat window", async () => {
-    const responses = await Promise.all([
-      signup({ email: "parallel@example.com", firstName: "Alex" }),
-      signup({ email: "PARALLEL@example.com", firstName: "Alex" }),
+  it("serializes concurrent database signup requests for the same normalized address", async () => {
+    const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
+    const submit = (email: string) => withTransaction(db.pool, (tx) => requestSignup(
+      tx, scope, { email, language: "fr" }, new Date("2026-06-25T16:00:00Z"),
+    ));
+    // Call the DB service directly so both transactions reach the advisory lock; the
+    // public route's in-memory per-address limiter intentionally suppresses one request.
+    const results = await Promise.all([
+      submit("Parallel@example.com"),
+      submit("parallel@example.com"),
     ]);
-    expect(responses.map((response) => response.status)).toEqual([202, 202]);
+    expect(results.filter((result) => result.queued)).toHaveLength(1);
+    expect(results.filter((result) => !result.queued)).toHaveLength(1);
 
     const { rows } = await db.pool.query(
       `SELECT email, status FROM public.ticketing_newsletter_signups WHERE email = 'parallel@example.com'`,
