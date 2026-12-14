@@ -112,3 +112,48 @@ Prochain pas : vérifier CI #604 sur HEAD #150; corriger les échecs éventuels 
 - Benchmark ciblé Eventbrite (sources officielles consultées) : https://www.eventbrite.ca/product-updates/ ; https://www.eventbrite.com/features/waitlist/ . Offre automatique au prochain inscrit selon type et quantité, remise en vente après annulation/remboursement. ALKAO vise l'équivalence avec réservations physiques atomiques, reprise persistante et suivi des échecs; aucune affirmation sur les mécanismes internes Eventbrite.
 - Aucune fusion, déploiement, migration réelle, SMTP réel, paiement, achat, reset ou logout. #556 : garder Supabase existant; pas de cutover. NON LIVE exact-SHA; dernier checkpoint Drive : build public be5117554ca5, main a36f9ff0, secrets deploy-only non configurés, aucun nouveau déploiement autorisé.
 - Prochaine étape : lire CI #608 exact head et corriger tout échec sur #150, confirmer scénarios crash/expiration/decline et restauration synthétique. Conserver les 3 PR draft. Puis autorisation explicite de merge/deploy et preuves de release LIVE. Ne pas lancer SMTP réel.
+
+## Reprise vérifiée — 14 décembre 2026, après CI #618
+
+### État exact des PR et de main
+- main = `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814`.
+- PR #127 head `a7efbfe95aaa14c71e461de5a52b1f7ec32f9f7b`, OPEN/DRAFT, non fusionnée.
+- PR #128 head `21ee78815428ba4cacc160e48c4a92d61ecc7550`, OPEN/DRAFT, non fusionnée.
+- PR #150 head `cf0fd90febfd3f04c3d6c128f401485407cfbee0`, OPEN/DRAFT, base main, non fusionnée.
+- Aucun changement aux branches source #127/#128. Aucun merge, fermeture ou déploiement.
+
+### Outbox transactionnel durable et reprise
+- Reprise du code déjà existant, sans repartir de zéro. Correction de la migration SQL dupliquée conservée.
+- Claim d'outbox committé séparément; fencing par génération `delivery_attempts`; reprise des claims `sending` après lease de 2 minutes; claim concurrent protégé par `FOR UPDATE SKIP LOCKED`.
+- Avant livraison : transaction de vérification et verrouillage de l'offre, de l'inscription, du hold, de la séance et de l'événement; contrôle du statut, des échéances, de la quantité, du consentement, du jeton HMAC, de l'accès bearer et des sièges réservés.
+- Le retry ne régénère pas le bearer et conserve la même clé d'idempotence/Message-ID déterministe. Un hold invalide ou un jeton révoqué échoue fermé et libère la réservation. Une erreur DB après acceptation SMTP ne devient pas un faux rejet SMTP.
+- Les tests utilisent des senders factices seulement. Aucune adresse réelle ni aucun SMTP réel.
+
+### Preuves de récupération et de concurrence
+- Reprise après commit de la réservation avant dispatch : état outbox persistant lu depuis un nouveau pool PostgreSQL représentant un worker redémarré; vérification que l'offre est envoyée une fois et que les appels suivants sont idempotents.
+- Reprise d'un claim `sending` devenu périmé après interruption; même clé d'idempotence au retry.
+- Cas fail-closed couverts : hold libéré, bearer révoqué, tentatives épuisées.
+- Test concurrent : le worker détient les verrous pendant le sender factice; le worker d'expiration attend le verrou du hold, puis expire l'offre après la livraison. État final vérifié : delivery_status=sent, offer/hold/waiter=expired; aucune réservation active résiduelle.
+- CI #608 avait échoué sur quatre fixtures HTTP 429; CI #610 a validé le correctif de rate-limit (834/834). Une première version du test d'expiration a encore consommé le quota HTTP; fixture remplacée par insertion DB directe et horodatages `created_at/next_attempt_at` alignés sur l'horloge injectée. CI #614 a alors échoué sur ce décalage d'horloge, corrigé dans `cf0fd90`.
+- CI #618 / run 49358790156 SUCCESS sur le HEAD exact `cf0fd90`: 117/117 fichiers, 835/835 tests, test waitlist 18/18; typecheck, migrations, secrets, catalogue/conteneur et nettoyage PASS.
+
+### Restauration PostgreSQL synthétique complète
+- Workflow `Isolated restore rehearsal` #11 / run 49358790468 SUCCESS sur le même HEAD exact.
+- PostgreSQL 16 jetable; exécution des 52 migrations ALKAO; archive complète restaurée dans un second PostgreSQL isolé; 52 migrations et 52 tables ticketing vérifiées; manifeste source/restauré identique.
+- Tests négatifs PASS : manifeste modifié rejeté; contrainte non validée inconnue rejetée; table publique étrangère rejetée.
+- Exception unique explicitement autorisée : `public.ticketing_access_tokens.ticketing_access_tokens_email_nonce_ck`, volontairement NOT VALID dans la migration `20261011000100_alkao_refund_emails.sql` pour préserver les anciens jetons checkout. Toute autre contrainte ticketing non validée est rejetée.
+- Cette répétition est une restauration de schéma/migrations synthétiques, pas une sauvegarde ni une restauration des données de production.
+
+### Concurrent direct — Eventbrite
+- Benchmark existant : `docs/COMPETITOR_EVENTBRITE_20261208.md`. Eventbrite reste en avance sur l'éditeur de salles, les objets/accès, le best-available, les tarifs par section, les rapports de ventes et la maturité de production.
+- ALKAO couvre maintenant dans la branche candidate le premier socle : plan de sièges, réservations transactionnelles, FIFO et outbox persistante. Cela ne certifie ni l'équivalence fonctionnelle complète ni la production.
+
+### Production, blocages et garde-fous
+- NON LIVE exact-SHA : la PR #150 est toujours draft et main n'a pas bougé. Le dernier relevé public conservé dans les notes (CI GET-only #602) indiquait que `alkao.ca` répondait, DB/schema étaient sains, mais que le build servi était l'ancien `be5117554ca5`, pas le SHA main attendu. Les endpoints publics n'ont pas été relus avec succès depuis cet environnement pendant cette reprise.
+- La fonction FIFO reste désactivée par défaut; `runBackgroundOnce` n'appelle `offerWaitlists` qu'avec opt-in propriétaire et configuration email/credential master approuvée.
+- Blocage externe exact pour LIVE : autorisation explicite de merge/deploy et opérateur habilité à configurer les secrets deploy-only `COOLIFY_WEBHOOK` / `COOLIFY_TOKEN`, puis Deploy → Verify. L'activation SMTP exige en plus les réglages SMTP approuvés et le credential master. Aucun secret n'a été lu ou manipulé.
+- #556 prévaut : conserver le Supabase ALKAO existant; aucun cutover PostgreSQL Coolify, SQL/DDL ou migration de production sans décision distincte.
+- Aucun courriel, achat, paiement, logout, reset, merge, déploiement ou envoi externe effectué.
+
+### Prochaine étape
+- Sans modifier les PR source : garder #127/#128/#150 draft; lorsque l'autorisation et l'accès opérateur existent, effectuer le déploiement contrôlé puis vérifier publiquement le SHA exact `a36f9ff0d7d7ba5008de07dbf4cf05b204f55814` et `/health/ready`. Avant cette étape, le résultat technique est CI/restore vérifié mais production reste NON LIVE exact-SHA.
