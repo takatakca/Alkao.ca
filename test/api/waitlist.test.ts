@@ -1,3 +1,5 @@
+import { createHash, createHmac } from "node:crypto";
+import { reserveHoldSeats } from "../../src/db/seating.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EmailSendError, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
 import { createHold, createOrderFromHold, recordOrderPaid } from "../../src/db/commerce.js";
@@ -510,5 +512,82 @@ describe("waitlist of a sold-out session", () => {
     await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
     await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
   });
+
+  // Reconstruct the durable state left by a crash immediately after the reservation commit,
+  // without calling SMTP or fabricating a delivery acknowledgement.
+  for (const mode of ["pending", "released", "revoked", "exhausted"] as const) {
+    it("recovers a committed seated offer safely: " + mode, async () => {
+      const sessionId = await createSeatedSession(2);
+      const email = "restart-" + mode + "@example.test";
+      expect((await join(sessionId, email, "fr", 2)).status).toBe(202);
+      await open(sessionId, 2);
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 15 * 60_000);
+      const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
+      const type = seed.havana.types.find(t => t.kind === "admission")!;
+      const fixture = await withTransaction(db.pool, async tx => {
+        const w = (await tx.query<{id: string}>(
+          `SELECT id FROM public.ticketing_waitlist WHERE session_id = $1 AND email = $2`, [sessionId, email],
+        )).rows[0]!;
+        const h = await createHold(tx, {
+          ...scope, eventId: seed.havana.eventId, sessionId, admissions: 2,
+          items: [{ ticketTypeId: type.id, quantity: 2, unitPriceCents: type.priceCents }], expiresAt,
+        }, now);
+        const seats = await tx.query<{id: string}>(
+          `SELECT s.id FROM public.ticketing_seats s JOIN public.ticketing_sessions se ON se.seating_plan_id = s.seating_plan_id
+           WHERE se.id = $1 ORDER BY s.id`, [sessionId],
+        );
+        await reserveHoldSeats(tx, scope, h.id, seats.rows.map(s => s.id));
+        const token = createHmac("sha256", TEST_CREDENTIAL_SECRET).update("alkao-waitlist-offer-v1:" + w.id + ":" + h.id).digest("base64url");
+        const hash = createHash("sha256").update(token).digest("hex");
+        const o = (await tx.query<{id: string}>(
+          `INSERT INTO public.ticketing_waitlist_offers
+           (client_id, brand_id, event_id, session_id, waitlist_id, hold_id, token_hash, expires_at, delivery_next_attempt_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+          [scope.clientId, scope.brandId, seed.havana.eventId, sessionId, w.id, h.id, hash, expiresAt, now],
+        )).rows[0]!;
+        await tx.query(
+          `INSERT INTO public.ticketing_access_tokens (token_hash, client_id, brand_id, subject_type, subject_id, expires_at)
+           VALUES ($1,$2,$3,'hold',$4,$5)`, [Buffer.from(hash, "hex"), scope.clientId, scope.brandId, h.id, expiresAt],
+        );
+        await tx.query(`UPDATE public.ticketing_waitlist SET status = 'offered', offered_at = $2 WHERE id = $1`, [w.id, now]);
+        return { holdId: h.id, offerId: o.id, token };
+      });
+      if (mode === "released") await db.pool.query(
+        `UPDATE public.ticketing_holds SET status = 'released' WHERE id = $1`, [fixture.holdId],
+      );
+      if (mode === "revoked") await db.pool.query(
+        `DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [fixture.holdId],
+      );
+      if (mode === "exhausted") await db.pool.query(
+        `UPDATE public.ticketing_waitlist_offers SET delivery_status = 'sending', delivery_attempts = 5, delivery_claimed_at = $2 WHERE id = $1`,
+        [fixture.offerId, new Date(now.getTime() - 3 * 60_000)],
+      );
+      const sender = new ReservationAwareOutbox(db);
+      const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
+      const passes = await Promise.all(Array.from({ length: 3 }, () => offerWaitlists(db.pool, cfg, now)));
+      expect(passes.reduce((n, p) => n + p.offered, 0)).toBe(mode === "pending" ? 1 : 0);
+      expect(sender.sent).toHaveLength(mode === "pending" ? 1 : 0);
+      if (mode === "pending") {
+        expect(sender.sent[0]!.text).toContain("waitlistKey=" + fixture.token);
+        expect((await offerWaitlists(db.pool, cfg, now)).offered).toBe(0);
+        expect(sender.sent).toHaveLength(1);
+      }
+      const state = await db.pool.query(
+        `SELECT o.delivery_status, o.status, h.status AS hold_status,
+           (SELECT count(*)::int FROM public.ticketing_seat_reservations r WHERE r.hold_id = h.id AND r.status = 'held') AS seats
+         FROM public.ticketing_waitlist_offers o JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE o.id = $1`,
+        [fixture.offerId],
+      );
+      expect(state.rows).toEqual([mode === "pending"
+        ? { delivery_status: "sent", status: "offered", hold_status: "active", seats: 2 }
+        : { delivery_status: "failed", status: "cancelled", hold_status: "released", seats: 0 }]);
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released' WHERE id = $1 AND status = 'active'`, [fixture.holdId]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [fixture.holdId]);
+      await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE id = $1`, [fixture.offerId]);
+      await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+      await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+    });
+  }
 
 });
