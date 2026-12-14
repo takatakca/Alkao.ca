@@ -1,3 +1,5 @@
+2026-12-14 | ChatGPT | feat/smtp-dsn-rfc3464-parser-20261214 → PR #146 | active | add provider-neutral RFC 3464 DSN parser + tests | finish exact-head CI; SMTP source adapter remains blocked by #143
+
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
