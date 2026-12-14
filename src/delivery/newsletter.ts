@@ -23,7 +23,7 @@ export const confirmUrl = (publicUrl: string, signupId: string, token: string) =
   `${publicUrl.replace(/\/+$/, "")}/inscription?${new URLSearchParams({ s: signupId, k: token }).toString()}`;
 
 export const cancelUrl = (publicUrl: string, signupId: string, token: string) =>
-  `${publicUrl.replace(/\\/+$/, "")}/inscription/annuler?${new URLSearchParams({ s: signupId, k: token }).toString()}`;
+  `${publicUrl.replace(/\/+$/, "")}/inscription/annuler?${new URLSearchParams({ s: signupId, k: token }).toString()}`;
 
 export interface SignupDeliveryConfig {
   sender: EmailSender;
