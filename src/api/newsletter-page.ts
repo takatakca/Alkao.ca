@@ -49,7 +49,7 @@ export function mountNewsletterPage(app: Hono<any>, deps: { db: Db; masterSecret
     return deps.masterSecret && isUuid(s) && k.length <= 64 && signupTokenValid(deps.masterSecret, s, k) ? s : null;
   };
   const invalid = (c: Context) => simplePage(c, 404, "fr", TEXT.fr.title, `<p>${esc(TEXT.fr.invalid)}</p><p lang="en">${esc(TEXT.en.invalid)}</p>`);
-  const cancelled = (c: Context, language: "fr" | "en") => simplePage(c, 200, language, TEXT[language].title, `<p>${esc(TEXT[language].cancelled)}</p>`);
+  const cancelled = (c: Context, language: "fr" | "en", status = 200) => simplePage(c, status, language, TEXT[language].title, `<p>${esc(TEXT[language].cancelled)}</p>`);
   const cancelAction = (id: string, token: string) => `/inscription/annuler?${new URLSearchParams({ s: id, k: token }).toString()}`;
   const thanks = (c: Context, ctx: newsletterDb.SignupContext) => {
     const t = TEXT[ctx.language];
@@ -82,7 +82,7 @@ export function mountNewsletterPage(app: Hono<any>, deps: { db: Db; masterSecret
       }
       if (error instanceof DomainError && error.code === "signup_cancelled") {
         const ctx = await newsletterDb.signupContext(deps.db, id);
-        return cancelled(c, ctx?.language ?? "fr");
+        return cancelled(c, ctx?.language ?? "fr", 410);
       }
       if (error instanceof DomainError && error.code === "signup_not_found") return invalid(c);
       throw error;
