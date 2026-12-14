@@ -328,7 +328,7 @@ describe("ALKAO Operations app", () => {
     await found.getByText(refs[0]!.reference).waitFor();
     expect(await found.textContent()).not.toContain("groupe-ui@example.com");
     expect(await found.getByRole("checkbox").count()).toBe(3);
-    expect(await found.getByRole("button", { name: "Faire entrer tout le groupe (3)" }).isVisible()).toBe(true);
+    expect(await found.getByRole("button", { name: "Admission groupée : tout le groupe restant (3)" }).isVisible()).toBe(true);
 
     await found.getByRole("checkbox").first().check();
     const firstDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
@@ -336,17 +336,17 @@ describe("ALKAO Operations app", () => {
       await dialog.accept();
       resolve(message);
     }));
-    await found.getByRole("button", { name: "Faire entrer la sélection (1)" }).click();
+    await found.getByRole("button", { name: "Admission groupée : sélection (1)" }).click();
     expect(await firstDialog).toContain("1 billet");
     await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("1 admis · 0 déjà entré · 0 refusé").waitFor();
-    expect(await found.getByRole("checkbox").count()).toBe(2);
+    await expect.poll(() => found.getByRole("checkbox").count()).toBe(2);
 
     const restDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
       const message = dialog.message();
       await dialog.accept();
       resolve(message);
     }));
-    await found.getByRole("button", { name: "Faire entrer tout le groupe (2)" }).click();
+    await found.getByRole("button", { name: "Admission groupée : tout le groupe restant (2)" }).click();
     expect(await restDialog).toContain("2 billets");
     await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("2 admis · 0 déjà entré · 0 refusé").waitFor();
     await expect.poll(async () => (await db.pool.query<{ n: number }>(
@@ -354,7 +354,7 @@ describe("ALKAO Operations app", () => {
        WHERE session_id = $1 AND result = 'admitted' AND ticket_id = ANY($2::uuid[])`,
       [sessionId, order.ticketIds],
     )).rows[0]?.n ?? 0).toBe(3);
-    expect(await found.getByRole("checkbox").count()).toBe(0);
+    await expect.poll(() => found.getByRole("checkbox").count()).toBe(0);
   });
 
   it("finds an order by its reference or the buyer's email", async () => {
