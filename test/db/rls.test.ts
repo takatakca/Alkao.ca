@@ -69,6 +69,8 @@ const EXPECTED: Record<string, Visibility> = {
   ticketing_session_changes: "none",
   // Run 71: the waitlist of sold-out sessions, server only.
   ticketing_waitlist: "none",
+  // Issue 120: reserved offers and bearer-token hashes are server-only.
+  ticketing_waitlist_offers: "none",
   // Run 72: presale codes, server only.
   ticketing_presale_codes: "none",
   // Run 77: recipient contacts and claim hashes never exposed via PostgREST.
@@ -77,6 +79,10 @@ const EXPECTED: Record<string, Visibility> = {
   ticketing_transfer_invitation_outbox: "none",
   // Run 79: recipient credential access is server-only.
   ticketing_transfer_acceptances: "none",
+  // Run 115: assigned-seat inventory and reservation links are server-only.
+  ticketing_seating_plans: "none",
+  ticketing_seats: "none",
+  ticketing_seat_reservations: "none",
 };
 
 const clientColumn = (table: string) => (table === "ticketing_clients" ? "id" : "client_id");

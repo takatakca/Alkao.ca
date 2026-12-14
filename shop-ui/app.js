@@ -187,11 +187,17 @@ const T = {
     presaleOpenNow: "Code de prévente accepté : vous pouvez acheter dès maintenant.",
     presaleLater: (d) => `Code accepté : la prévente ouvre le ${d}.`,
     waitTitle: "Séance complète ? Inscrivez-vous à la liste d'attente",
-    waitLead: "Si des places se libèrent, nous vous écrivons une fois. Elles vont ensuite au premier qui achète.",
+    waitLead: "Choisissez le billet et la quantité souhaités. Si une place correspondante se libère, elle vous sera réservée temporairement.",
     waitSession: "Séance",
+    waitType: "Type de billet",
+    waitQuantity: "Quantité",
+    waitConsent: "J’accepte de recevoir une seule offre transactionnelle pour cette séance. Si je ne la prends pas avant l’échéance, la réservation sera libérée.",
     waitEmail: "Votre courriel",
     waitSend: "M'avertir",
-    waitDone: "C'est noté. Vous recevrez un courriel si des places se libèrent pour cette séance.",
+    waitDecline: "Je ne souhaite plus cette place",
+    waitWithdraw: "Me retirer de la liste d’attente",
+    waitWithdrawn: "Votre inscription à la liste d’attente a été retirée.",
+    waitDone: "Inscription confirmée. Si une place correspondant à votre demande se libère, elle vous sera réservée temporairement par courriel.",
     waitFree: "Des places viennent de se libérer : choisissez la séance ci-dessus.",
     findTitle: "Vous avez déjà acheté ? Retrouvez vos billets",
     findLead: "Nous les renvoyons à l'adresse utilisée pour l'achat.",
@@ -402,11 +408,17 @@ const T = {
     presaleOpenNow: "Presale code accepted: you can buy now.",
     presaleLater: (d) => `Code accepted: the presale opens on ${d}.`,
     waitTitle: "Sold out? Join the waitlist",
-    waitLead: "If seats open up, we write to you once. They then go to whoever buys first.",
+    waitLead: "Choose the ticket type and quantity you want. If matching capacity opens up, it will be temporarily reserved for you.",
     waitSession: "Session",
+    waitType: "Ticket type",
+    waitQuantity: "Quantity",
+    waitConsent: "I agree to receive one transactional reserved offer for this session. If I do not complete checkout before it expires, the reservation will be released.",
     waitEmail: "Your email",
     waitSend: "Notify me",
-    waitDone: "Got it. You will receive an email if seats open up for this session.",
+    waitDecline: "Decline this reserved ticket",
+    waitWithdraw: "Remove me from the waitlist",
+    waitWithdrawn: "You have been removed from the waitlist.",
+    waitDone: "You are on the list. If a matching ticket becomes available, it will be temporarily reserved for you by email.",
     waitFree: "Seats have just opened up: choose the session above.",
     findTitle: "Already bought? Find your tickets",
     findLead: "We send them again to the address used for the purchase.",
@@ -1333,6 +1345,9 @@ function EventShop({ config }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [sessionId, setSessionId] = useState(null);
+  const [seatMap, setSeatMap] = useState([]);
+  const [seatIds, setSeatIds] = useState([]);
+  const [seatMapLoading, setSeatMapLoading] = useState(false);
   const [qty, setQty] = useState({});
   const [quote, setQuote] = useState(null);
   const [violations, setViolations] = useState([]);
@@ -1361,13 +1376,41 @@ function EventShop({ config }) {
   const seq = useRef(0);
 
   const load = () => call(`/events/${route.eventId}`).then(setData, setError);
+  // Run 115: refresh available physical seats whenever the buyer changes session.
+  useEffect(() => {
+    setSeatIds([]);
+    if (!sessionId) { setSeatMap([]); setSeatMapLoading(false); return; }
+    let live = true;
+    setSeatMapLoading(true);
+    call(`/sessions/${sessionId}/seats`).then(
+      (r) => { if (live) setSeatMap(r.seats ?? []); },
+      () => { if (live) setSeatMap([]); },
+    ).finally(() => { if (live) setSeatMapLoading(false); });
+    return () => { live = false; };
+  }, [sessionId]);
+
   useEffect(() => {
     load();
     if (!DOOR) call(`/events`).then(setListing, () => setListing(null));
+    // Resume an explicitly offered, time-limited waitlist hold using its one-time bearer token.
+    const params = new URLSearchParams(location.search);
+    const offerHoldId = params.get("waitlistOffer");
+    const offerKey = params.get("waitlistKey");
+    if (offerHoldId && offerKey) {
+      call(`/holds/${offerHoldId}`, { headers: { "x-alkao-hold-token": offerKey } }).then(({ hold: offered }) => {
+        if (offered.status !== "active") throw new ApiError(409, "hold_not_active");
+        setHold({ ...offered, token: offerKey, expiresAtMs: Date.parse(offered.expiresAt), startedAtMs: Date.now() });
+        if (offered.buyerEmail) setBuyer((current) => ({ ...current, email: offered.buyerEmail }));
+      }).catch(setError);
+      params.delete("waitlistOffer");
+      params.delete("waitlistKey");
+      const clean = `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`;
+      history.replaceState(null, "", clean);
+    }
     // Back from Stripe without paying: offer to resume, or free the seats.
     const cancelled = /^#annule=([0-9a-f-]{36})$/.exec(location.hash)?.[1];
-    const s = cancelled && saved(cancelled);
-    if (s) setNotice({ holdId: cancelled, ...s });
+    const savedHold = cancelled && saved(cancelled);
+    if (savedHold) setNotice({ holdId: cancelled, ...savedHold });
     if (cancelled) history.replaceState(null, "", location.pathname);
   }, []);
 
@@ -1511,10 +1554,30 @@ function EventShop({ config }) {
     })}</ul>
   </section>`;
 
+  const seatPicker = seatMap.length > 0 && html`
+    <section class="seat-picker" aria-labelledby="seat-picker-title">
+      <h4 id="seat-picker-title">${LANG === "en" ? "Choose your seats" : LANG === "es" ? "Elige tus asientos" : "Choisissez vos places"}</h4>
+      <p class="muted">${LANG === "en" ? `Select exactly ${wanted} available seat(s).` : LANG === "es" ? `Selecciona exactamente ${wanted} asiento(s) disponible(s).` : `Sélectionnez exactement ${wanted} place(s) disponible(s).`}</p>
+      <div class="seat-picker-grid">
+        ${seatMap.map((seat) => {
+          const active = seatIds.includes(seat.id);
+          const unavailable = seat.status !== "available";
+          return html`<button type="button" class="seat-choice${active ? " selected" : ""}" aria-pressed=${active ? "true" : "false"}
+            disabled=${unavailable || (!active && seatIds.length >= wanted)}
+            aria-label=${`${seat.section}, rangée ${seat.rowLabel}, siège ${seat.seatLabel}, ${unavailable ? "occupé" : active ? "sélectionné" : "disponible"}`}
+            title=${`${seat.section} · ${seat.rowLabel}-${seat.seatLabel}`}
+            onClick=${() => setSeatIds(active ? seatIds.filter((id) => id !== seat.id) : [...seatIds, seat.id])}>
+            <span>${seat.rowLabel}</span><strong>${seat.seatLabel}</strong>
+          </button>`;
+        })}
+      </div>
+      <p class="seat-count" role="status">${seatIds.length} / ${wanted} ${LANG === "en" ? "selected" : LANG === "es" ? "seleccionados" : "sélectionnées"}</p>
+      ${!seatReady && html`<p class="alert warn">${LANG === "en" ? "Select the required number of seats to continue." : LANG === "es" ? "Selecciona el número de asientos requerido para continuar." : "Sélectionnez le nombre de places requis pour continuer."}</p>`}
+    </section>`;
   const reserve = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await call(`/holds`, { method: "POST", body: { sessionId, items, ...(promo ? { promoCode: promo } : {}), ...(presale ? { presaleCode: presale.code } : {}) } });
+      const r = await call(`/holds`, { method: "POST", body: { sessionId, items, ...(seatMap.length ? { seatIds } : {}), ...(promo ? { promoCode: promo } : {}), ...(presale ? { presaleCode: presale.code } : {}) } });
       setHold({ ...r.hold, expiresAtMs: Date.parse(r.hold.expiresAt), startedAtMs: Date.now() });
       scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" });
     } catch (e) {
@@ -1547,6 +1610,16 @@ function EventShop({ config }) {
   const pay = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { await checkout(hold, buyer); } catch (err) { setError(err); setBusy(false); }
+  };
+  const declineOffer = async () => {
+    if (!hold?.waitlistOfferId) return;
+    setBusy(true); setError(null);
+    try {
+      await call(`/waitlist-offers/${hold.waitlistOfferId}/decline`, { method: "POST", headers: { "x-alkao-waitlist-token": hold.token } });
+      setHold(null);
+      load();
+    } catch (err) { setError(err); }
+    finally { setBusy(false); }
   };
   // Run 90: share the page (never the door-sale or campaign address).
   const share = async () => {
@@ -1609,6 +1682,7 @@ function EventShop({ config }) {
             <button type="submit" class="cta wide" disabled=${busy}>${busy && html`<span class="spin" aria-hidden="true"></span>`}${q.totalCents === 0 ? T.getFree : T.pay(money(q.totalCents))}</button>
             ${q.totalCents > 0 && html`<p class="secure"><${Icon} n="lock" />${T.stripe}</p>`}
             <button type="button" class="link-btn change" disabled=${busy} onClick=${async () => { await release(hold); setHold(null); load(); }}><${Icon} n="left" />${T.change}</button>
+            ${hold.waitlistOfferId && html`<button type="button" class="link-btn change" disabled=${busy} onClick=${declineOffer}>${T.waitDecline}</button>`}
           </form>
         </section>
         <aside class="card co-sum" aria-labelledby="sum-title">
@@ -1656,7 +1730,8 @@ function EventShop({ config }) {
     </tbody></table>
     <p class="fine">${T.taxesNote}</p>`}</div>`;
 
-  const ready = !busy && !!quote && violations.length === 0 && !tooMany;
+  const seatReady = seatMap.length === 0 || seatIds.length === wanted;
+  const ready = !busy && !seatMapLoading && !!quote && violations.length === 0 && !tooMany && seatReady;
   const buybar = html`<div class="buybar">
     <div class="bar-sum">
       ${quote ? html`<span class="bar-label">${T.total}</span><span class="bar-amt"><${Money} cents=${quote.totalCents} /></span><span class="bar-note">${T.tickets(wanted)} · ${T.taxesIn}</span>`
@@ -1688,12 +1763,14 @@ function EventShop({ config }) {
             : ev.voucher && sessions.length === 1 && validity(sessions[0], tz) ? html`<p class="voucher-window"><${Icon} n="calendar" /><span>${validity(sessions[0], tz)}</span></p><p class="step-hint">${T.voucher.once}</p>`
             : DOOR ? html`<${TimeSlots} sessions=${sessions} tz=${tz} value=${sessionId} onPick=${setSessionId} />`
             : html`<${SessionCalendar} sessions=${sessions} tz=${tz} value=${sessionId} onPick=${setSessionId} />`}
-          ${!DOOR && !passMode && sessions.some((s) => s.available === 0) && html`<${Waitlist} sessions=${sessions.filter((s) => s.available === 0)} tz=${tz} onFree=${load} />`}
+          ${!DOOR && !passMode && sessions.some((s) => s.available === 0) && html`<${Waitlist} sessions=${sessions.filter((s) => s.available === 0)} ticketTypes=${data.ticketTypes.filter((t) => t.kind === "admission" && !t.pass)} tz=${tz} onFree=${load} />`}
         </div>
         ${sessions.length > 0 && html`<div class=${`step${sessionId ? "" : " is-idle"}`}>
           <h3 class="step-title">${stepNo(2)}${ev.voucher ? T.voucher.step2 : T.step2}</h3>
           ${!sessionId ? html`<p class="step-hint">${T.pickDateFirst}</p>` : html`<div class="step-in" key=${sessionId}>
             <div class="types">${admissions.map(typeRow)}</div>
+            ${seatMapLoading && html`<p class="muted" role="status">${LANG === "en" ? "Loading seats…" : LANG === "es" ? "Cargando asientos…" : "Chargement des places…"} </p>`}
+            ${seatPicker}
             ${addOns.length > 0 && !passMode && html`<section class="options" aria-labelledby="options-title">
               <h4 id="options-title">${T.optionsTitle}</h4>
               ${wanted === 0 && html`<p class="muted">${T.optionsHint}</p>`}
@@ -1776,39 +1853,55 @@ function SaleWindow({ closed, opensAt, tz, eventId, presale, onPresale }) {
 }
 
 // ── Run 71: a sold-out session's waitlist: one e-mail when seats come back ──
-function Waitlist({ sessions, tz, onFree }) {
+function Waitlist({ sessions, ticketTypes, tz, onFree }) {
   const [sessionId, setSessionId] = useState(sessions[0]?.id ?? "");
   const [email, setEmail] = useState("");
+  const [ticketTypeId, setTicketTypeId] = useState(ticketTypes[0]?.id ?? "");
+  const [manageToken, setManageToken] = useState(() => sessionStorage.getItem(`alkao-waitlist:${sessionId}`));
+  const [quantity, setQuantity] = useState(1);
+  const [consent, setConsent] = useState(false);
   const [state, setState] = useState(null);
   const [open, setOpen] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     setState("busy");
     try {
-      await call(`/sessions/${sessionId}/waitlist`, { method: "POST", body: { email: email.trim(), language: LANG === "en" ? "en" : "fr" } });
+      const result = await call(`/sessions/${sessionId}/waitlist`, { method: "POST", body: { email: email.trim(), language: LANG === "en" ? "en" : "fr", ticketTypeId, quantity, consent } });
+      if (result.manageToken) { setManageToken(result.manageToken); sessionStorage.setItem(`alkao-waitlist:${sessionId}`, result.manageToken); }
       setState("sent");
     } catch (err) {
       if (err.code === "session_not_full") { setState("free"); onFree(); } else setState({ error: err });
     }
   };
-  // Run 90: folded under its title until the buyer asks for it.
+  const withdraw = async () => {
+    if (!manageToken) return;
+    setState("busy");
+    try {
+      await call(`/sessions/${sessionId}/waitlist/withdraw`, { method: "POST", headers: { "x-alkao-waitlist-manage-token": manageToken } });
+      sessionStorage.removeItem(`alkao-waitlist:${sessionId}`);
+      setManageToken(null);
+      setState("withdrawn");
+    } catch (err) { setState({ error: err }); }
+  };
+  if (!ticketTypes.length) return null;
   return html`<section class=${`waitlist${open ? " open" : ""}`} aria-labelledby="wait-title">
     <h4 id="wait-title"><button type="button" class="wait-toggle" aria-expanded=${open ? "true" : "false"} aria-controls="wait-body" onClick=${() => setOpen(!open)}>${T.waitTitle}<${Icon} n="right" cls="i chev" /></button></h4>
     <div id="wait-body" class="wait-body" hidden=${!open}>
-    ${state === "sent" ? html`<div class="alert ok" role="status">${T.waitDone}</div>` : html`
+    ${state === "withdrawn" ? html`<div class="alert ok" role="status">${T.waitWithdrawn}</div>` : state === "sent" ? html`<div class="alert ok" role="status">${T.waitDone}</div>${manageToken && html`<button type="button" class="btn-ghost" disabled=${state === "busy"} onClick=${withdraw}>${T.waitWithdraw}</button>`}` : html`
       <p class="muted">${T.waitLead}</p>
       <form onSubmit=${submit}>
-        ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => setSessionId(e.target.value)}>
-          ${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
+        ${sessions.length > 1 && html`<label>${T.waitSession}<select value=${sessionId} onChange=${(e) => { setSessionId(e.target.value); setManageToken(sessionStorage.getItem(`alkao-waitlist:${e.target.value}`)); }}>${sessions.map((s) => html`<option value=${s.id}>${whenFr(s.startsAt, tz)}</option>`)}</select></label>`}
+        <label>${T.waitType}<select required value=${ticketTypeId} onChange=${(e) => setTicketTypeId(e.target.value)}>${ticketTypes.map((t) => html`<option value=${t.id}>${t.name}</option>`)}</select></label>
+        <label>${T.waitQuantity}<input type="number" min="1" max="10" required value=${quantity} onInput=${(e) => setQuantity(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
         <label>${T.waitEmail}<input type="email" required autocomplete="email" value=${email} onInput=${(e) => setEmail(e.target.value)} /></label>
-        <button type="submit" class="btn-ghost" disabled=${state === "busy"}>${T.waitSend}</button>
+        <label class="wait-consent"><input type="checkbox" required checked=${consent} onChange=${(e) => setConsent(e.target.checked)} /> ${T.waitConsent}</label>
+        <button type="submit" class="btn-ghost" disabled=${state === "busy" || !ticketTypeId || !consent}>${T.waitSend}</button>
       </form>`}
     </div>
     ${state === "free" && html`<div class="alert" role="status">${T.waitFree}</div>`}
     ${state?.error && html`<div class="alert bad" role="alert">${errText(state.error)}</div>`}
   </section>`;
 }
-
 // ── Run 27: lost the email? The tickets are sent again to the same address ──
 function FindTickets() {
   const [email, setEmail] = useState("");

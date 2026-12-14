@@ -50,7 +50,7 @@ async function signedIn(userId: string): Promise<Page> {
     sessionStorage.setItem("alkao.ops.session", JSON.stringify({ accessToken: t, refreshToken: null, expiresAt: Date.now() + 1_800_000, email: "ops@example.com" }));
   }, token);
   const page = await context.newPage();
-  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("pageerror", (e) => pageErrors.push(e.stack ?? e.message));
   return page;
 }
 
@@ -143,6 +143,28 @@ describe("ALKAO Operations app", () => {
     // The form shows what was saved after a reload.
     await page.reload();
     await expect.poll(() => page.getByLabel("Ouverture des portes (minutes avant)").inputValue()).toBe("30");
+  });
+
+  it("shows the privacy-safe waitlist history on the event operations page", async () => {
+    const h = seed.havana;
+    const type = h.types.find((item) => item.kind === "admission")!;
+    const email = `private-${randomUUID()}@example.test`;
+    const inserted = await db.pool.query<{ id: string }>(
+      "INSERT INTO public.ticketing_waitlist (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, status, offered_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+      [h.clientId, h.brandId, h.eventId, h.sessionId, email, "fr", type.id, 7, new Date(), "offered", new Date()],
+    );
+    try {
+      const page = await signedIn(seed.users.havanaOwner);
+      await page.goto(`${origin}/ops#${brandPath()}/event/${h.eventId}`);
+      const table = page.getByRole("table", { name: "Historique de la liste d’attente" });
+      await table.waitFor();
+      const row = table.getByRole("row").filter({ hasText: type.name }).last();
+      await expect.poll(() => row.count()).toBeGreaterThan(0);
+      expect(await row.locator("td").nth(1).textContent()).toBe("7");
+      expect(await table.textContent()).not.toContain(email);
+    } finally {
+      await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE id = $1", [inserted.rows[0]!.id]);
+    }
   });
 
   it("shows an order and explains in French why it cannot be refunded", async () => {

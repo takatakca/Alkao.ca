@@ -151,30 +151,59 @@ export async function getGateSession(q: Queryable, s: TenantScope, sessionId: st
 }
 
 export async function sessionCredentials(q: Queryable, s: TenantScope, sessionId: string) {
-  // A credential's ticket is always in the credential's session (composite key): saying so
-  // in the join lets the manifest read only this session's tickets (Run 18). Run 98: then the
-  // festival passes bought for an earlier session that cover this one, entered here or not.
-  const { rows } = await q.query<{ id: string; status: "active" | "revoked"; code: string; name: string; admitted: boolean; order_id: string }>(
-    `SELECT id, status, code, name, order_id, admitted FROM (
-       SELECT c.id, c.status, tt.code, tt.name, t.order_id, c.created_at,
-              EXISTS (SELECT 1 FROM public.ticketing_scans sc WHERE sc.ticket_id = c.ticket_id AND sc.session_id = $1 AND sc.result = 'admitted') AS admitted
-       FROM public.ticketing_credentials c
-       JOIN public.ticketing_tickets t ON t.id = c.ticket_id AND t.session_id = c.session_id AND t.client_id = c.client_id AND t.brand_id = c.brand_id
-       JOIN public.ticketing_ticket_types tt ON tt.id = t.ticket_type_id AND tt.client_id = t.client_id AND tt.brand_id = t.brand_id
-       WHERE c.session_id = $1 AND c.client_id = $2 AND c.brand_id = $3
-       UNION ALL
-       SELECT c.id, c.status, tt.code, tt.name, t.order_id, c.created_at,
-              EXISTS (SELECT 1 FROM public.ticketing_scans sc WHERE sc.ticket_id = c.ticket_id AND sc.session_id = $1 AND sc.result = 'admitted') AS admitted
-       FROM public.ticketing_ticket_pass_seats p
-       JOIN public.ticketing_credentials c ON c.ticket_id = p.ticket_id AND c.client_id = p.client_id AND c.brand_id = p.brand_id
-       JOIN public.ticketing_tickets t ON t.id = c.ticket_id AND t.session_id = c.session_id AND t.client_id = c.client_id AND t.brand_id = c.brand_id
-       JOIN public.ticketing_ticket_types tt ON tt.id = t.ticket_type_id AND tt.client_id = t.client_id AND tt.brand_id = t.brand_id
-       WHERE p.session_id = $1 AND p.client_id = $2 AND p.brand_id = $3
-     ) x
-     ORDER BY created_at, id`,
+  // Include seats for this exact session, including a pass ticket carried from another date.
+  const { rows } = await q.query<{
+    id: string; status: "active" | "revoked"; code: string; name: string;
+    admitted: boolean; order_id: string; section: string | null; row_label: string | null; seat_label: string | null;
+  }>(
+    `SELECT x.id, x.status, x.code, x.name, x.order_id, x.admitted,
+            seat.section, seat.row_label, seat.seat_label
+       FROM (
+         SELECT c.id, c.ticket_id, c.status, tt.code, tt.name, t.order_id, c.created_at,
+                EXISTS (SELECT 1 FROM public.ticketing_scans sc
+                         WHERE sc.ticket_id = c.ticket_id AND sc.session_id = $1 AND sc.result = 'admitted') AS admitted
+           FROM public.ticketing_credentials c
+           JOIN public.ticketing_tickets t ON t.id = c.ticket_id AND t.session_id = c.session_id
+             AND t.client_id = c.client_id AND t.brand_id = c.brand_id
+           JOIN public.ticketing_ticket_types tt ON tt.id = t.ticket_type_id
+             AND tt.client_id = t.client_id AND tt.brand_id = t.brand_id
+          WHERE c.session_id = $1 AND c.client_id = $2 AND c.brand_id = $3
+         UNION ALL
+         SELECT c.id, c.ticket_id, c.status, tt.code, tt.name, t.order_id, c.created_at,
+                EXISTS (SELECT 1 FROM public.ticketing_scans sc
+                         WHERE sc.ticket_id = c.ticket_id AND sc.session_id = $1 AND sc.result = 'admitted') AS admitted
+           FROM public.ticketing_ticket_pass_seats p
+           JOIN public.ticketing_credentials c ON c.ticket_id = p.ticket_id
+             AND c.client_id = p.client_id AND c.brand_id = p.brand_id
+           JOIN public.ticketing_tickets t ON t.id = c.ticket_id AND t.session_id = c.session_id
+             AND t.client_id = c.client_id AND t.brand_id = c.brand_id
+           JOIN public.ticketing_ticket_types tt ON tt.id = t.ticket_type_id
+             AND tt.client_id = t.client_id AND tt.brand_id = t.brand_id
+          WHERE p.session_id = $1 AND p.client_id = $2 AND p.brand_id = $3
+       ) x
+       LEFT JOIN public.ticketing_seat_reservations sr ON sr.ticket_id = x.ticket_id
+         AND sr.session_id = $1 AND sr.client_id = $2 AND sr.brand_id = $3 AND sr.status = 'assigned'
+       LEFT JOIN public.ticketing_seats seat ON seat.id = sr.seat_id
+         AND seat.client_id = $2 AND seat.brand_id = $3
+      ORDER BY x.created_at, x.id`,
     [sessionId, s.clientId, s.brandId],
   );
   return rows;
+}
+
+/** Return a ticket's assigned seat for one specific session, if it has one. */
+export async function ticketSeat(q: Queryable, s: TenantScope, ticketId: string, sessionId: string) {
+  const { rows } = await q.query<{ section: string; row_label: string; seat_label: string }>(
+    `SELECT seat.section, seat.row_label, seat.seat_label
+       FROM public.ticketing_seat_reservations sr
+       JOIN public.ticketing_seats seat ON seat.id = sr.seat_id
+         AND seat.client_id = sr.client_id AND seat.brand_id = sr.brand_id
+      WHERE sr.ticket_id = $1 AND sr.session_id = $2
+        AND sr.client_id = $3 AND sr.brand_id = $4 AND sr.status = 'assigned'`,
+    [ticketId, sessionId, s.clientId, s.brandId],
+  );
+  const seat = rows[0];
+  return seat ? { section: seat.section, rowLabel: seat.row_label, seatLabel: seat.seat_label } : null;
 }
 
 /** Run 98: whether a festival pass ticket covers a session other than its own. */

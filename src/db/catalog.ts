@@ -652,7 +652,20 @@ export async function getOrder(q: Queryable, s: TenantScope, orderId: string): P
              FROM public.ticketing_order_taxes WHERE order_id = $1 AND client_id = $2 AND brand_id = $3 ORDER BY code`, params),
     // Run 59: grouped by ticket type, in the catalog's order (an order's tickets share one
     // creation time, so the id alone mixed adults and children).
-    many(q, `SELECT k.id, k.ticket_type_id, k.status, k.void_reason, k.voided_at
+    many(q, `SELECT k.id, k.ticket_type_id, k.status, k.void_reason, k.voided_at,
+                    COALESCE((
+                      SELECT json_agg(json_build_object(
+                        'sessionId', sr.session_id, 'startsAt', ss.starts_at,
+                        'section', seat.section, 'rowLabel', seat.row_label, 'seatLabel', seat.seat_label
+                      ) ORDER BY ss.starts_at, sr.session_id)
+                      FROM public.ticketing_seat_reservations sr
+                      JOIN public.ticketing_seats seat ON seat.id = sr.seat_id
+                        AND seat.client_id = sr.client_id AND seat.brand_id = sr.brand_id
+                      JOIN public.ticketing_sessions ss ON ss.id = sr.session_id
+                        AND ss.client_id = sr.client_id AND ss.brand_id = sr.brand_id
+                      WHERE sr.ticket_id = k.id AND sr.client_id = k.client_id AND sr.brand_id = k.brand_id
+                        AND sr.status = 'assigned'
+                    ), '[]'::json) AS seats
              FROM public.ticketing_tickets k
              LEFT JOIN public.ticketing_ticket_types tt ON tt.id = k.ticket_type_id AND tt.client_id = k.client_id AND tt.brand_id = k.brand_id
              WHERE k.order_id = $1 AND k.client_id = $2 AND k.brand_id = $3 ORDER BY tt.sort_order NULLS LAST, k.created_at, k.id`, params),

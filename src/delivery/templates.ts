@@ -672,3 +672,36 @@ export function waitlistEmail(d: WaitlistEmailData): Content {
   ], d.look);
   return { fromName: d.brandName, subject: t.subject(d.eventTitle), text, html };
 }
+
+
+export interface WaitlistOfferEmailData extends WaitlistEmailData {
+  expiresAt: Date;
+  quantity: number;
+}
+
+export function waitlistOfferEmail(d: WaitlistOfferEmailData): Content {
+  const english = d.language === "en";
+  const title = english ? "Your reserved ticket is waiting" : "Votre billet réservé vous attend";
+  const intro = english
+    ? `${d.quantity} ticket${d.quantity > 1 ? "s have" : " has"} been reserved for you for ${d.eventTitle} with ${d.brandName}.`
+    : `${d.quantity} billet${d.quantity > 1 ? "s ont" : " a"} été réservé${d.quantity > 1 ? "s" : ""} pour vous pour ${d.eventTitle} avec ${d.brandName}.`;
+  const deadline = new Intl.DateTimeFormat(english ? "en-CA" : "fr-CA", {
+    dateStyle: "full", timeStyle: "short", timeZone: "America/Toronto",
+  }).format(d.expiresAt);
+  const instruction = english
+    ? `Complete your booking before ${deadline}. This reservation is personal and will expire automatically if you do not complete checkout.`
+    : `Terminez votre réservation avant le ${deadline}. Cette réservation est personnelle et expirera automatiquement si vous ne terminez pas l'achat.`;
+  const buttonText = english ? "Complete my booking" : "Terminer ma réservation";
+  const reason = english
+    ? "You receive this transactional message because you explicitly joined this session's waitlist. No marketing messages are included."
+    : "Vous recevez ce message transactionnel parce que vous avez explicitement rejoint la liste d'attente de cette séance. Aucun message marketing n'est inclus.";
+  const where = [d.when, d.place].filter(Boolean).join(" · ");
+  const text = [intro, "", where, "", instruction, "", `${buttonText}: ${d.shopUrl}`, "", reason].join("\n");
+  const html = layout(d.language, d.brandName, title, [
+    paragraph(`${esc(intro)}<br><strong>${esc(where)}</strong>`),
+    paragraph(esc(instruction)),
+    button(d.shopUrl, buttonText, d.look),
+    note(esc(reason), true),
+  ], d.look);
+  return { fromName: d.brandName, subject: title + " — " + d.eventTitle, text, html };
+}

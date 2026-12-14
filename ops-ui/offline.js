@@ -169,7 +169,7 @@ export async function offlineScan(store, raw, now = Date.now()) {
   if (store.manifest.revoked.some((r) => r.qrId === qrId)) return { result: "revoked" };
   const credential = store.manifest.credentials.find((c) => c.qrId === qrId);
   if (!credential) return { result: "unknown_credential" };
-  const ticket = { ticketTypeName: credential.ticketTypeName };
+  const ticket = { ticketTypeName: credential.ticketTypeName, ...(credential.seat ? { seat: credential.seat } : {}) };
   if (store.localAdmitted.includes(qrId) || store.manifest.admitted.some((a) => a.qrId === qrId)) return { result: "already_admitted", ticket };
   const { opensAt, closesAt } = store.manifest.session.admission;
   if (now < Date.parse(opensAt)) return { result: "too_early", ticket };

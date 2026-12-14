@@ -28,7 +28,7 @@ export type ScanResult =
 export interface ScanOutcome {
   result: ScanResult;
   credentialId?: string;
-  ticket?: { id: string; ticketTypeCode: string; ticketTypeName: string };
+  ticket?: { id: string; ticketTypeCode: string; ticketTypeName: string; seat?: { section: string; rowLabel: string; seatLabel: string } };
   admittedAt?: Date;
   admittedBy?: string | null;
   ticketSession?: { id: string };
@@ -156,7 +156,7 @@ export class CredentialsService {
       keys: keys.map((k) => ({ kid: k.kid, algorithm: "Ed25519", publicKey: k.publicKey, status: k.status })),
       credentials: credentials
         .filter((c) => c.status === "active" && !c.admitted)
-        .map((c) => ({ ...entry(c), ticketTypeCode: c.code, ticketTypeName: c.name, ...purchase(c.order_id) })),
+        .map((c) => ({ ...entry(c), ticketTypeCode: c.code, ticketTypeName: c.name, ...(c.seat_label ? { seat: { section: c.section!, rowLabel: c.row_label!, seatLabel: c.seat_label } } : {}), ...purchase(c.order_id) })),
       admitted: credentials.filter((c) => c.admitted).map(entry),
       revoked: credentials.filter((c) => c.status === "revoked" && !c.admitted).map(entry),
       purchases: [...bought].map(([orderId, p]) => ({ ref: refs.get(orderId)!, items: p.items, entered: p.entered })),
@@ -212,7 +212,9 @@ export class CredentialsService {
 
   /** The gate's rules, once the credential is known: one admission, this session, door hours. */
   private async decide(tx: Tx, scope: TenantScope, session: creds.GateSession, credential: creds.CredentialRow, at: Date, log: ScanLog): Promise<ScanOutcome> {
-    const ticket = { id: credential.ticketId, ticketTypeCode: credential.ticketTypeCode, ticketTypeName: credential.ticketTypeName };
+    const ticket: NonNullable<ScanOutcome["ticket"]> = {
+      id: credential.ticketId, ticketTypeCode: credential.ticketTypeCode, ticketTypeName: credential.ticketTypeName,
+    };
     const base = { credentialId: credential.id, ticket };
     const decide = async (result: ScanResult, extra: Partial<ScanOutcome> = {}): Promise<ScanOutcome> => {
       await log(result, credential.id, credential.ticketId);
@@ -237,6 +239,8 @@ export class CredentialsService {
     if (credential.sessionId !== session.id && !(await creds.passCovers(tx, credential.ticketId, session.id))) {
       return decide("wrong_session", { ticketSession: { id: credential.sessionId } });
     }
+    const assignedSeat = await creds.ticketSeat(tx, scope, credential.ticketId, session.id);
+    if (assignedSeat) ticket.seat = assignedSeat;
 
     const previous = await creds.findAdmission(tx, credential.ticketId, session.id);
     if (previous) return decide("already_admitted", { admittedAt: previous.scannedAt, admittedBy: previous.deviceId });
