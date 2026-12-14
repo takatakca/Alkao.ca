@@ -47,8 +47,6 @@ jobs:
         run: |
           docker build --build-arg SOURCE_COMMIT="$GITHUB_SHA" -t alkao-ci .
           docker run --rm alkao-ci node --import tsx --input-type=module -e 'import { readFileSync } from "node:fs"; import { EventFile } from "./src/ops/events-import.ts"; EventFile.parse(JSON.parse(readFileSync("catalogs/havana-halloween-2026.json", "utf8"))); console.log("Container Halloween catalog is valid");'
-      - run: npm test
-
       - name: TEMP read-only Havana live probe
         if: github.event_name == 'pull_request'
         env:
@@ -115,3 +113,4 @@ jobs:
             publicPagesConsecutive: pageMatches.every(Boolean)
           }}));
           NODE
+      - run: npm test
