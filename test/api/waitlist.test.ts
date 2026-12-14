@@ -626,11 +626,18 @@ describe("waitlist of a sold-out session", () => {
     );
     const sessionId = made[0]!.id;
     await fill(sessionId);
-    expect((await join(sessionId, "expiry-race@example.test")).status).toBe(202);
+    const now = new Date();
+    const ticketType = seed.havana.types.find((type) => type.kind === "admission")!;
+    // Model a previously committed waitlist row without consuming the public join rate limit.
+    await db.pool.query(
+      `INSERT INTO public.ticketing_waitlist
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at)
+       VALUES ($1, $2, $3, $4, 'expiry-race@example.test', 'fr', $5, 1, $6)`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, sessionId, ticketType.id, now],
+    );
     await open(sessionId, 1);
 
     const sender = new BlockingOutbox();
-    const now = new Date();
     const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
     const dispatch = offerWaitlists(db.pool, cfg, now);
     let expire: ReturnType<typeof offerWaitlists> | undefined;
