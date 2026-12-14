@@ -131,7 +131,7 @@ export async function cancelSignup(tx: Tx, id: string, now: Date): Promise<Signu
     if (!ctx.customer_id) throw new DomainError("signup_customer_missing");
     await tx.query(
       `UPDATE public.ticketing_customers
-       SET email_opt_out_at = COALESCE(email_opt_out_at, $2)
+       SET email_opt_out_at = $2
        WHERE id = $1 AND client_id = $3 AND brand_id = $4`,
       [ctx.customer_id, now, scope.clientId, scope.brandId],
     );
