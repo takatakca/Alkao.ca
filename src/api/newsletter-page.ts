@@ -49,7 +49,7 @@ export function mountNewsletterPage(app: Hono<any>, deps: { db: Db; masterSecret
     return deps.masterSecret && isUuid(s) && k.length <= 64 && signupTokenValid(deps.masterSecret, s, k) ? s : null;
   };
   const invalid = (c: Context) => simplePage(c, 404, "fr", TEXT.fr.title, `<p>${esc(TEXT.fr.invalid)}</p><p lang="en">${esc(TEXT.en.invalid)}</p>`);
-  const cancelled = (c: Context, language: "fr" | "en", status = 200) => simplePage(c, status, language, TEXT[language].title, `<p>${esc(TEXT[language].cancelled)}</p>`);
+  const cancelled = (c: Context, language: "fr" | "en", status: 200 | 404 | 410 = 200) => simplePage(c, status, language, TEXT[language].title, `<p>${esc(TEXT[language].cancelled)}</p>`);
   const cancelAction = (id: string, token: string) => `/inscription/annuler?${new URLSearchParams({ s: id, k: token }).toString()}`;
   const thanks = (c: Context, ctx: newsletterDb.SignupContext) => {
     const t = TEXT[ctx.language];
