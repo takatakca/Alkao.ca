@@ -631,8 +631,8 @@ describe("waitlist of a sold-out session", () => {
     // Model a previously committed waitlist row without consuming the public join rate limit.
     await db.pool.query(
       `INSERT INTO public.ticketing_waitlist
-         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at)
-       VALUES ($1, $2, $3, $4, 'expiry-race@example.test', 'fr', $5, 1, $6)`,
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, created_at, next_attempt_at)
+       VALUES ($1, $2, $3, $4, 'expiry-race@example.test', 'fr', $5, 1, $6, $6, $6)`,
       [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, sessionId, ticketType.id, now],
     );
     await open(sessionId, 1);
