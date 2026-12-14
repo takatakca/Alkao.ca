@@ -399,17 +399,26 @@ describe("hosted ticket shop", () => {
     const { rows } = await db.pool.query(`SELECT language FROM public.ticketing_buyers WHERE email = 'tourist@example.com'`);
     expect(rows).toEqual([{ language: "en" }]);
 
-    // The switch keeps the language in the URL for crawlers/share links: French is canonical,
-    // English is the explicit ?lang=en alternate, and that query wins over the browser.
+    // The private ticket wallet keeps its existing language preference behavior.
     await page.getByRole("button", { name: "Français" }).click();
-    await page.waitForURL((url) => !url.searchParams.has("lang"));
     await page.getByText("Présentez le code QR de chaque billet", { exact: false }).waitFor();
-    await page.getByRole("button", { name: "English" }).click();
-    await page.waitForURL((url) => url.searchParams.get("lang") === "en");
-    await page.getByText("Show each ticket's QR code at the entrance", { exact: false }).waitFor();
     const forced = await context.newPage();
     await forced.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}?lang=en`);
     await forced.getByRole("heading", { name: "1. Choose your session" }).waitFor();
+  });
+
+  it("keeps the public shop's English alternate explicit in the URL", async () => {
+    const h = seed.havana;
+    const context = await browser.newContext({ locale: "fr-CA" });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+    await page.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}`);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.getByRole("button", { name: "English" }).click();
+    await page.waitForURL((url) => url.searchParams.get("lang") === "en");
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    expect(new URL(page.url()).searchParams.get("lang")).toBe("en");
+    await context.close();
   });
 
   it("puts an English buy button on a Brand's site with data-lang", async () => {

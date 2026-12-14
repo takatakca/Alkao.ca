@@ -142,8 +142,8 @@ describe.each(["light", "dark"] as const)("accessibility (%s)", (scheme) => {
     await home.keyboard.press("Escape");
     await searchDialog.waitFor({ state: "hidden" });
     await home.locator(".grid .card").getByRole("button", { name: "Aperçu" }).first().click();
-    const preview = home.locator("dialog.preview");
-    await preview.waitFor();
+    const preview = home.locator("#dlg-preview");
+    await expect.poll(() => preview.evaluate((d: any) => d.open)).toBe(true);
     const follow = preview.getByRole("button", { name: /^Suivre / }).first();
     if (await follow.count()) {
       await follow.click();
