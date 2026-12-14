@@ -51,6 +51,7 @@ while Ticketing is off, and that a refused hold request writes nothing.
 | Method | Path | Body | Result |
 |---|---|---|---|
 | GET | `/events` | — | Published events of the Brand, each with `imageUrl`, and the Brand's look `brand` (Run 50) |
+| GET | `/events/page?limit=24&cursor=…` | — | A bounded page of published events: `{ events, hasMore, nextCursor, brand }`. Limit 1–100 (default 24); opaque cursor is bound to the Client + Brand and ordered by binary title then UUID. A malformed or cross-Brand cursor returns `400 cursor_invalid` (Run 116). The original `/events` remains exhaustive for backward compatibility. |
 | GET | `/events/:eventId` | — | Event, active ticket types and their rules, on-sale future sessions with `available`; `imageUrl` and the Brand's look in `brand` (Run 50) |
 | POST | `/events/:eventId/quote` | `{ items: [{ ticketTypeId, quantity }] }` | Server-priced quote (lines, GST/QST, total) or `422 cart_invalid` listing every violation |
 | POST | `/holds` | `{ sessionId, items }` | `201 { hold: { id, token, expiresAt, sessionId, quote } }`. The token is shown once and only its hash is stored. Errors: `409 sold_out`, `409 session_not_available`, `422 cart_invalid`, `429 rate_limited` |
