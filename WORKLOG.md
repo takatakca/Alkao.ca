@@ -1,3 +1,5 @@
+- 2026-12-14 | ChatGPT / TAKATAK | taktak/mobile-a11y-smoke-20261214 → draft PR | tests added; exact-head CI pending | Mobile Chromium 390x844 light and 375x812 dark, touch/mobile context, WCAG axe and page-level overflow for buyer event/quote/checkout/ticket and staff login/workspaces/dashboard/scanner; isolated fixtures only. | next: certify PR CI, fix any real mobile defects, review before merge; physical-device and live checks remain separate.
+
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
