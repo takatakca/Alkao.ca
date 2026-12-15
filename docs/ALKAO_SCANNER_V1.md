@@ -91,7 +91,14 @@ Every admitted attempt is queued in the device's storage and sent through `scans
 While offline mode is active, a connected device checks the revision every 15 s whether or
 not a scan is queued. It refreshes the manifest on a revision change, shortly before expiry,
 or after a successful batch. The queue and incident ledger survive refresh failures. The
-server stays the authority. When a ticket admitted offline turns out to have
+server stays the authority.
+
+A scan admitted locally but rejected by the server is stored in the append-only
+`ticketing_scans` ledger with `offline=true`, its server result, `device_id`,
+`scanned_at` and `received_at`. Operations displays these rows as **À examiner** through
+`GET …/sessions/:sessionId/scans`; only non-`admitted` offline results are shown. The
+server's decision is authoritative. Staff compare the device time with server receipt and
+the dispute/void audit; the system never automatically reinstates the ticket. When a ticket admitted offline turns out to have
 entered at another gate, it is counted and shown as a conflict ("aussi entré à une autre
 porte"); the gate log keeps a single admission. The manifest holds no buyer data, only
 credential ids, ticket type names and the options' names and quantities. Offline, the first
