@@ -3,7 +3,7 @@
 
 CREATE TABLE public.ticketing_scanner_revisions (
   session_id uuid PRIMARY KEY
-    REFERENCES public.ticketing_sessions (id) ON DELETE RESTRICT,
+    REFERENCES public.ticketing_sessions (id) ON DELETE CASCADE,
   revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
