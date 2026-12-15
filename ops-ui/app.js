@@ -1767,7 +1767,7 @@ function Scanner({ api, base }) {
       if (changed || refreshSoon || (hadQueue && batchSynced)) {
         const latest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest;
         const latestRevision = String(latest?.scannerRevision ?? "");
-        if (!/^d+$/.test(latestRevision) || BigInt(latestRevision) < BigInt(String(current.scannerRevision)))
+        if (!/^[0-9]+$/.test(latestRevision) || BigInt(latestRevision) < BigInt(String(current.scannerRevision)))
           throw new Error("offline_manifest_stale");
         const replacement = replaceOfflineManifest(store, latest);
         store.manifest = replacement.manifest;
