@@ -1059,6 +1059,13 @@ the tickets:
   the original reference or the new one.
 - Offline scans show them too, from the scanner manifest (Run 58,
   [ALKAO_SCANNER_V1.md](ALKAO_SCANNER_V1.md)).
+- **Offline-manifest freshness (Run 117):** `GET …/sessions/:sessionId/scanner-revision`
+  (permission `ticketing.scan`) returns `{ scannerRevision: "<decimal string>" }` and
+  `Cache-Control: no-store`. The manifest also carries `scannerRevision`; connected
+  offline-mode gates poll it every 15 seconds, including when their local queue is empty.
+  A changed revision causes a fresh manifest download. Each manifest is valid for 5 minutes;
+  a physically disconnected terminal cannot receive an immediate revocation and must fail
+  closed at `validUntil`.
 
 ### Options on the tickets page and in the e-mails (Run 54)
 
