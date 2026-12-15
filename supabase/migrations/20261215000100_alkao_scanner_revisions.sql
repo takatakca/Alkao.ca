@@ -24,7 +24,7 @@ RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   target_event_id uuid;
   target_client_id uuid;
@@ -45,7 +45,7 @@ BEGIN
     SET revision = public.ticketing_scanner_revisions.revision + 1,
         updated_at = now();
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION alkao_private.bump_ticketing_scanner_revision(uuid) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION alkao_private.ticketing_scanner_revision_session_insert()
@@ -53,7 +53,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   INSERT INTO public.ticketing_scanner_revisions
     (session_id, event_id, client_id, brand_id, revision, updated_at)
@@ -61,7 +61,7 @@ BEGIN
   ON CONFLICT (session_id) DO NOTHING;
   RETURN NULL;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION alkao_private.ticketing_scanner_revision_session_insert() FROM PUBLIC;
 CREATE TRIGGER ticketing_sessions_scanner_revision_insert
   AFTER INSERT ON public.ticketing_sessions
