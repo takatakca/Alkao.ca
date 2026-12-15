@@ -234,6 +234,16 @@ BEGIN
      WHERE t.ticket_type_id = NEW.id
        AND t.client_id = NEW.client_id
        AND t.brand_id = NEW.brand_id
+    UNION
+    SELECT DISTINCT o.session_id
+      FROM public.ticketing_order_lines l
+      JOIN public.ticketing_orders o
+        ON (o.id = l.order_id OR o.exchange_of_order_id = l.order_id)
+       AND o.client_id = l.client_id
+       AND o.brand_id = l.brand_id
+     WHERE l.ticket_type_id = NEW.id
+       AND l.client_id = NEW.client_id
+       AND l.brand_id = NEW.brand_id
   LOOP
     PERFORM alkao_private.bump_ticketing_scanner_revision(affected_session);
   END LOOP;
