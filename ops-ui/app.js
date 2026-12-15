@@ -1700,6 +1700,7 @@ function Scanner({ api, base }) {
   const [camera, setCamera] = useState(false);
   const [offline, setOffline] = useState(null);
   const [attendance, setAttendance] = useState(null);
+  const [serverIncidents, setServerIncidents] = useState([]);
   // A reconciliation discrepancy must remain reviewable after exiting offline
   // mode. This ledger is local to the authorized scanner browser/device.
   const [archivedIncidents, setArchivedIncidents] = useState([]);
@@ -1725,13 +1726,29 @@ function Scanner({ api, base }) {
   const toggleSound = (on) => { setSound(on); try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch {} };
   const deviceId = (() => { let id = localStorage.getItem("alkao.ops.device"); if (!id) { id = `ops-${crypto.randomUUID().slice(0, 8)}`; localStorage.setItem("alkao.ops.device", id); } return id; })();
 
+  // Server source of truth for offline admissions that did not reconcile as admitted.
+  // This stays reviewable even if the original gate device loses its local storage.
+  const refreshServerIncidents = async () => {
+    if (!sessionId) { setServerIncidents([]); return; }
+    try {
+      const result = await api(`${base}/sessions/${sessionId}/scans?limit=100`);
+      setServerIncidents((result.scans ?? []).filter((scan) => scan.offline === true && scan.result !== "admitted"));
+    } catch {
+      // A read-only refresh must never overwrite or hide the local audit.
+    }
+  };
+
   useEffect(() => { if (eventId) api(`${base}/events/${eventId}/sessions`).then((r) => setSessions(r.sessions), setError); }, [eventId]);
   useEffect(() => {
+    setServerIncidents([]);
     if (!sessionId) return;
+    const incidentTimer = setInterval(() => void refreshServerIncidents(), 15_000);
+    void refreshServerIncidents();
     setOffline(loadOffline(sessionId));
     try { setArchivedIncidents(loadIncidentReport(sessionId)); }
     catch (err) { setArchivedIncidents([]); setError(err); }
     api(`${base}/sessions/${sessionId}/scanner-manifest`).then((r) => setManifest(r.manifest), (err) => { if (!loadOffline(sessionId)) setError(err); });
+    return () => clearInterval(incidentTimer);
   }, [sessionId]);
 
   // ── Offline mode (Run 09): the device checks QR codes itself and syncs later ──
@@ -1783,6 +1800,7 @@ function Scanner({ api, base }) {
       setError(new Error(refreshWarning));
     }
     persist(store);
+    void refreshServerIncidents();
   };
   // Keep previous audits recoverable even if a browser loses Web Locks support.
   const sync = () => exclusiveOffline(syncCurrent, { recovery: true });
@@ -1944,6 +1962,15 @@ function Scanner({ api, base }) {
       <ul class="prep">${visibleIncidents.slice(-20).map((item) => html`<li key=${item.id}>
         <span>${item.qrId || "Identifiant historique indisponible"} · ${item.result}</span>
         <span class="muted">${item.scannedAt || "Ancienne admission"} · ${item.count ?? 1}</span>
+      </li>`)}</ul>
+    </section>`}
+    ${sessionId && serverIncidents.length > 0 && html`<section class="card noprint" aria-label="Écarts serveur des scans hors ligne">
+      <h2>À examiner — scans hors ligne refusés par le serveur</h2>
+      <p class="muted">Le serveur fait foi. Comparez heure du scan sur la porte et heure de réception; ne réactivez pas automatiquement un billet refusé.</p>
+      <button type="button" class="secondary" onClick=${refreshServerIncidents}>Actualiser le journal serveur</button>
+      <ul class="prep">${serverIncidents.slice(0, 20).map((item) => html`<li key=${item.id}>
+        <span>${item.result} · ${item.credentialId ?? "Credential inconnu"} · ${item.deviceId ?? "Porte inconnue"}</span>
+        <span class="muted">${when(item.scannedAt)} · reçu ${when(item.receivedAt)}</span>
       </li>`)}</ul>
     </section>`}
     ${sessionId && html`
