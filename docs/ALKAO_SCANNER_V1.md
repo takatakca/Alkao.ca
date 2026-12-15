@@ -36,11 +36,18 @@ from the scanner manifest. A payload is about 126 characters long.
 
 ## Manifest: `GET …/sessions/:sessionId/scanner-manifest`
 
-Permission `ticketing.scan` (owner, admin, manager, staff). The manifest is valid for 10 minutes.
+Permission `ticketing.scan` (owner, admin, manager, staff). The manifest is valid for 5 minutes.
+Each manifest includes an opaque `scannerRevision` decimal string. The companion
+`GET …/sessions/:sessionId/scanner-revision` endpoint returns the current revision with
+`Cache-Control: no-store`. Connected offline-mode gates compare it every 15 seconds, even
+with an empty local scan queue, and download a new manifest when it changes. A physically
+disconnected gate cannot receive an immediate revocation; it must stop admitting at
+`validUntil` and use a fresh manifest after reconnecting.
 
 ```json
 {
   "format": "alkao.scanner.v1",
+  "scannerRevision": "42",
   "generatedAt": "…", "validUntil": "…",
   "session": { "id": "…", "eventId": "…", "startsAt": "…", "endsAt": null,
                "admission": { "opensAt": "…", "closesAt": "…" } },
@@ -80,9 +87,11 @@ stores the session's manifest. With no network, it checks each code itself:
 4. whether the ticket was already admitted (manifest or this device);
 5. the gate window.
 
-Every attempt is queued in the device's storage and sent through `scans/batch`: every 15 s
-once online, or with **Synchroniser maintenant**. After a sync the device downloads a fresh
-manifest. The server stays the authority. When a ticket admitted offline turns out to have
+Every admitted attempt is queued in the device's storage and sent through `scans/batch`.
+While offline mode is active, a connected device checks the revision every 15 s whether or
+not a scan is queued. It refreshes the manifest on a revision change, shortly before expiry,
+or after a successful batch. The queue and incident ledger survive refresh failures. The
+server stays the authority. When a ticket admitted offline turns out to have
 entered at another gate, it is counted and shown as a conflict ("aussi entré à une autre
 porte"); the gate log keeps a single admission. The manifest holds no buyer data, only
 credential ids, ticket type names and the options' names and quantities. Offline, the first

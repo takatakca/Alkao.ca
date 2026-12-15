@@ -2,7 +2,7 @@
 // Plain ES modules, no build step. Every call goes to the gated ALKAO admin API with the
 // signed-in user's Supabase access token; the app itself holds no data.
 import { html, render, useEffect, useState, useCallback, useRef, useMemo } from "/ops/vendor/htm-preact.js";
-import { loadOffline, newOfflineStore, offlineScan, saveOffline, syncOffline, createOfflineCoordinator, withOfflineSessionLock, loadIncidentReport, archiveOfflineIncidents, incidentReportCsv } from "/ops/offline.js";
+import { loadOffline, newOfflineStore, offlineScan, saveOffline, syncOffline, createOfflineCoordinator, withOfflineSessionLock, loadIncidentReport, archiveOfflineIncidents, incidentReportCsv, replaceOfflineManifest } from "/ops/offline.js";
 import { parseReservationsReport } from "/ops/reservations-csv.js";
 
 const SESSION_KEY = "alkao.ops.session";
@@ -1711,6 +1711,7 @@ function Scanner({ api, base }) {
   // subsequently overwrite different snapshots of the same local admission log.
   const offlineCoordinator = useRef(null);
   if (!offlineCoordinator.current) offlineCoordinator.current = createOfflineCoordinator();
+  const offlineRefreshInFlight = useRef(false);
   const exclusiveOffline = (operation, { recovery = false } = {}) => offlineCoordinator.current(
     () => withOfflineSessionLock(sessionId, operation, { recovery }),
   ).catch((err) => {
@@ -1746,13 +1747,41 @@ function Scanner({ api, base }) {
       persist(newOfflineStore(r.manifest));
     } catch (err) { setError(err); }
   });
-  // Caller holds the FIFO. Do not invoke the public sync() wrapper here,
-  // otherwise leaving offline mode would deadlock waiting on itself.
+  // Caller holds the FIFO + Web Lock. Sync pending admissions, then compare the opaque
+  // server revision even when the queue is empty. Never clear local audit state until a
+  // replacement manifest has been validated and downloaded.
   const syncCurrent = async () => {
     const store = loadOffline(sessionId); if (!store) return;
-    const send = async (scans) => (await api(`${base}/scanner/scans/batch`, { method: "POST", body: { sessionId, deviceId, scans } })).scans;
-    const done = await syncOffline(store, send);
-    if (done) { try { store.manifest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest; store.downloadedAt = Date.now(); store.localAdmitted = []; store.localEntered = []; } catch {} }
+    const hadQueue = store.queue.length > 0;
+    let batchSynced = false;
+    if (hadQueue) {
+      const send = async (scans) => (await api(`${base}/scanner/scans/batch`, { method: "POST", body: { sessionId, deviceId, scans } })).scans;
+      batchSynced = await syncOffline(store, send);
+    }
+    const refreshWarning = "Actualisation du manifeste hors ligne en attente. Reconnectez-vous; la liste expirera sans être prolongée.";
+    try {
+      const current = await api(`${base}/sessions/${sessionId}/scanner-revision`);
+      const validUntil = Date.parse(store.manifest?.validUntil ?? "");
+      const refreshSoon = !Number.isFinite(validUntil) || validUntil <= Date.now() + 60_000;
+      const changed = String(current.scannerRevision) !== String(store.manifest?.scannerRevision ?? "");
+      if (changed || refreshSoon || (hadQueue && batchSynced)) {
+        const latest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest;
+        const latestRevision = String(latest?.scannerRevision ?? "");
+        if (!/^d+$/.test(latestRevision) || BigInt(latestRevision) < BigInt(String(current.scannerRevision)))
+          throw new Error("offline_manifest_stale");
+        const replacement = replaceOfflineManifest(store, latest);
+        store.manifest = replacement.manifest;
+        store.downloadedAt = replacement.downloadedAt;
+        if (hadQueue && batchSynced) {
+          store.localAdmitted = [];
+          store.localEntered = [];
+        }
+        setManifest(latest);
+      }
+      if (error?.message === refreshWarning) setError(null);
+    } catch {
+      setError(new Error(refreshWarning));
+    }
     persist(store);
   };
   // Keep previous audits recoverable even if a browser loses Web Locks support.
@@ -1775,8 +1804,23 @@ function Scanner({ api, base }) {
   }, { recovery: true });
   useEffect(() => {
     if (!offline) return;
-    const t = setInterval(() => { if (navigator.onLine && loadOffline(sessionId)?.queue.length) void sync(); }, 15_000);
-    return () => clearInterval(t);
+    const refresh = () => {
+      if (!navigator.onLine || offlineRefreshInFlight.current) return;
+      offlineRefreshInFlight.current = true;
+      void exclusiveOffline(syncCurrent, { recovery: true }).finally(() => {
+        offlineRefreshInFlight.current = false;
+      });
+    };
+    const visible = () => { if (!document.hidden) refresh(); };
+    const timer = setInterval(refresh, 15_000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", visible);
+    refresh();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, [Boolean(offline), sessionId]);
 
   // Export from this device only. No signed QR, visitor name or buyer email.

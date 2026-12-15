@@ -183,14 +183,20 @@ describe("scanner manifest and offline gates", () => {
     const t = seed.havana;
     const sid = await session(t, 10);
     const { tickets: list } = await tickets(t, sid, 3);
+    const before = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    expect(before.status).toBe(200);
     await scan(t, sid, list[0]!.credential!);
     await db.pool.query(`UPDATE public.ticketing_tickets SET status = 'void', void_reason = 'admin', voided_at = now() WHERE id = $1`, [list[1]!.id]);
 
+    const current = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    expect(current.status).toBe(200);
+    expect(BigInt(current.body.scannerRevision)).toBeGreaterThan(BigInt(before.body.scannerRevision));
     const res = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-manifest`, { token: staff });
     expect(res.status).toBe(200);
     const m = res.body.manifest;
     expect(m.format).toBe("alkao.scanner.v1");
-    expect(Date.parse(m.validUntil) - Date.parse(m.generatedAt)).toBe(10 * 60_000);
+    expect(m.scannerRevision).toBe(current.body.scannerRevision);
+    expect(Date.parse(m.validUntil) - Date.parse(m.generatedAt)).toBe(5 * 60_000);
     expect(Date.parse(m.session.admission.opensAt)).toBe(Date.parse(m.session.startsAt) - 60 * 60_000);
     const ids = (xs: { qrId: string }[]) => xs.map((x) => x.qrId);
     const qr = (p: string) => p.split(".")[2];
@@ -203,6 +209,10 @@ describe("scanner manifest and offline gates", () => {
     const key = m.keys.find((k: { kid: string }) => k.kid === parsed.kid);
     expect(verifyMessage(key.publicKey, parsed.signedMessage, parsed.signature)).toBe(true);
     expect(JSON.stringify(m)).not.toMatch(/@example\.com|buyer|price/i);
+    const foreign = await call(app, "GET", `${gate(seed.festi)}/sessions/${sid}/scanner-revision`, {
+      token: await tokenFor(seed.users.festiOwner),
+    });
+    expect(foreign.status).toBe(404);
   });
 
   it("syncs offline scans: device time order decides, the first admission wins", async () => {
