@@ -9,7 +9,7 @@ import { DomainError } from "../domain/errors.js";
 import { optionsAtAdmission, orderOptions, sessionPurchases, type OrderOption } from "../db/options.js";
 
 export const MANIFEST_FORMAT = "alkao.scanner.v1";
-export const MANIFEST_TTL_SECONDS = 10 * 60;
+export const MANIFEST_TTL_SECONDS = 5 * 60;
 /** Device clocks may run ahead; offline scans dated further in the future are clamped. */
 const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
@@ -131,6 +131,8 @@ export class CredentialsService {
     await this.ensureActiveKey(scope.clientId);
     const session = await creds.getGateSession(this.deps.db, scope, sessionId);
     if (!session) throw new DomainError("session_not_found");
+    const scannerRevision = await creds.scannerRevision(this.deps.db, scope, sessionId);
+    if (scannerRevision === null) throw new DomainError("session_not_found");
     const [keys, credentials, bought] = await Promise.all([
       creds.verifyingKeys(this.deps.db, scope.clientId),
       creds.sessionCredentials(this.deps.db, scope, sessionId),
@@ -144,6 +146,7 @@ export class CredentialsService {
     const purchase = (orderId: string) => (refs.has(orderId) ? { purchase: refs.get(orderId)! } : {});
     return {
       format: MANIFEST_FORMAT,
+      scannerRevision,
       generatedAt: now,
       validUntil: new Date(now.getTime() + MANIFEST_TTL_SECONDS * 1000),
       session: {

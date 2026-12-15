@@ -2,7 +2,7 @@
 // Plain ES modules, no build step. Every call goes to the gated ALKAO admin API with the
 // signed-in user's Supabase access token; the app itself holds no data.
 import { html, render, useEffect, useState, useCallback, useRef, useMemo } from "/ops/vendor/htm-preact.js";
-import { loadOffline, newOfflineStore, offlineScan, saveOffline, syncOffline, createOfflineCoordinator, withOfflineSessionLock, loadIncidentReport, archiveOfflineIncidents, incidentReportCsv } from "/ops/offline.js";
+import { loadOffline, newOfflineStore, offlineScan, saveOffline, syncOffline, createOfflineCoordinator, withOfflineSessionLock, loadIncidentReport, archiveOfflineIncidents, incidentReportCsv, replaceOfflineManifest } from "/ops/offline.js";
 import { parseReservationsReport } from "/ops/reservations-csv.js";
 
 const SESSION_KEY = "alkao.ops.session";
@@ -1700,6 +1700,7 @@ function Scanner({ api, base }) {
   const [camera, setCamera] = useState(false);
   const [offline, setOffline] = useState(null);
   const [attendance, setAttendance] = useState(null);
+  const [serverIncidents, setServerIncidents] = useState([]);
   // A reconciliation discrepancy must remain reviewable after exiting offline
   // mode. This ledger is local to the authorized scanner browser/device.
   const [archivedIncidents, setArchivedIncidents] = useState([]);
@@ -1711,6 +1712,7 @@ function Scanner({ api, base }) {
   // subsequently overwrite different snapshots of the same local admission log.
   const offlineCoordinator = useRef(null);
   if (!offlineCoordinator.current) offlineCoordinator.current = createOfflineCoordinator();
+  const offlineRefreshInFlight = useRef(false);
   const exclusiveOffline = (operation, { recovery = false } = {}) => offlineCoordinator.current(
     () => withOfflineSessionLock(sessionId, operation, { recovery }),
   ).catch((err) => {
@@ -1724,13 +1726,29 @@ function Scanner({ api, base }) {
   const toggleSound = (on) => { setSound(on); try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch {} };
   const deviceId = (() => { let id = localStorage.getItem("alkao.ops.device"); if (!id) { id = `ops-${crypto.randomUUID().slice(0, 8)}`; localStorage.setItem("alkao.ops.device", id); } return id; })();
 
+  // Server source of truth for offline admissions that did not reconcile as admitted.
+  // This stays reviewable even if the original gate device loses its local storage.
+  const refreshServerIncidents = async () => {
+    if (!sessionId) { setServerIncidents([]); return; }
+    try {
+      const result = await api(`${base}/sessions/${sessionId}/scans?limit=100`);
+      setServerIncidents((result.scans ?? []).filter((scan) => scan.offline === true && scan.result !== "admitted"));
+    } catch {
+      // A read-only refresh must never overwrite or hide the local audit.
+    }
+  };
+
   useEffect(() => { if (eventId) api(`${base}/events/${eventId}/sessions`).then((r) => setSessions(r.sessions), setError); }, [eventId]);
   useEffect(() => {
+    setServerIncidents([]);
     if (!sessionId) return;
+    const incidentTimer = setInterval(() => void refreshServerIncidents(), 15_000);
+    void refreshServerIncidents();
     setOffline(loadOffline(sessionId));
     try { setArchivedIncidents(loadIncidentReport(sessionId)); }
     catch (err) { setArchivedIncidents([]); setError(err); }
     api(`${base}/sessions/${sessionId}/scanner-manifest`).then((r) => setManifest(r.manifest), (err) => { if (!loadOffline(sessionId)) setError(err); });
+    return () => clearInterval(incidentTimer);
   }, [sessionId]);
 
   // ── Offline mode (Run 09): the device checks QR codes itself and syncs later ──
@@ -1746,14 +1764,43 @@ function Scanner({ api, base }) {
       persist(newOfflineStore(r.manifest));
     } catch (err) { setError(err); }
   });
-  // Caller holds the FIFO. Do not invoke the public sync() wrapper here,
-  // otherwise leaving offline mode would deadlock waiting on itself.
+  // Caller holds the FIFO + Web Lock. Sync pending admissions, then compare the opaque
+  // server revision even when the queue is empty. Never clear local audit state until a
+  // replacement manifest has been validated and downloaded.
   const syncCurrent = async () => {
     const store = loadOffline(sessionId); if (!store) return;
-    const send = async (scans) => (await api(`${base}/scanner/scans/batch`, { method: "POST", body: { sessionId, deviceId, scans } })).scans;
-    const done = await syncOffline(store, send);
-    if (done) { try { store.manifest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest; store.downloadedAt = Date.now(); store.localAdmitted = []; store.localEntered = []; } catch {} }
+    const hadQueue = store.queue.length > 0;
+    let batchSynced = false;
+    if (hadQueue) {
+      const send = async (scans) => (await api(`${base}/scanner/scans/batch`, { method: "POST", body: { sessionId, deviceId, scans } })).scans;
+      batchSynced = await syncOffline(store, send);
+    }
+    const refreshWarning = "Actualisation du manifeste hors ligne en attente. Reconnectez-vous; la liste expirera sans être prolongée.";
+    try {
+      const current = await api(`${base}/sessions/${sessionId}/scanner-revision`);
+      const validUntil = Date.parse(store.manifest?.validUntil ?? "");
+      const refreshSoon = !Number.isFinite(validUntil) || validUntil <= Date.now() + 60_000;
+      const changed = String(current.scannerRevision) !== String(store.manifest?.scannerRevision ?? "");
+      if (changed || refreshSoon || (hadQueue && batchSynced)) {
+        const latest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest;
+        const latestRevision = String(latest?.scannerRevision ?? "");
+        if (!/^[0-9]+$/.test(latestRevision) || BigInt(latestRevision) < BigInt(String(current.scannerRevision)))
+          throw new Error("offline_manifest_stale");
+        const replacement = replaceOfflineManifest(store, latest);
+        store.manifest = replacement.manifest;
+        store.downloadedAt = replacement.downloadedAt;
+        if (hadQueue && batchSynced) {
+          store.localAdmitted = [];
+          store.localEntered = [];
+        }
+        setManifest(latest);
+      }
+      setError((previous) => previous?.message === refreshWarning ? null : previous);
+    } catch {
+      setError(new Error(refreshWarning));
+    }
     persist(store);
+    void refreshServerIncidents();
   };
   // Keep previous audits recoverable even if a browser loses Web Locks support.
   const sync = () => exclusiveOffline(syncCurrent, { recovery: true });
@@ -1775,8 +1822,23 @@ function Scanner({ api, base }) {
   }, { recovery: true });
   useEffect(() => {
     if (!offline) return;
-    const t = setInterval(() => { if (navigator.onLine && loadOffline(sessionId)?.queue.length) void sync(); }, 15_000);
-    return () => clearInterval(t);
+    const refresh = () => {
+      if (!navigator.onLine || offlineRefreshInFlight.current) return;
+      offlineRefreshInFlight.current = true;
+      void exclusiveOffline(syncCurrent, { recovery: true }).finally(() => {
+        offlineRefreshInFlight.current = false;
+      });
+    };
+    const visible = () => { if (!document.hidden) refresh(); };
+    const timer = setInterval(refresh, 15_000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", visible);
+    refresh();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, [Boolean(offline), sessionId]);
 
   // Export from this device only. No signed QR, visitor name or buyer email.
@@ -1900,6 +1962,15 @@ function Scanner({ api, base }) {
       <ul class="prep">${visibleIncidents.slice(-20).map((item) => html`<li key=${item.id}>
         <span>${item.qrId || "Identifiant historique indisponible"} · ${item.result}</span>
         <span class="muted">${item.scannedAt || "Ancienne admission"} · ${item.count ?? 1}</span>
+      </li>`)}</ul>
+    </section>`}
+    ${sessionId && serverIncidents.length > 0 && html`<section class="card noprint" aria-label="Écarts serveur des scans hors ligne">
+      <h2>À examiner — scans hors ligne refusés par le serveur</h2>
+      <p class="muted">Le serveur fait foi. Comparez heure du scan sur la porte et heure de réception; ne réactivez pas automatiquement un billet refusé.</p>
+      <button type="button" class="secondary" onClick=${refreshServerIncidents}>Actualiser le journal serveur</button>
+      <ul class="prep">${serverIncidents.slice(0, 20).map((item) => html`<li key=${item.id}>
+        <span>${item.result} · ${item.credentialId ?? "Credential inconnu"} · ${item.deviceId ?? "Porte inconnue"}</span>
+        <span class="muted">${when(item.scannedAt)} · reçu ${when(item.receivedAt)}</span>
       </li>`)}</ul>
     </section>`}
     ${sessionId && html`

@@ -166,31 +166,61 @@ describe("gate scanning", () => {
     const sid = await session(f, 10);
     const { tickets: list } = await tickets(f, sid, 2);
     const oldKid = parsePayload(list[0]!.credential!)!.kid;
+    const revisionBefore = await call(app, "GET", `${gate(f)}/sessions/${sid}/scanner-revision`, { token: festiOwner });
 
     const rotated = await call(app, "POST", `${gate(f)}/credential-keys/rotate`, { token: festiOwner });
     expect(rotated.status).toBe(201);
+    const revisionAfterRotation = await call(app, "GET", `${gate(f)}/sessions/${sid}/scanner-revision`, { token: festiOwner });
+    expect(BigInt(revisionAfterRotation.body.scannerRevision)).toBeGreaterThan(BigInt(revisionBefore.body.scannerRevision));
     expect(rotated.body.key.kid).not.toBe(oldKid);
     expect((await call(app, "POST", `${gate(f)}/credential-keys/rotate`, { token: await tokenFor(seed.users.both) })).status).toBe(403);
 
     expect((await scan(f, sid, list[0]!.credential!, festiOwner)).result).toBe("admitted");
     await db.pool.query(`UPDATE public.ticketing_credential_keys SET status = 'revoked' WHERE kid = $1`, [oldKid]);
+    const revisionAfterRevocation = await call(app, "GET", `${gate(f)}/sessions/${sid}/scanner-revision`, { token: festiOwner });
+    expect(BigInt(revisionAfterRevocation.body.scannerRevision)).toBeGreaterThan(BigInt(revisionAfterRotation.body.scannerRevision));
     expect((await scan(f, sid, list[1]!.credential!, festiOwner)).result).toBe("unknown_key");
   });
 });
 
 describe("scanner manifest and offline gates", () => {
+  it("bumps the session revision when a manifest ticket type label changes", async () => {
+    const t = seed.havana;
+    const sid = await session(t, 10);
+    await tickets(t, sid, 1);
+    const ticketTypeId = typeId(t, "TODDLER");
+    const before = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    const original = await db.pool.query<{ name: string }>(
+      `SELECT name FROM public.ticketing_ticket_types WHERE id = $1`,
+      [ticketTypeId],
+    );
+    await db.pool.query(
+      `UPDATE public.ticketing_ticket_types SET name = name || ' — test revision' WHERE id = $1`,
+      [ticketTypeId],
+    );
+    const changed = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    expect(BigInt(changed.body.scannerRevision)).toBeGreaterThan(BigInt(before.body.scannerRevision));
+    await db.pool.query(`UPDATE public.ticketing_ticket_types SET name = $2 WHERE id = $1`, [ticketTypeId, original.rows[0]!.name]);
+  });
+
   it("gives a gate everything to verify offline: keys, window, valid, admitted and revoked credentials", async () => {
     const t = seed.havana;
     const sid = await session(t, 10);
     const { tickets: list } = await tickets(t, sid, 3);
+    const before = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    expect(before.status).toBe(200);
     await scan(t, sid, list[0]!.credential!);
     await db.pool.query(`UPDATE public.ticketing_tickets SET status = 'void', void_reason = 'admin', voided_at = now() WHERE id = $1`, [list[1]!.id]);
 
+    const current = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    expect(current.status).toBe(200);
+    expect(BigInt(current.body.scannerRevision)).toBeGreaterThan(BigInt(before.body.scannerRevision));
     const res = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-manifest`, { token: staff });
     expect(res.status).toBe(200);
     const m = res.body.manifest;
     expect(m.format).toBe("alkao.scanner.v1");
-    expect(Date.parse(m.validUntil) - Date.parse(m.generatedAt)).toBe(10 * 60_000);
+    expect(m.scannerRevision).toBe(current.body.scannerRevision);
+    expect(Date.parse(m.validUntil) - Date.parse(m.generatedAt)).toBe(5 * 60_000);
     expect(Date.parse(m.session.admission.opensAt)).toBe(Date.parse(m.session.startsAt) - 60 * 60_000);
     const ids = (xs: { qrId: string }[]) => xs.map((x) => x.qrId);
     const qr = (p: string) => p.split(".")[2];
@@ -203,6 +233,10 @@ describe("scanner manifest and offline gates", () => {
     const key = m.keys.find((k: { kid: string }) => k.kid === parsed.kid);
     expect(verifyMessage(key.publicKey, parsed.signedMessage, parsed.signature)).toBe(true);
     expect(JSON.stringify(m)).not.toMatch(/@example\.com|buyer|price/i);
+    const foreign = await call(app, "GET", `${gate(seed.festi)}/sessions/${sid}/scanner-revision`, {
+      token: await tokenFor(seed.users.festiOwner),
+    });
+    expect(foreign.status).toBe(404);
   });
 
   it("syncs offline scans: device time order decides, the first admission wins", async () => {
