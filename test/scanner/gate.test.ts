@@ -179,6 +179,25 @@ describe("gate scanning", () => {
 });
 
 describe("scanner manifest and offline gates", () => {
+  it("bumps the session revision when a manifest ticket type label changes", async () => {
+    const t = seed.havana;
+    const sid = await session(t, 10);
+    await tickets(t, sid, 1);
+    const ticketTypeId = typeId(t, "TODDLER");
+    const before = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    const original = await db.pool.query<{ name: string }>(
+      `SELECT name FROM public.ticketing_ticket_types WHERE id = $1`,
+      [ticketTypeId],
+    );
+    await db.pool.query(
+      `UPDATE public.ticketing_ticket_types SET name = name || ' — test revision' WHERE id = $1`,
+      [ticketTypeId],
+    );
+    const changed = await call(app, "GET", `${gate(t)}/sessions/${sid}/scanner-revision`, { token: staff });
+    expect(BigInt(changed.body.scannerRevision)).toBeGreaterThan(BigInt(before.body.scannerRevision));
+    await db.pool.query(`UPDATE public.ticketing_ticket_types SET name = $2 WHERE id = $1`, [ticketTypeId, original.rows[0]!.name]);
+  });
+
   it("gives a gate everything to verify offline: keys, window, valid, admitted and revoked credentials", async () => {
     const t = seed.havana;
     const sid = await session(t, 10);
