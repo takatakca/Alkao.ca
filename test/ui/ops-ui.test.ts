@@ -398,6 +398,10 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
     await page.getByText("0 en attente de synchronisation").waitFor();
     await page.getByText("1 admission(s) hors ligne contestée(s) — vérifier les écarts avec le serveur").waitFor();
+    const serverIncidents = page.getByRole("region", { name: "Écarts serveur des scans hors ligne" });
+    await serverIncidents.waitFor();
+    await serverIncidents.getByText("already_admitted", { exact: false }).waitFor();
+    await serverIncidents.getByText("porte-1", { exact: false }).waitFor();
     const results = (await logged()).map((r: { result: string }) => r.result);
     expect(results.filter((r: string) => r === "admitted")).toHaveLength(2);
     expect(results).toContain("already_admitted");
