@@ -166,14 +166,19 @@ describe("gate scanning", () => {
     const sid = await session(f, 10);
     const { tickets: list } = await tickets(f, sid, 2);
     const oldKid = parsePayload(list[0]!.credential!)!.kid;
+    const revisionBefore = await call(app, "GET", `${gate(f)}/sessions/${sid}/scanner-revision`, { token: festiOwner });
 
     const rotated = await call(app, "POST", `${gate(f)}/credential-keys/rotate`, { token: festiOwner });
     expect(rotated.status).toBe(201);
+    const revisionAfterRotation = await call(app, "GET", `${gate(f)}/sessions/${sid}/scanner-revision`, { token: festiOwner });
+    expect(BigInt(revisionAfterRotation.body.scannerRevision)).toBeGreaterThan(BigInt(revisionBefore.body.scannerRevision));
     expect(rotated.body.key.kid).not.toBe(oldKid);
     expect((await call(app, "POST", `${gate(f)}/credential-keys/rotate`, { token: await tokenFor(seed.users.both) })).status).toBe(403);
 
     expect((await scan(f, sid, list[0]!.credential!, festiOwner)).result).toBe("admitted");
     await db.pool.query(`UPDATE public.ticketing_credential_keys SET status = 'revoked' WHERE kid = $1`, [oldKid]);
+    const revisionAfterRevocation = await call(app, "GET", `${gate(f)}/sessions/${sid}/scanner-revision`, { token: festiOwner });
+    expect(BigInt(revisionAfterRevocation.body.scannerRevision)).toBeGreaterThan(BigInt(revisionAfterRotation.body.scannerRevision));
     expect((await scan(f, sid, list[1]!.credential!, festiOwner)).result).toBe("unknown_key");
   });
 });
