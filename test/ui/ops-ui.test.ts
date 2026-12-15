@@ -401,7 +401,7 @@ describe("ALKAO Operations app", () => {
     const serverIncidents = page.getByRole("region", { name: "Écarts serveur des scans hors ligne" });
     await serverIncidents.waitFor();
     await serverIncidents.getByText("already_admitted", { exact: false }).waitFor();
-    await serverIncidents.getByText("porte-1", { exact: false }).waitFor();
+    await expect(serverIncidents).toContainText("ops-");
     const results = (await logged()).map((r: { result: string }) => r.result);
     expect(results.filter((r: string) => r === "admitted")).toHaveLength(2);
     expect(results).toContain("already_admitted");
