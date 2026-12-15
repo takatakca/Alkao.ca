@@ -214,7 +214,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   affected_session uuid;
 BEGIN
@@ -249,7 +249,7 @@ BEGIN
   END LOOP;
   RETURN NULL;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION alkao_private.ticketing_scanner_revision_ticket_type() FROM PUBLIC;
 CREATE TRIGGER ticketing_ticket_types_scanner_revision
   AFTER UPDATE OF code, name, grants_session_change ON public.ticketing_ticket_types
