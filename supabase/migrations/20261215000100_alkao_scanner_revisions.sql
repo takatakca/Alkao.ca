@@ -206,3 +206,47 @@ CREATE TRIGGER ticketing_events_scanner_revision_window
     OR OLD.admission_closes_after_minutes IS DISTINCT FROM NEW.admission_closes_after_minutes
   )
   EXECUTE FUNCTION alkao_private.ticketing_scanner_revision_event_window();
+
+-- Ticket type code/name and the session-change flag are also carried into the
+-- scanner manifest (or determine which order options it contains).
+CREATE OR REPLACE FUNCTION alkao_private.ticketing_scanner_revision_ticket_type()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+  affected_session uuid;
+BEGIN
+  FOR affected_session IN
+    SELECT DISTINCT t.session_id
+      FROM public.ticketing_tickets t
+     WHERE t.ticket_type_id = NEW.id
+       AND t.client_id = NEW.client_id
+       AND t.brand_id = NEW.brand_id
+    UNION
+    SELECT DISTINCT p.session_id
+      FROM public.ticketing_ticket_pass_seats p
+      JOIN public.ticketing_tickets t
+        ON t.id = p.ticket_id
+       AND t.client_id = p.client_id
+       AND t.brand_id = p.brand_id
+     WHERE t.ticket_type_id = NEW.id
+       AND t.client_id = NEW.client_id
+       AND t.brand_id = NEW.brand_id
+  LOOP
+    PERFORM alkao_private.bump_ticketing_scanner_revision(affected_session);
+  END LOOP;
+  RETURN NULL;
+END;
+$;
+REVOKE ALL ON FUNCTION alkao_private.ticketing_scanner_revision_ticket_type() FROM PUBLIC;
+CREATE TRIGGER ticketing_ticket_types_scanner_revision
+  AFTER UPDATE OF code, name, grants_session_change ON public.ticketing_ticket_types
+  FOR EACH ROW
+  WHEN (
+    OLD.code IS DISTINCT FROM NEW.code
+    OR OLD.name IS DISTINCT FROM NEW.name
+    OR OLD.grants_session_change IS DISTINCT FROM NEW.grants_session_change
+  )
+  EXECUTE FUNCTION alkao_private.ticketing_scanner_revision_ticket_type();
