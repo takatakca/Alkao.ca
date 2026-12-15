@@ -2,13 +2,18 @@
 -- A separate revision table avoids coupling gate cache versions to ordinary session updates.
 
 CREATE TABLE public.ticketing_scanner_revisions (
-  session_id uuid PRIMARY KEY
-    REFERENCES public.ticketing_sessions (id) ON DELETE CASCADE,
+  session_id uuid PRIMARY KEY,
+  event_id uuid NOT NULL,
+  client_id uuid NOT NULL,
+  brand_id uuid NOT NULL,
   revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT ticketing_scanner_revisions_session_fkey
+    FOREIGN KEY (session_id, event_id, client_id, brand_id)
+    REFERENCES public.ticketing_sessions (id, event_id, client_id, brand_id) ON DELETE CASCADE
 );
-INSERT INTO public.ticketing_scanner_revisions (session_id, revision)
-SELECT id, 1 FROM public.ticketing_sessions
+INSERT INTO public.ticketing_scanner_revisions (session_id, event_id, client_id, brand_id, revision)
+SELECT id, event_id, client_id, brand_id, 1 FROM public.ticketing_sessions
 ON CONFLICT (session_id) DO NOTHING;
 
 ALTER TABLE public.ticketing_scanner_revisions ENABLE ROW LEVEL SECURITY;
@@ -19,15 +24,28 @@ RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $
+DECLARE
+  target_event_id uuid;
+  target_client_id uuid;
+  target_brand_id uuid;
 BEGIN
-  INSERT INTO public.ticketing_scanner_revisions (session_id, revision, updated_at)
-  VALUES (p_session_id, 1, now())
+  SELECT event_id, client_id, brand_id
+    INTO target_event_id, target_client_id, target_brand_id
+    FROM public.ticketing_sessions
+   WHERE id = p_session_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  INSERT INTO public.ticketing_scanner_revisions
+    (session_id, event_id, client_id, brand_id, revision, updated_at)
+  VALUES
+    (p_session_id, target_event_id, target_client_id, target_brand_id, 1, now())
   ON CONFLICT (session_id) DO UPDATE
     SET revision = public.ticketing_scanner_revisions.revision + 1,
         updated_at = now();
 END;
-$$;
+$;
 REVOKE ALL ON FUNCTION alkao_private.bump_ticketing_scanner_revision(uuid) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION alkao_private.ticketing_scanner_revision_session_insert()
@@ -35,14 +53,15 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $
 BEGIN
-  INSERT INTO public.ticketing_scanner_revisions (session_id, revision, updated_at)
-  VALUES (NEW.id, 1, now())
+  INSERT INTO public.ticketing_scanner_revisions
+    (session_id, event_id, client_id, brand_id, revision, updated_at)
+  VALUES (NEW.id, NEW.event_id, NEW.client_id, NEW.brand_id, 1, now())
   ON CONFLICT (session_id) DO NOTHING;
   RETURN NULL;
 END;
-$$;
+$;
 REVOKE ALL ON FUNCTION alkao_private.ticketing_scanner_revision_session_insert() FROM PUBLIC;
 CREATE TRIGGER ticketing_sessions_scanner_revision_insert
   AFTER INSERT ON public.ticketing_sessions
