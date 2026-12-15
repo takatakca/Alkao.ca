@@ -1778,7 +1778,7 @@ function Scanner({ api, base }) {
         }
         setManifest(latest);
       }
-      if (error?.message === refreshWarning) setError(null);
+      setError((previous) => previous?.message === refreshWarning ? null : previous);
     } catch {
       setError(new Error(refreshWarning));
     }
