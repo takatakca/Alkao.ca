@@ -156,7 +156,9 @@ export async function scannerRevision(q: Queryable, s: TenantScope, sessionId: s
     `SELECT r.revision::text AS revision
        FROM public.ticketing_scanner_revisions r
        JOIN public.ticketing_sessions se ON se.id = r.session_id
-      WHERE r.session_id = $1 AND se.client_id = $2 AND se.brand_id = $3`,
+      WHERE r.session_id = $1
+        AND r.client_id = $2 AND r.brand_id = $3
+        AND se.client_id = $2 AND se.brand_id = $3`,
     [sessionId, s.clientId, s.brandId],
   );
   return rows[0]?.revision ?? null;
