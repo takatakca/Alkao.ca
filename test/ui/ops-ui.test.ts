@@ -363,10 +363,10 @@ describe("ALKAO Operations app", () => {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
       return saved?.manifest?.scannerRevision;
     }, localKey), { timeout: 25_000 }).not.toBe(revisionBefore);
-    await expect.poll(async () => page.evaluate((key, qrId) => {
-      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-      return saved?.manifest?.revoked?.some((entry) => entry.qrId === qrId) ?? false;
-    }, localKey, third.credential.split(".")[2]), { timeout: 5_000 }).toBe(true);
+    await expect.poll(async () => page.evaluate((arg: { key: string; qrId: string }) => {
+      const saved = JSON.parse(localStorage.getItem(arg.key) ?? "null");
+      return saved?.manifest?.revoked?.some((entry: { qrId: string }) => entry.qrId === arg.qrId) ?? false;
+    }, { key: localKey, qrId: third.credential.split(".")[2] }), { timeout: 5_000 }).toBe(true);
 
     await page.context().setOffline(true);
     const input = page.getByLabel("Code du billet (lecteur ou saisie)");
