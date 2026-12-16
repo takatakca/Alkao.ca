@@ -1067,6 +1067,10 @@ the tickets:
   a physically disconnected terminal cannot receive an immediate revocation and must fail
   closed at `validUntil`.
 
+### Group check-in by order reference (PR #139)
+
+`POST …/scanner/admit-group` accepts `{ sessionId, reference, ticketIds, deviceId? }`. The order reference is resolved within the authenticated Client and Brand; every selected ticket must belong to that order (or its direct session-change order) and be valid for the requested session, including festival-pass coverage. Selection is limited to 100 unique IDs. The operation is one transaction, ticket locks are acquired in stable ID order, and the response contains an outcome per ticket. A repeated admission returns `already_admitted`; a mixed-order/session request fails before any admission is written. Gate staff receive no buyer PII. The Scanner UI exposes this online-only path only after an order-reference lookup: no ticket is preselected, staff explicitly choose selected tickets or the whole remaining group, and a confirmation dialog names the count before submission. Individual admission and offline ALK1 scanning remain available and unchanged.
+
 ### Options on the tickets page and in the e-mails (Run 54)
 
 Add-ons (a meal, an activity, a session-change option) have no QR code of their own. The

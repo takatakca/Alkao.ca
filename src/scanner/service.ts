@@ -329,6 +329,71 @@ export class CredentialsService {
     });
   }
 
+  /**
+   * Admit selected tickets from one order in one transaction. Each ticket still follows the
+   * normal scan rules; already-admitted/revoked tickets return their ordinary per-ticket result.
+   * Ticket rows are locked in stable id order, so two group scanners cannot double-admit.
+   */
+  async admitGroupManually(
+    scope: TenantScope,
+    input: { sessionId: string; reference: string; ticketIds: string[]; deviceId: string | null },
+    scannedBy: string,
+  ): Promise<{ reference: string; scans: { ticketId: string; scan: ScanOutcome }[] }> {
+    const session = await creds.getGateSession(this.deps.db, scope, input.sessionId);
+    if (!session) throw new DomainError("session_not_found");
+    const ids = [...new Set(input.ticketIds)].sort();
+    if (ids.length !== input.ticketIds.length) throw new DomainError("duplicate_ticket_selection");
+    const at = this.deps.now();
+
+    return withTransaction(this.deps.db, async (tx) => {
+      const { rows: orders } = await tx.query<{ id: string; reference: string }>(
+        `SELECT id, reference FROM public.ticketing_orders
+         WHERE reference = upper($1) AND client_id = $2 AND brand_id = $3`,
+        [input.reference.trim(), scope.clientId, scope.brandId],
+      );
+      const order = orders[0];
+      if (!order) throw new DomainError("order_not_found");
+
+      // Every requested ticket must belong to this order (or its direct session-change order)
+      // and be valid for this exact session, including festival passes. Lock in stable order.
+      const { rows: selected } = await tx.query<{ id: string }>(
+        `SELECT k.id FROM public.ticketing_tickets k
+         WHERE k.id = ANY($1::uuid[]) AND k.client_id = $2 AND k.brand_id = $3
+           AND (k.order_id = $4 OR k.order_id IN (
+             SELECT o.id FROM public.ticketing_orders o
+             WHERE o.exchange_of_order_id = $4 AND o.client_id = $2 AND o.brand_id = $3
+           ))
+           AND (k.session_id = $5 OR EXISTS (
+             SELECT 1 FROM public.ticketing_ticket_pass_seats p
+             WHERE p.ticket_id = k.id AND p.session_id = $5 AND p.client_id = $2 AND p.brand_id = $3
+           ))
+         ORDER BY k.id FOR UPDATE OF k`,
+        [ids, scope.clientId, scope.brandId, order.id, session.id],
+      );
+      if (selected.length !== ids.length) throw new DomainError("ticket_not_found");
+
+      const scans: { ticketId: string; scan: ScanOutcome }[] = [];
+      for (const ticketId of ids) {
+        const credential = await creds.credentialForTicket(tx, scope, ticketId);
+        if (!credential) throw new DomainError("ticket_not_found");
+        const log: ScanLog = (result, credentialId = null, loggedTicketId = null) =>
+          creds.insertScan(tx, {
+            ...scope, eventId: session.eventId, sessionId: session.id, credentialId,
+            ticketId: loggedTicketId, result, deviceId: input.deviceId, scannedBy,
+            scannedAt: at, offline: false,
+          });
+        const outcome = await this.decide(tx, scope, session, credential, at, log);
+        if (outcome.result === "admitted") {
+          await writeAudit(tx, scope, { type: "user", id: scannedBy }, "scan.manual_admission", { type: "ticket", id: ticketId }, {
+            sessionId: session.id, deviceId: input.deviceId, groupReference: order.reference,
+          });
+        }
+        scans.push({ ticketId, scan: outcome });
+      }
+      return { reference: order.reference, scans };
+    });
+  }
+
   /** Upload scans recorded offline, in device-time order. The first admission wins. */
   async scanBatch(
     scope: TenantScope,

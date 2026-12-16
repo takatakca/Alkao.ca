@@ -322,6 +322,14 @@ export const ManualAdmitRequest = z.object({
   deviceId: deviceId.nullish(),
 });
 
+/** Group admission is explicitly scoped to one order reference and one gate session. */
+export const ManualAdmitGroupRequest = z.object({
+  sessionId: z.uuid(),
+  reference: z.string().trim().min(4).max(20),
+  ticketIds: z.array(z.uuid()).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "ticketIds must be unique"),
+  deviceId: deviceId.nullish(),
+});
+
 export const ScanBatchRequest = z.object({
   sessionId: z.uuid(),
   deviceId,

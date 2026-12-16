@@ -303,6 +303,60 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("status").getByText("Options déjà remises à une entrée précédente").waitFor();
   });
 
+  it("checks in a selected part or the whole remaining group only after confirmation", async () => {
+    const t = seed.havana;
+    const { rows } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '20 minutes', 20, 'on_sale') RETURNING id`,
+      [t.clientId, t.brandId, t.eventId],
+    );
+    const sessionId = rows[0]!.id;
+    const order = await seedPaidOrder(db.pool, { ...t, sessionId }, "groupe-ui@example.com", { GENERAL: 3 });
+    const { rows: refs } = await db.pool.query<{ reference: string }>(
+      `SELECT reference FROM public.ticketing_orders WHERE id = $1`, [order.orderId],
+    );
+
+    const page = await signedIn(seed.users.havanaStaff);
+    await page.goto(`${origin}/ops#${brandPath()}/scanner`);
+    await page.getByLabel("Événement").selectOption({ label: "Havana Resort — Événements 2026-2027" });
+    await page.locator(`option[value="${sessionId}"]`).waitFor({ state: "attached" });
+    await page.getByLabel("Séance").selectOption(sessionId);
+    await page.getByLabel("Sans code QR : référence de la commande").fill(refs[0]!.reference.toLowerCase());
+    await page.getByRole("button", { name: "Chercher" }).click();
+
+    const found = page.getByLabel("Commande trouvée");
+    await found.getByText(refs[0]!.reference).waitFor();
+    expect(await found.textContent()).not.toContain("groupe-ui@example.com");
+    expect(await found.getByRole("checkbox").count()).toBe(3);
+    expect(await found.getByRole("button", { name: "Admission groupée : tout le groupe restant (3)" }).isVisible()).toBe(true);
+
+    await found.getByRole("checkbox").first().check();
+    const firstDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    }));
+    await found.getByRole("button", { name: "Admission groupée : sélection (1)" }).click();
+    expect(await firstDialog).toContain("1 billet");
+    await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("1 admis · 0 déjà entré · 0 refusé").waitFor();
+    await expect.poll(() => found.getByRole("checkbox").count()).toBe(2);
+
+    const restDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    }));
+    await found.getByRole("button", { name: "Admission groupée : tout le groupe restant (2)" }).click();
+    expect(await restDialog).toContain("2 billets");
+    await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("2 admis · 0 déjà entré · 0 refusé").waitFor();
+    await expect.poll(async () => (await db.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.ticketing_scans
+       WHERE session_id = $1 AND result = 'admitted' AND ticket_id = ANY($2::uuid[])`,
+      [sessionId, order.ticketIds],
+    )).rows[0]?.n ?? 0).toBe(3);
+    await expect.poll(() => found.getByRole("checkbox").count()).toBe(0);
+  });
+
   it("finds an order by its reference or the buyer's email", async () => {
     const { rows } = await db.pool.query<{ reference: string; email: string }>(
       `SELECT o.reference, b.email FROM public.ticketing_orders o JOIN public.ticketing_buyers b ON b.id = o.buyer_id WHERE o.id = $1`,
