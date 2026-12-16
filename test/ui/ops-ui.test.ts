@@ -339,6 +339,7 @@ describe("ALKAO Operations app", () => {
     };
     const first = await buyOne();
     const second = await buyOne();
+    const third = await buyOne();
 
     const page = await signedIn(seed.users.havanaStaff);
     await page.goto(`${origin}/ops#${brandPath()}/scanner`);
@@ -348,6 +349,25 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("button", { name: "Préparer le mode hors ligne" }).click();
     await page.getByText("0 en attente de synchronisation").waitFor();
 
+    // Connected idle gate: a revocation must refresh the snapshot even with no queued scans.
+    const localKey = `alkao.ops.offline.${sessionId}`;
+    const revisionBefore = await page.evaluate((key) => {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      return saved?.manifest?.scannerRevision;
+    }, localKey);
+    await db.pool.query(
+      `UPDATE public.ticketing_tickets SET status = 'void', void_reason = 'admin', voided_at = now() WHERE id = $1`,
+      [third.id],
+    );
+    await expect.poll(async () => page.evaluate((key) => {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      return saved?.manifest?.scannerRevision;
+    }, localKey), { timeout: 25_000 }).not.toBe(revisionBefore);
+    await expect.poll(async () => page.evaluate((arg: { key: string; qrId: string }) => {
+      const saved = JSON.parse(localStorage.getItem(arg.key) ?? "null");
+      return saved?.manifest?.revoked?.some((entry: { qrId: string }) => entry.qrId === arg.qrId) ?? false;
+    }, { key: localKey, qrId: third.credential.split(".")[2]! }), { timeout: 5_000 }).toBe(true);
+
     await page.context().setOffline(true);
     const input = page.getByLabel("Code du billet (lecteur ou saisie)");
     const scan = async (code: string, expected: string) => {
@@ -355,6 +375,8 @@ describe("ALKAO Operations app", () => {
       await input.press("Enter");
       await page.getByRole("status").getByText(expected).waitFor();
     };
+    await scan(third.credential, "BILLET ANNULÉ");
+    await page.getByText("0 en attente de synchronisation").waitFor();
     await scan(first.credential, "ENTRÉE ACCEPTÉE");
     expect(await page.getByText("Vérifié sur l'appareil (hors ligne)").isVisible()).toBe(true);
     await scan(first.credential, "DÉJÀ ENTRÉ");
@@ -376,6 +398,10 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
     await page.getByText("0 en attente de synchronisation").waitFor();
     await page.getByText("1 admission(s) hors ligne contestée(s) — vérifier les écarts avec le serveur").waitFor();
+    const serverIncidents = page.getByRole("region", { name: "Écarts serveur des scans hors ligne" });
+    await serverIncidents.waitFor();
+    await serverIncidents.getByText("already_admitted", { exact: false }).waitFor();
+    expect(await serverIncidents.textContent()).toContain("ops-");
     const results = (await logged()).map((r: { result: string }) => r.result);
     expect(results.filter((r: string) => r === "admitted")).toHaveLength(2);
     expect(results).toContain("already_admitted");

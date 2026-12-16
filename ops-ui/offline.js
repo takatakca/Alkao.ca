@@ -132,6 +132,19 @@ export function newOfflineStore(manifest, now = Date.now()) {
   return { manifest, downloadedAt: now, localAdmitted: [], localEntered: [], queue: [], incidents: [], conflicts: 0, synced: 0 };
 }
 
+/** Replace only the signed snapshot; the local admission queue and incident evidence stay intact. */
+export function replaceOfflineManifest(store, nextManifest, now = Date.now()) {
+  const currentSession = store?.manifest?.session?.id;
+  const nextSession = nextManifest?.session?.id;
+  const validUntil = Date.parse(nextManifest?.validUntil ?? "");
+  if (!store || !currentSession || nextSession !== currentSession ||
+      nextManifest?.format !== "alkao.scanner.v1" ||
+      !/^\d+$/.test(String(nextManifest?.scannerRevision ?? "")) ||
+      !Number.isFinite(validUntil) || validUntil <= now)
+    throw new Error("offline_manifest_invalid");
+  return { ...store, manifest: nextManifest, downloadedAt: now };
+}
+
 const keyCache = new Map();
 async function verifySignature(publicKey, signed, signature) {
   if (!globalThis.crypto?.subtle) return null;
