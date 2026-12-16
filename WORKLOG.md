@@ -1,3 +1,5 @@
+2026-12-14 | ChatGPT | feat/smtp-dsn-rfc3464-parser-20261214 → PR #147 | classifier corrected for full RFC status code; CI exact-head pending | provider-neutral RFC 3464 DSN parser, RFC 3463 classification, comment/empty diagnostic support; no ingestion/send | verify exact-head CI; source adapter remains blocked by #143
+
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
 - 2026-12-14 | ChatGPT | docs/smtp-only-reference-cleanup-20261214 → PR #146 | exact-head CI SUCCESS #49283213650, 116/116 files, 810/810 tests | Current source/test comments and archived SMTP setup location corrected; no runtime behavior changed. SMTP-only runtime audit found no Resend sender/API/package/env dependency; only intentional stale-secret warning remains. | next: owner review; keep PR draft/unmerged; no live SMTP sends.
