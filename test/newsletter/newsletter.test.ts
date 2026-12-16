@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
 import { deliverSignupConfirmations } from "../../src/delivery/newsletter.js";
+import { requestSignup } from "../../src/db/newsletter.js";
+import { withTransaction } from "../../src/db/pool.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult } from "../helpers/seed.js";
@@ -47,6 +49,34 @@ describe("newsletter sign-up", () => {
     const { rows } = await db.pool.query(`SELECT email, first_name, source, status FROM public.ticketing_newsletter_signups`);
     expect(rows).toEqual([{ email: "nouvelle@example.com", first_name: "Nadia", source: "promohavana", status: "pending" }]);
     expect(await customer("nouvelle@example.com")).toEqual([]);
+  });
+
+  it("serializes concurrent database signup requests for the same normalized address", async () => {
+    const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
+    const submit = (email: string) => withTransaction(db.pool, (tx) => requestSignup(
+      tx, scope, { email, language: "fr" }, new Date("2026-06-25T16:00:00Z"),
+    ));
+    // Call the DB service directly so both transactions reach the advisory lock; the
+    // public route's in-memory per-address limiter intentionally suppresses one request.
+    const results = await Promise.all([
+      submit("Parallel@example.com"),
+      submit("parallel@example.com"),
+    ]);
+    expect(results.filter((result) => result.queued)).toHaveLength(1);
+    expect(results.filter((result) => !result.queued)).toHaveLength(1);
+
+    const { rows } = await db.pool.query(
+      `SELECT email, status FROM public.ticketing_newsletter_signups WHERE email = 'parallel@example.com'`,
+    );
+    expect(rows).toEqual([{ email: "parallel@example.com", status: "pending" }]);
+    expect(await customer("parallel@example.com")).toEqual([]);
+    // Remove this isolated fixture so later delivery and metrics tests see only their own rows.
+    const { rowCount: removed } = await db.pool.query(
+      `DELETE FROM public.ticketing_newsletter_signups
+       WHERE client_id = $1 AND brand_id = $2 AND email = $3`,
+      [scope.clientId, scope.brandId, "parallel@example.com"],
+    );
+    expect(removed).toBe(1);
   });
 
   it("e-mails a signed link; the page asks first, then records express consent and shows the code", async () => {
