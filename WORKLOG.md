@@ -1,5 +1,7 @@
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
 
+- 2026-12-14 | ChatGPT | docs/smtp-only-reference-cleanup-20261214 → PR #146 | exact-head CI SUCCESS #49283213650, 116/116 files, 810/810 tests | Current source/test comments and archived SMTP setup location corrected; no runtime behavior changed. SMTP-only runtime audit found no Resend sender/API/package/env dependency; only intentional stale-secret warning remains. | next: owner review; keep PR draft/unmerged; no live SMTP sends.
+
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
 - Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.

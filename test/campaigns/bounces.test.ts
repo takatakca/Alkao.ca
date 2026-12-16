@@ -13,8 +13,8 @@ import { seedPaidOrder, seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult 
 /**
  * Run 48: e-mails that bounce or are marked as spam. 120 made-up customers
  * (client000@example.com …); "today" is 2026-06-25 in Québec.
- * Run 114: Resend and its webhook are gone (SMTP only); the reports are recorded directly, as a
- * later reader of the SMTP server's bounce reports will.
+ * Run 114: provider webhooks were removed under the SMTP-only policy; tests call the
+ * suppression logic directly until a trusted SMTP DSN reader is implemented.
  */
 let db: TestDatabase;
 let seed: SeedResult;
