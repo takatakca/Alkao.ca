@@ -20,9 +20,9 @@ export const EnvSchema = z.object({
   /** TAKATAK control-contract HMAC keys: "kid1:secret1,kid2:secret2" (rotation by key id). */
   ALKAO_CONTROL_KEYS: z.string().optional(),
   /** Supabase Auth: JWKS URL (asymmetric signing keys) or legacy HS256 JWT secret. */
-  SUPABASE_JWKS_URL: z.url().optional(),
+  SUPABASE_JWKS_URL: z.url({ protocol: /^https$/ }).optional(),
   SUPABASE_JWT_SECRET: z.string().min(32).optional(),
-  SUPABASE_JWT_ISSUER: z.string().optional(),
+  SUPABASE_JWT_ISSUER: z.url({ protocol: /^https$/ }).optional(),
   /** Stripe Connect platform key and the Connect webhook endpoint secret (Run 02). */
   STRIPE_SECRET_KEY: z.string().regex(/^(sk|rk)_(test|live)_/).optional(),
   STRIPE_WEBHOOK_SECRET: z.string().regex(/^whsec_/).optional(),
@@ -59,6 +59,23 @@ export const EnvSchema = z.object({
   ALKAO_BUILD_ID: z.string().optional().transform((v) => buildId(v)),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   NODE_ENV: z.string().optional(),
+}).superRefine((env, ctx) => {
+  if ((env.SUPABASE_JWKS_URL || env.SUPABASE_JWT_SECRET) && !env.SUPABASE_JWT_ISSUER) {
+    ctx.addIssue({ code: "custom", path: ["SUPABASE_JWT_ISSUER"], message: "SUPABASE_JWT_ISSUER is required when Supabase JWT verification is configured" });
+  }
+  if (env.SUPABASE_JWT_ISSUER) {
+    const issuer = new URL(env.SUPABASE_JWT_ISSUER);
+    if (issuer.username || issuer.password || issuer.search || issuer.hash) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_JWT_ISSUER"], message: "SUPABASE_JWT_ISSUER must not contain credentials, query or fragment" });
+    }
+  }
+  if (env.SUPABASE_JWKS_URL && env.SUPABASE_JWT_ISSUER) {
+    const jwks = new URL(env.SUPABASE_JWKS_URL);
+    const issuer = new URL(env.SUPABASE_JWT_ISSUER);
+    if (jwks.username || jwks.password || jwks.hash || jwks.origin !== issuer.origin) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_JWKS_URL"], message: "SUPABASE_JWKS_URL must use the issuer HTTPS origin without credentials or fragment" });
+    }
+  }
 });
 
 export interface Config {
