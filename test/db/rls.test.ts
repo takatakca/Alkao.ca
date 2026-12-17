@@ -79,6 +79,8 @@ const EXPECTED: Record<string, Visibility> = {
   ticketing_transfer_invitation_outbox: "none",
   // Run 79: recipient credential access is server-only.
   ticketing_transfer_acceptances: "none",
+  // Run 117: offline scanner manifest revisions are server-only.
+  ticketing_scanner_revisions: "none",
 };
 
 const clientColumn = (table: string) => (table === "ticketing_clients" ? "id" : "client_id");

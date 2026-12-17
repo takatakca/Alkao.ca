@@ -18,7 +18,7 @@ Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit
 
 ---
 
-# ALKAO — Project status
+## Latest post-merge release checkpoint — 2026-12-12 13:55 EST
 
 ## SMTP canonical branch — 2026-12-11 14:39 EST
 
@@ -30,6 +30,61 @@ Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit
 - No merge, deployment, Coolify variable change, DB cutover, payment, purchase, reset, disconnect, or external message is authorized/performed in this checkpoint.
 
 Signature: ChatGPT — 2026-12-11 14:39 EST.
+
+Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:55 EST. Signature Git cryptographique non disponible dans cette session.
+
+- `main` is now `be5117554ca5d56fa749b5ee49c1a1489397cdf0` after owner `takatakca` merged PR #135 (workflow-only scheduler minute 23→37) and PR #126 (SMTP-only). These were owner actions, not actions by this agent.
+- CI #521 (`49012307770`) is SUCCESS on exact main SHA `be511755...`: **116/116 test files and 810/810 tests**, plus TypeScript, migration, secret and catalog/container checks. Package #169 is SUCCESS.
+- Automatic Deploy #30 (`49012732257`) FAILED before any network request. Its public log shows `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` empty and preflight message `Automatic deployment is not set up`; Verify job was skipped. No deployment of `be511755...` is proven. Matt/operator must configure the two private repository secrets correctly (one ALKAO resource UUID only; Deploy-only API token); never paste values into chat.
+- Live #181 attempt 2 was re-run by the owner and succeeded on the old main SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`, not current `be511755...`; it proves root, old build, DB/schema and homepage at that sample only. No post-merge Live or strict Verify for the current SHA exists.
+- Fresh public GET homepage still says **« Aucun organisateur n’affiche d’événement sur ALKAO pour le moment. »** Public sales catalogue is empty. Freshest Havana GET-only evidence: API/readiness 200 but Client/Brand public events 404 `ticketing_unavailable`; shop shell 200, tenant catalog 404. The authenticated admin status endpoint, requiring active membership, is the correct way for an authorized member to identify the denial reason; never bypass.
+- PR #133 remains OPEN/DRAFT/UNMERGED at `e36f3d92f3bb95c7202d5dfe411291ec11ca3eb3`, with old base `720e823b...`; it is behind main. CI #519 passed on that docs head (115/115, 811/811). Do not rebase or merge autonomously.
+- PR #126 and #135 are owner-merged. PR #127/#128/#131/#132 remain open/unmerged and unchanged.
+- SMTP code is merged but SMTP server/credentials remain owner-configured; no emails were sent. Stripe Connect LIVE/webhook, commission/identity decisions, real public event and positive inventory, first sale/refund/scan acceptance remain owner-gated.
+- Dedicated PostgreSQL source/target, approved backup + same-snapshot manifest, real isolated PG16 restore/reconciliation, Coolify cutover/rollback, runtime host proof and strict Verify remain unresolved.
+- Google Drive currently `DISABLED_BY_ADMIN / NOT_AVAILABLE`. No new Drive read/write can be done until the workspace administrator restores the connector. Earlier notes recorded a temporary successful sync at 06:40 EST, but current connector inventory is disabled.
+- No email, reset, logout/disconnect, purchase, payment, refund, secret access/change, PII, production write, merge or manual deploy by this session.
+
+---
+## Revalidation checkpoint — 2026-12-12 13:42 EST
+
+Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:42 EST (non cryptographique; signature Git cryptographique non disponible).
+
+- `main` remains `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #133 remains OPEN/DRAFT/UNMERGED, head `195988ba25c7d098c989cdfe8bcfba4a6292252e`, CI #503 SUCCESS on the exact head: 115/115 test files, 811/811 tests, typecheck, migrations, secret check and catalogue/container validation.
+- Latest natural scheduled Live on this exact main is now **#181** (`48988215194`), COMPLETED/SUCCESS at 2026-12-12 14:55:03 UTC (09:55 EST). Its log confirms `https://alkao.ca`, ALKAO version `720e823b35b1`, database reachable/schema current, and homepage 200. The gap since #180 (2026-12-11 23:44 UTC) was approximately 15 h 11 min. This corrects older notes that said no #181 had appeared; a single delayed sample does not certify 3-hour cadence, continuous uptime or strict Verify deployment.
+- Fresh GET of `https://alkao.ca/` renders the homepage but says **« Aucun organisateur n’affiche d’événement sur ALKAO pour le moment. »** Public sale catalogue remains empty.
+- Latest GET-only Havana probe today: [Promo Havana readiness run #77, attempt 6](https://github.com/takatakca/promohavanaca/actions/runs/48730952024), job `150653934240`, logs at 2026-12-12 13:41:49 UTC. It returned ALKAO API HTTP 200 and ALKAO DB readiness HTTP 200; exact public Client/Brand events GET returned HTTP 404, `ticketing_unavailable`; Havana shop HTML returned 200 but its tenant catalog returned 404. This is a real public tenant gate, not an invitation to bypass it. The parent run also fails stale Promo/Halloween/deployed-commit checks; only the ALKAO health and tenant-gate results above are relied upon.
+- PR #135 is the isolated scheduler-only mitigation: OPEN/DRAFT/UNMERGED, head `9cb7b5f654aa178461aa86e2936d3f86ce693394`, CI #518 SUCCESS. Its only file changes `.github/workflows/live.yml` from cron minute 23 to minute 37 at the same 3-hour cadence. #181 arrived on main before this PR was merged; its appearance does not prove #135's mitigation. The PR explicitly requires Matt authorization before merge and two consecutive natural :37 runs afterwards. Do not merge autonomously.
+- PRs #126/#127/#128/#131/#132 are still open, unmerged, with their earlier tested heads unchanged; leave intact. #126 requires private SMTP settings/owner approval for real sending; #127 organizer owner decision; #128 affects waitlist registrations/communication; #131 real approved source backup; #132 real Havana identity/commission decision.
+- Google Drive inventory at this checkpoint returns `DISABLED_BY_ADMIN / NOT_AVAILABLE`, no Drive connector tools are exposed. An earlier 06:40 EST checkpoint reported the connector had temporarily become accessible and wrote/re-read the official notes; this current check cannot perform another Drive read/write. Do not reconnect or bypass admin control.
+- Remaining production blockers: (1) authorized member/admin check and repair of operational switch, active Client/Brand pairing and entitlement for Havana; (2) approved ALKAO-only archive and same-snapshot manifest, real isolated PostgreSQL 16 restore/data reconciliation and controlled Coolify cutover/rollback; (3) stable aliases/readiness and strict exact-SHA Deploy→Verify; (4) owner-signed 0% + 0 CAD Havana commission and second-owner identity decision; (5) private SMTP configuration/approval; (6) Stripe Connect LIVE/webhook and published future event with real available stock; (7) owner-authorized first-sale, refund and scanner acceptance; (8) workspace administrator re-enables Drive.
+- No email, reset, logout/disconnect, secret change, customer-data access, purchase/payment/refund, production write, merge, deploy, or tenant-gate bypass.
+
+---
+
+## Continuation checkpoint — 2026-12-11 09:25 EST
+
+- `main` remains `720e823b35b15dee5749ec343c0d765a8719e9fd`. PR #133 remains open/draft on the same base; do not merge while #119 P0 is unresolved because a merge to main can invoke automatic deployment.
+- PR #133 CI run `48666390680` failed only in `test/ops/session-batch.test.ts`: 810/811 tests passed. The single assertion was time-dependent: the test's fixed 8–9 January 2027 sessions overlapped the fixture's `now() + 30 days` on-sale session, so some generated sessions were already past at the CI execution time (2026-12-10 22:57 UTC). Typecheck, migration checks, secret checks and catalog check all passed.
+- Corrected the test only: moved the status-batch fixture to 8–9 January 2035 and added a comment explaining it must remain well beyond the seed fixture's relative +30-day session. Fix commits: `4ad8c10ce7c83e5d0ff4ce8f63f2731a792c87b2` and `ec111dae501f8f0a72369f94dac233da57575152`. No application code or production behavior changed. Exact-head CI #499 (`48802625632`) passed on `bba2d8a6ab79e5cae0304d40dab68d4aa5db68f6`: 115/115 files and 811/811 tests, plus typecheck, migration, secret and container/catalog checks. The final Worklog/status-only commit below will trigger its own documentation-head CI.
+- Fresh public-page probe on 2026-12-11: `https://alkao.ca/` returned the public ALKAO homepage, but the page currently says no organizer is listing an event. Direct public fetch of `/health`, `/health/ready` and `/offres` was not accessible through this read-only web vantage. This proves one successful homepage request only, not healthy database readiness, full alias availability or ticket sales.
+- Google Drive was checked through integration discovery: its connector is `DISABLED_BY_ADMIN` and `NOT_AVAILABLE` in this workspace. No Google Drive file was read or changed. Continue GitHub notes; the exact Drive blocker requires an administrator to enable the integration and then the owner to connect the intended account.
+- No email sent, no email action taken, no payment/purchase/refund, no password or database reset, no DNS/Coolify/secrets/production mutation, no customer data access, no PR merge or deployment. The previous Gmail draft has not been sent.
+- Next: confirm latest CI for the new PR #133 head; retain it as a draft and do not merge until owner/operator resolves #119/#123 and the release gate is safe. After authorized restore/cutover and stable `/health/ready`, require strict exact-SHA Verify deployment and a completed, owner-authorized first-sale acceptance test.
+
+## Checkpoint de rotation — 2026-12-10 17:41 EST
+
+- Repository selected after the accessible-repository inventory and direct fetch: `takatakca/Alkao.ca`; only this repository was worked on. Current `main`: `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- Production signal: scheduled Live run #179 at 2026-12-11 00:59 EST completed SUCCESS. Its log explicitly reports `/health` 200 with build `720e823b35b15dee5749ec343c0d765a8719e9fd`, `/health/ready` database=up and schema=current, and homepage 200. This is one successful sample, not sustained availability or a strict release workflow. The later public-web vantage loaded the homepage but displayed no organizer events and could not fetch the health/offres paths; do not mislabel those tool fetch failures as confirmed origin HTTP statuses.
+
+- Production is **NOT certified 100% LIVE**. The 10 December 17:20 EST read-only probes were intermittent: `/health` returned 200 and named the current main SHA; `/health/ready` returned 200 (`database=up`, `schema=current`) on some passes and 503 on others; apex and `billets.promohavana.ca` returned 503/upstream timeouts; www aliases redirected or failed; home and `/offres` returned 200 then 503; the latest public Havana catalog request returned 503. Do not treat a single successful probe as sustained availability.
+- Live run #178 was successful at 2026-12-10 09:50 UTC, but `.github/workflows/live.yml` calls `live-watch.ts --expect-build` without `--require-build`; version mismatch is a warning, not strict release attestation. The separate `Verify deployment` workflow is strict; no successful current strict verification for this head was observed.
+- Current open work, none merged in this rotation: #131 restore rehearsal (CI #491 + synthetic restore workflow run #3 SUCCESS; 811/811 tests; synthetic archive only), #132 signed commission/owner exercise (CI #490 SUCCESS; 812/812; synthetic identities only), #127 assigned seating (CI #489 SUCCESS; 818/818), #126 SMTP-only (CI #488 SUCCESS; 810/810), #128 FIFO waitlist re-offer (latest CI #485 SUCCESS). These PRs remain open; tests do not authorize deployment or production changes. #130 and #124 have older base SHAs and are not release evidence.
+- Owner/operator blockers: #119 requires private Coolify `DATABASE_URL`, `/health/container`, deploy-only GitHub secrets and stable service checks; #123/#124/#131 require the approved ALKAO-only source archive and same-backup manifest, actual isolated restore/data reconciliation and controlled PostgreSQL 16 cutover/rollback; #121 requires owner-confirmed signed reconciliation of Havana's 0% commission and TAKATAK membership. SMTP server settings are still Matt's; no real email is allowed. Stripe Connect and the first paid acceptance test also remain owner-gated.
+- Competitor check: Eventbrite's official Dec 1, 2026 product update makes automatic waitlist offers live by ticket type and requested quantity; its Canada organizer page lists 3.7% + CAD $1.79 per paid ticket and 2.9% per order (buyer-paid by default). ALKAO's corresponding #128 waitlist and #127 seating work is still unmerged and not live. Official Quebec OPC requirements effective 12 September 2026 include resale disclosures and prompt notice of cancellations or schedule/venue changes; do not enable resale without a separate compliance review.
+- No production database, Coolify setting, GitHub secret, DNS, Stripe, customer record, payment, purchase, refund, email or SMS was changed. No Drive connector was available in this session. No first sale, paid ticket, email delivery, scan, stable uptime or strict release proof is claimed.
+- Next: Matt/operator completes #119/#123 and supplies an approved backup + manifest for #124/#131; then recheck stable aliases, `/health/ready`, exact SHA via strict Verify deployment. Matt separately authorizes #121 and the SMTP/Stripe/merchant test steps in `docs/PREMIERE_VENTE.md`. Keep all PRs unmerged until reviewed and authorized.
 
 ## Benchmark Eventbrite — 2026-12-09
 

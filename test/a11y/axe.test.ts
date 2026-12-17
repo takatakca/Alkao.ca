@@ -9,6 +9,7 @@ import { call, pub, stopServer, testApp, tokenFor, type TestApp } from "../helpe
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { FakeGateway } from "../helpers/fake-gateway.js";
 import { seedAfterSale, seedPaidOrder, seedTwoTenants, TEST_CREDENTIAL_SECRET, type SeedResult } from "../helpers/seed.js";
+import { transferClaimSecret } from "../../src/delivery/transfer-token.js";
 
 /**
  * Accessibility (Run 17): axe-core (WCAG 2.1 A and AA rules) on every buyer and staff page,
@@ -30,8 +31,12 @@ beforeAll(async () => {
   seed = await seedTwoTenants(db.pool);
   // Run 19: the dispute and outside-refund notices are part of the audited pages.
   await seedAfterSale(db.pool, seed.havana, seed.havana.orderId);
+  await db.pool.query(
+    `UPDATE public.ticketing_brand_settings SET ticket_transfers_enabled = true WHERE client_id = $1 AND brand_id = $2`,
+    [seed.havana.clientId, seed.havana.brandId],
+  );
   // Run 32: in Stripe test mode, so the test-mode banner and badge are audited on every page.
-  app = testApp(db.pool, { paymentGateway: new FakeGateway(), credentialMasterSecret: TEST_CREDENTIAL_SECRET, publicUrl: "https://billets.alkao.test", paymentsMode: "test" });
+  app = testApp(db.pool, { paymentGateway: new FakeGateway(), credentialMasterSecret: TEST_CREDENTIAL_SECRET, publicUrl: "https://billets.alkao.test", paymentsMode: "test", transferApiEnabled: true });
   server = await new Promise<ServerType>((resolve) => {
     const s = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, () => resolve(s));
   });
@@ -74,6 +79,26 @@ async function signedIn(scheme: "light" | "dark", userId: string) {
   return context.newPage();
 }
 
+async function transferInviteLink() {
+  const h = seed.havana;
+  const order = await seedPaidOrder(db.pool, h, `axe-transfer-${randomUUID()}@example.com`, { GENERAL: 1 });
+  const ticketId = order.ticketIds[0]!;
+  const invite = await call(app, "POST", `${pub(h.clientId, h.brandId)}/orders/${order.orderId}/transfers`, {
+    headers: { "x-alkao-order-token": `secret-${order.orderId}` },
+    body: { ticketId, recipientEmail: "axe-recipient@example.com" },
+  });
+  expect(invite.status).toBe(202);
+  const requestId = invite.body.transfer.id as string;
+  const secret = transferClaimSecret(
+    TEST_CREDENTIAL_SECRET,
+    { clientId: h.clientId, brandId: h.brandId },
+    requestId,
+    ticketId,
+    "axe-recipient@example.com",
+  );
+  return `${origin}/billets/transfert#${new URLSearchParams({ c: h.clientId, b: h.brandId, r: requestId, k: secret })}`;
+}
+
 async function freeOrderLink() {
   const h = seed.havana;
   const { rows } = await db.pool.query<{ id: string }>(
@@ -110,6 +135,24 @@ describe.each(["light", "dark"] as const)("accessibility (%s)", (scheme) => {
     await home.evaluate(() => (globalThis as any).document.querySelectorAll(".reveal").forEach((el: any) => el.classList.add("is-visible")));
     await home.waitForTimeout(1100);
     problems.push(...report("ALKAO platform homepage", await audit(home)));
+    await home.keyboard.press("Control+k");
+    const searchDialog = home.getByRole("dialog", { name: "Rechercher" });
+    await searchDialog.waitFor();
+    problems.push(...report("ALKAO search palette open", await audit(home)));
+    await home.keyboard.press("Escape");
+    await searchDialog.waitFor({ state: "hidden" });
+    await home.locator(".grid .card").getByRole("button", { name: "Aperçu" }).first().click();
+    const preview = home.locator("#dlg-preview");
+    await expect.poll(() => preview.evaluate((d: any) => d.open)).toBe(true);
+    const follow = preview.getByRole("button", { name: /^Suivre / }).first();
+    if (await follow.count()) {
+      await follow.click();
+      const followDialog = home.locator("#dlg-follow");
+      await expect.poll(() => followDialog.evaluate((d: any) => d.open)).toBe(true);
+      problems.push(...report("ALKAO follow organizer dialog open", await audit(home)));
+      await home.keyboard.press("Escape");
+    }
+    await home.keyboard.press("Escape");
     // Run 67: the agenda view and the accessibility statement.
     await home.goto(`${origin}/?vue=agenda`);
     await home.evaluate(() => (globalThis as any).document.querySelectorAll(".reveal").forEach((el: any) => el.classList.add("is-visible")));
@@ -185,6 +228,11 @@ describe.each(["light", "dark"] as const)("accessibility (%s)", (scheme) => {
     await tickets.goto(url);
     await tickets.getByRole("img", { name: /^Code QR du billet / }).waitFor();
     problems.push(...report("tickets", await audit(tickets)));
+
+    const transfer = await pageFor(scheme);
+    await transfer.goto(await transferInviteLink());
+    await transfer.getByRole("button", { name: "Confirmer et recevoir mon billet" }).waitFor();
+    problems.push(...report("ticket transfer invitation", await audit(transfer)));
 
     // Run 35: the door-sale shop and the tickets page with its "next sale" button.
     await shop.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}?porte=1`);
@@ -301,4 +349,93 @@ async function seedCustomers(clientId: string, brandId: string): Promise<string>
     }
   }
   return first;
+}
+
+
+/**
+ * Mobile accessibility smoke: exercise real responsive Chromium layout (not a resized desktop
+ * window), in both colour schemes. All orders/auth come from the existing isolated test fixture.
+ * The scanner UI is audited here; physical camera, offline gates and real payments require field QA.
+ */
+for (const { scheme, width, height } of [
+  { scheme: "light", width: 390, height: 844 },
+  { scheme: "dark", width: 375, height: 812 },
+] as const) {
+  it(`mobile accessibility smoke (${scheme}, ${width}x${height}): buyer journey and staff scanner`, async () => {
+    const h = seed.havana;
+    const prefix = `/c/${h.clientId}/b/${h.brandId}`;
+    const options = { locale: "fr-CA", colorScheme: scheme, viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+    const problems: string[] = [];
+    const buyer = await browser.newContext(options);
+    try {
+      const page = await buyer.newPage();
+      const check = async (current: Page, name: string) => {
+        const geometry = await current.evaluate(() => {
+          const doc = (globalThis as any).document;
+          return { viewport: doc.documentElement.clientWidth, content: doc.documentElement.scrollWidth };
+        });
+        if (geometry.viewport !== width || geometry.content > width + 1) {
+          problems.push(`${name}: viewport ${geometry.viewport}px, document ${geometry.content}px, expected ${width}px (no page-level horizontal scrolling)`);
+        }
+        problems.push(...report(name, await audit(current)));
+      };
+      const { url } = await freeOrderLink();
+      await page.goto(`${origin}/`);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await page.evaluate(() => (globalThis as any).document.querySelectorAll(".reveal").forEach((el: any) => el.classList.add("is-visible")));
+      await page.waitForTimeout(1100);
+      await check(page, "mobile home");
+
+      await page.goto(`${origin}/acheter/${h.clientId}/${h.brandId}`);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await check(page, "mobile event list");
+
+      await page.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}`);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await check(page, "mobile event");
+      await page.locator("button.cal-day.on:not([disabled])").first().click();
+      if (!(await page.locator('.slot[aria-pressed="true"]').count())) await page.locator(".slot:not([disabled])").first().click();
+      const toddler = h.types.find((t) => t.code === "TODDLER")!;
+      await page.getByRole("button", { name: `Ajouter ${toddler.name}`, exact: true }).click();
+      await page.getByRole("cell", { name: "Total" }).waitFor();
+      await check(page, "mobile quote");
+      await page.getByRole("button", { name: "Continuer" }).click();
+      await page.getByLabel("Nom complet").waitFor();
+      await check(page, "mobile checkout form");
+
+      await page.goto(url);
+      await page.getByRole("img", { name: /^Code QR du billet / }).waitFor();
+      await check(page, "mobile issued ticket");
+      await page.getByRole("button", { name: "Plein écran pour l'entrée" }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await check(page, "mobile gate view");
+
+      await page.goto(`${origin}/ops`);
+      await page.getByRole("button", { name: "Se connecter" }).waitFor();
+      await check(page, "mobile staff sign-in");
+
+      const staff = await browser.newContext(options);
+      try {
+        const token = await tokenFor(seed.users.havanaOwner, { expiresIn: "30m" });
+        await staff.addInitScript((t) => {
+          sessionStorage.setItem("alkao.ops.session", JSON.stringify({ accessToken: t, refreshToken: null, expiresAt: Date.now() + 1_800_000, email: "ops@example.com" }));
+        }, token);
+        const ops = await staff.newPage();
+        await ops.goto(`${origin}/ops#/`);
+        await ops.getByRole("heading", { name: "Choisir un espace" }).waitFor();
+        await check(ops, "mobile staff workspaces");
+        await ops.goto(`${origin}/ops#${prefix}/dashboard`);
+        await ops.getByRole("region", { name: "Indicateurs clés" }).waitFor();
+        await check(ops, "mobile dashboard");
+        await ops.goto(`${origin}/ops#${prefix}/scanner`);
+        await ops.getByRole("heading", { name: "Scanner" }).waitFor();
+        await check(ops, "mobile scanner");
+      } finally {
+        await staff.close();
+      }
+      expect(problems).toEqual([]);
+    } finally {
+      await buyer.close();
+    }
+  }, 90_000);
 }

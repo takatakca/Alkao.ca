@@ -25,6 +25,12 @@ const promoCode = z.string().trim().min(1).max(40).optional();
 
 export const QuoteRequest = z.object({ items: CartItems, promoCode });
 
+/** Run 116: a bounded page of published public events; the legacy list remains exhaustive. */
+export const PublicEventsPageQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(24),
+  cursor: z.string().min(1).max(512).regex(/^[A-Za-z0-9_-]+$/).optional(),
+});
+
 export const CreateHoldRequest = z.object({
   sessionId: id,
   items: CartItems,
@@ -322,6 +328,14 @@ export const ManualAdmitRequest = z.object({
   deviceId: deviceId.nullish(),
 });
 
+/** Group admission is explicitly scoped to one order reference and one gate session. */
+export const ManualAdmitGroupRequest = z.object({
+  sessionId: z.uuid(),
+  reference: z.string().trim().min(4).max(20),
+  ticketIds: z.array(z.uuid()).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "ticketIds must be unique"),
+  deviceId: deviceId.nullish(),
+});
+
 export const ScanBatchRequest = z.object({
   sessionId: z.uuid(),
   deviceId,
@@ -606,6 +620,8 @@ export const NewsletterSignup = z.object({
   language: z.enum(["fr", "en"]).default("fr"),
   /** Where it came from, e.g. the storefront's short name. */
   source: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,59}$/).nullish(),
+  /** The source form's explicit opt-in; absent/false is acknowledged but never queued. */
+  consent: z.boolean().optional(),
 });
 /** Run 71: the waitlist of a sold-out session. */
 export const WaitlistJoin = z.object({

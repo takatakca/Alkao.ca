@@ -590,6 +590,7 @@ export interface NewsletterConfirmEmailData {
   /** The welcome offer, e.g. "5 % sur vos billets". */
   rewardText: string | null;
   link: string;
+  cancelLink: string;
   senderAddress: string | null;
   contact: string | null;
 }
@@ -602,6 +603,7 @@ const SIGNUP = {
     intro: (brand: string, reward: string | null) => `Un clic pour recevoir les nouvelles et les promotions de ${brand}${reward ? `, et votre cadeau de bienvenue : ${reward}` : ""}.`,
     button: "Confirmer mon inscription",
     ignore: "Vous n'avez rien demandé ? Ignorez ce courriel : sans votre clic, vous ne recevrez rien.",
+    cancel: "Annuler l’inscription ou me désabonner",
   },
   en: {
     subject: (brand: string) => `Confirm your sign-up — ${brand}`,
@@ -610,6 +612,7 @@ const SIGNUP = {
     intro: (brand: string, reward: string | null) => `One click to get ${brand}'s news and offers${reward ? `, and your welcome gift: ${reward}` : ""}.`,
     button: "Confirm my sign-up",
     ignore: "Did not ask for this? Ignore this e-mail: without your click, you will receive nothing.",
+    cancel: "Cancel this sign-up or unsubscribe",
   },
 };
 
@@ -618,11 +621,12 @@ export function newsletterConfirmEmail(d: NewsletterConfirmEmailData): Content {
   const hello = t.hello(d.firstName);
   const intro = t.intro(d.brandName, d.rewardText);
   const footer = [d.brandName, d.senderAddress, d.contact].filter(Boolean).join(" · ");
-  const text = [hello, "", intro, "", `${t.button} : ${d.link}`, "", t.ignore, "", footer].join("\n");
+  const text = [hello, "", intro, "", `${t.button} : ${d.link}`, "", t.ignore, "", `${t.cancel} : ${d.cancelLink}`, "", footer].join("\n");
   const html = layout(d.language, d.brandName, t.title, [
     paragraph(`${esc(hello)}<br>${esc(intro)}`),
     button(d.link, t.button, d.look),
     note(esc(t.ignore)),
+    note(`<a href="${esc(d.cancelLink)}" style="color:#57534e">${esc(t.cancel)}</a>`),
     note(esc(footer), true),
   ], d.look);
   return { fromName: d.brandName, subject: t.subject(d.brandName), text, html };

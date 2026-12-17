@@ -63,7 +63,18 @@ describe("ALKAO Operations app", () => {
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toContain("script-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
-    expect(await (await fetch(`${origin}/ops/config.json`)).json()).toEqual({ supabaseUrl: null, supabaseAnonKey: null, embedOrigins: [] });
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await res.text()).toContain('<meta name="robots" content="noindex, nofollow" />');
+    const config = await fetch(`${origin}/ops/config.json`);
+    expect(config.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await config.json()).toEqual({ supabaseUrl: null, supabaseAnonKey: null, embedOrigins: [] });
+    const asset = await fetch(`${origin}/ops/app.js`);
+    const etag = asset.headers.get("etag");
+    expect(asset.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+    const fresh = await fetch(`${origin}/ops/app.js`, { headers: { "if-none-match": etag! } });
+    expect(fresh.status).toBe(304);
+    expect(fresh.headers.get("etag")).toBe(etag);
   });
 
   it("asks for credentials when signed out", async () => {
@@ -325,6 +336,60 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("status").getByText("Options déjà remises à une entrée précédente").waitFor();
   });
 
+  it("checks in a selected part or the whole remaining group only after confirmation", async () => {
+    const t = seed.havana;
+    const { rows } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '20 minutes', 20, 'on_sale') RETURNING id`,
+      [t.clientId, t.brandId, t.eventId],
+    );
+    const sessionId = rows[0]!.id;
+    const order = await seedPaidOrder(db.pool, { ...t, sessionId }, "groupe-ui@example.com", { GENERAL: 3 });
+    const { rows: refs } = await db.pool.query<{ reference: string }>(
+      `SELECT reference FROM public.ticketing_orders WHERE id = $1`, [order.orderId],
+    );
+
+    const page = await signedIn(seed.users.havanaStaff);
+    await page.goto(`${origin}/ops#${brandPath()}/scanner`);
+    await page.getByLabel("Événement").selectOption({ label: "Havana Resort — Événements 2026-2027" });
+    await page.locator(`option[value="${sessionId}"]`).waitFor({ state: "attached" });
+    await page.getByLabel("Séance").selectOption(sessionId);
+    await page.getByLabel("Sans code QR : référence de la commande").fill(refs[0]!.reference.toLowerCase());
+    await page.getByRole("button", { name: "Chercher" }).click();
+
+    const found = page.getByLabel("Commande trouvée");
+    await found.getByText(refs[0]!.reference).waitFor();
+    expect(await found.textContent()).not.toContain("groupe-ui@example.com");
+    expect(await found.getByRole("checkbox").count()).toBe(3);
+    expect(await found.getByRole("button", { name: "Admission groupée : tout le groupe restant (3)" }).isVisible()).toBe(true);
+
+    await found.getByRole("checkbox").first().check();
+    const firstDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    }));
+    await found.getByRole("button", { name: "Admission groupée : sélection (1)" }).click();
+    expect(await firstDialog).toContain("1 billet");
+    await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("1 admis · 0 déjà entré · 0 refusé").waitFor();
+    await expect.poll(() => found.getByRole("checkbox").count()).toBe(2);
+
+    const restDialog = new Promise<string>((resolve) => page.once("dialog", async (dialog) => {
+      const message = dialog.message();
+      await dialog.accept();
+      resolve(message);
+    }));
+    await found.getByRole("button", { name: "Admission groupée : tout le groupe restant (2)" }).click();
+    expect(await restDialog).toContain("2 billets");
+    await page.getByRole("status", { name: "Résultat admission groupée" }).getByText("2 admis · 0 déjà entré · 0 refusé").waitFor();
+    await expect.poll(async () => (await db.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.ticketing_scans
+       WHERE session_id = $1 AND result = 'admitted' AND ticket_id = ANY($2::uuid[])`,
+      [sessionId, order.ticketIds],
+    )).rows[0]?.n ?? 0).toBe(3);
+    await expect.poll(() => found.getByRole("checkbox").count()).toBe(0);
+  });
+
   it("finds an order by its reference or the buyer's email", async () => {
     const { rows } = await db.pool.query<{ reference: string; email: string }>(
       `SELECT o.reference, b.email FROM public.ticketing_orders o JOIN public.ticketing_buyers b ON b.id = o.buyer_id WHERE o.id = $1`,
@@ -361,6 +426,7 @@ describe("ALKAO Operations app", () => {
     };
     const first = await buyOne();
     const second = await buyOne();
+    const third = await buyOne();
 
     const page = await signedIn(seed.users.havanaStaff);
     await page.goto(`${origin}/ops#${brandPath()}/scanner`);
@@ -370,6 +436,25 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("button", { name: "Préparer le mode hors ligne" }).click();
     await page.getByText("0 en attente de synchronisation").waitFor();
 
+    // Connected idle gate: a revocation must refresh the snapshot even with no queued scans.
+    const localKey = `alkao.ops.offline.${sessionId}`;
+    const revisionBefore = await page.evaluate((key) => {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      return saved?.manifest?.scannerRevision;
+    }, localKey);
+    await db.pool.query(
+      `UPDATE public.ticketing_tickets SET status = 'void', void_reason = 'admin', voided_at = now() WHERE id = $1`,
+      [third.id],
+    );
+    await expect.poll(async () => page.evaluate((key) => {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      return saved?.manifest?.scannerRevision;
+    }, localKey), { timeout: 25_000 }).not.toBe(revisionBefore);
+    await expect.poll(async () => page.evaluate((arg: { key: string; qrId: string }) => {
+      const saved = JSON.parse(localStorage.getItem(arg.key) ?? "null");
+      return saved?.manifest?.revoked?.some((entry: { qrId: string }) => entry.qrId === arg.qrId) ?? false;
+    }, { key: localKey, qrId: third.credential.split(".")[2]! }), { timeout: 5_000 }).toBe(true);
+
     await page.context().setOffline(true);
     const input = page.getByLabel("Code du billet (lecteur ou saisie)");
     const scan = async (code: string, expected: string) => {
@@ -377,6 +462,8 @@ describe("ALKAO Operations app", () => {
       await input.press("Enter");
       await page.getByRole("status").getByText(expected).waitFor();
     };
+    await scan(third.credential, "BILLET ANNULÉ");
+    await page.getByText("0 en attente de synchronisation").waitFor();
     await scan(first.credential, "ENTRÉE ACCEPTÉE");
     expect(await page.getByText("Vérifié sur l'appareil (hors ligne)").isVisible()).toBe(true);
     await scan(first.credential, "DÉJÀ ENTRÉ");
@@ -398,6 +485,10 @@ describe("ALKAO Operations app", () => {
     await page.getByRole("button", { name: "Synchroniser maintenant" }).click();
     await page.getByText("0 en attente de synchronisation").waitFor();
     await page.getByText("1 admission(s) hors ligne contestée(s) — vérifier les écarts avec le serveur").waitFor();
+    const serverIncidents = page.getByRole("region", { name: "Écarts serveur des scans hors ligne" });
+    await serverIncidents.waitFor();
+    await serverIncidents.getByText("already_admitted", { exact: false }).waitFor();
+    expect(await serverIncidents.textContent()).toContain("ops-");
     const results = (await logged()).map((r: { result: string }) => r.result);
     expect(results.filter((r: string) => r === "admitted")).toHaveLength(2);
     expect(results).toContain("already_admitted");

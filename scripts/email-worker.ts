@@ -18,6 +18,7 @@ const env = SmtpEnvSchema.extend(
   },
 ).parse(process.env);
 
+const config = loadConfig();
 const db = createPool(env.DATABASE_URL, 2);
 const stop = startEmailWorker(
   db,
@@ -28,13 +29,14 @@ const stop = startEmailWorker(
     maxAgeHours: env.ALKAO_EMAIL_MAX_AGE_HOURS,
     campaignEmailsPerHour: env.ALKAO_CAMPAIGN_EMAILS_PER_HOUR,
     // The API and this worker must both opt in; default-off in loadConfig.
-    transferInvitesEnabled: loadConfig().transferApiEnabled,
+    transferInvitesEnabled: config.transferApiEnabled,
+    newsletterConfirmationsEnabled: config.newsletterConfirmationsEnabled,
   },
   env.ALKAO_EMAIL_INTERVAL_SECONDS * 1000,
 );
 console.log(`alkao email worker running every ${env.ALKAO_EMAIL_INTERVAL_SECONDS}s`);
 // Run 46: campaign texts too, when Twilio is configured.
-const twilio = loadConfig().twilio;
+const twilio = config.twilio;
 let smsBusy = false;
 const smsTimer = twilio
   ? setInterval(() => {

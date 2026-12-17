@@ -1,5 +1,6 @@
 import type { TicketTypeRule } from "../domain/catalog.js";
 import { DomainError } from "../domain/errors.js";
+import { isUuid } from "../domain/ids.js";
 import { isTaxRegion, type TaxRegion } from "../domain/tax.js";
 import type { TenantScope } from "./commerce.js";
 import { mapDbErrors } from "./errors.js";
@@ -382,6 +383,84 @@ export const listPublicEvents = (q: Queryable, s: TenantScope) =>
      ORDER BY e.title`,
     [s.clientId, s.brandId],
   );
+
+/** Run 116: an opaque, tenant-bound keyset cursor for the public event catalogue. */
+export interface PublicEventsPageCursor {
+  title: string;
+  id: string;
+}
+
+export function decodePublicEventsPageCursor(value: string, scope: TenantScope): PublicEventsPageCursor | null {
+  if (!/^[A-Za-z0-9_-]{1,512}$/.test(value)) return null;
+  try {
+    const bytes = Buffer.from(value, "base64url");
+    if (bytes.toString("base64url") !== value) return null;
+    const parsed: unknown = JSON.parse(bytes.toString("utf8"));
+    if (!parsed || typeof parsed !== "object") return null;
+    const cursor = parsed as Record<string, unknown>;
+    if (cursor.v !== 1 || cursor.clientId !== scope.clientId || cursor.brandId !== scope.brandId) return null;
+    if (typeof cursor.title !== "string" || cursor.title.length < 1 || cursor.title.length > 200 || cursor.title.includes("\u0000") || !isUuid(cursor.id)) return null;
+    return { title: cursor.title, id: cursor.id.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+function encodePublicEventsPageCursor(scope: TenantScope, event: { title: string; id: string }): string {
+  return Buffer.from(JSON.stringify({
+    v: 1,
+    clientId: scope.clientId,
+    brandId: scope.brandId,
+    title: event.title,
+    id: event.id,
+  })).toString("base64url");
+}
+
+/**
+ * A page of published events. The existing listPublicEvents remains exhaustive for older
+ * clients and for SEO, venue directories and calendars. Keyset order is binary title + UUID,
+ * so equal titles are stable and no offset scan is required.
+ */
+export async function listPublicEventsPage(
+  q: Queryable,
+  s: TenantScope,
+  limit: number,
+  cursor: PublicEventsPageCursor | null,
+): Promise<{ events: Row[]; hasMore: boolean; nextCursor: string | null }> {
+  const select = `SELECT e.id, e.venue_id, e.slug, e.title, e.description, e.sales_open_at, e.sales_close_at, e.image_url,
+                         e.category, e.min_age, e.doors_open_minutes, e.language, e.accessibility, e.voucher,
+                         v.name AS venue_name, v.address_line1 AS venue_address, v.city AS venue_city, v.timezone AS venue_timezone
+                  FROM public.ticketing_events e
+                  JOIN public.ticketing_venues v ON v.id = e.venue_id AND v.client_id = e.client_id AND v.brand_id = e.brand_id
+                  WHERE e.client_id = $1 AND e.brand_id = $2 AND e.status = 'published'`;
+  // Keep the first-page and continuation plans separate so PostgreSQL can use the partial
+  // tenant/title index without an OR against a nullable cursor parameter.
+  const { rows } = cursor
+    ? await q.query<Row>(
+        `${select}
+         AND (e.title COLLATE "C", e.id) > ($3::text COLLATE "C", $4::uuid)
+         ORDER BY e.title COLLATE "C", e.id
+         LIMIT $5`,
+        [s.clientId, s.brandId, cursor.title, cursor.id, limit + 1],
+      )
+    : await q.query<Row>(
+        `${select}
+         ORDER BY e.title COLLATE "C", e.id
+         LIMIT $3`,
+        [s.clientId, s.brandId, limit + 1],
+      );
+  const hasMore = rows.length > limit;
+  const pageRows = rows.slice(0, limit);
+  const events = pageRows.map(toApi);
+  const last = pageRows[pageRows.length - 1];
+  return {
+    events,
+    hasMore,
+    nextCursor: hasMore && last
+      ? encodePublicEventsPageCursor(s, { title: String(last.title), id: String(last.id) })
+      : null,
+  };
+}
 
 /**
  * Run 64: for each event of the Brand with an active admission, the lowest paid admission
