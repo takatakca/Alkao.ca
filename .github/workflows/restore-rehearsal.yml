@@ -4,45 +4,66 @@ on:
     paths:
       - scripts/verify-postgres-restore.sh
       - scripts/postgres-restore-manifest.sql
+      - scripts/migrate.ts
+      - src/db/migrate.ts
+      - supabase/bootstrap/plain_postgres.sql
+      - supabase/migrations/**
       - .github/workflows/restore-rehearsal.yml
 permissions:
   contents: read
 jobs:
   restore:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Rehearse synthetic archive and reject foreign table
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build and restore the complete ALKAO schema in disposable PostgreSQL
         shell: bash
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
         run: |
           set -euo pipefail
           docker pull postgres:16
-          docker run --network none --name alkao-fixture -e POSTGRES_HOST_AUTH_METHOD=trust -d postgres:16
-          trap 'docker rm -f alkao-fixture >/dev/null 2>&1 || true' EXIT
+          docker run --name alkao-source -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -d postgres:16
+          trap 'docker rm -f alkao-source >/dev/null 2>&1 || true' EXIT
           for i in {1..60}; do
-            if docker exec alkao-fixture pg_isready -U postgres; then break; fi
+            if docker exec alkao-source pg_isready -U postgres; then break; fi
             sleep 1
           done
-          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA alkao_meta; CREATE TABLE alkao_meta.schema_migrations (name text); CREATE TABLE public.ticketing_fixture (id int primary key); ALTER TABLE public.ticketing_fixture ENABLE ROW LEVEL SECURITY;'
-          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c "INSERT INTO alkao_meta.schema_migrations VALUES ('migration-a'); INSERT INTO public.ticketing_fixture VALUES (1);"
-          docker exec -i alkao-fixture psql -U postgres -XqAt -v ON_ERROR_STOP=1 < scripts/postgres-restore-manifest.sql > /tmp/alkao-source.manifest
-          docker exec alkao-fixture pg_dump -U postgres -Fc postgres > /tmp/alkao-fixture.dump
-          bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump
-          bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump /tmp/alkao-source.manifest
-          reject_mismatch() {
-            docker exec -i alkao-fixture psql -U postgres -XqAt -v ON_ERROR_STOP=1 < scripts/postgres-restore-manifest.sql > /tmp/alkao-changed.manifest
-            if bash scripts/verify-postgres-restore.sh /tmp/alkao-fixture.dump /tmp/alkao-changed.manifest > /tmp/alkao-restore.log 2>&1; then
-              echo 'Unexpected manifest match' >&2
-              exit 1
-            fi
-            grep -F 'differ from the approved source manifest' /tmp/alkao-restore.log
-          }
-          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE alkao_meta.schema_migrations SET name = 'migration-b';"
-          reject_mismatch
-          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c "UPDATE alkao_meta.schema_migrations SET name = 'migration-a'; INSERT INTO public.ticketing_fixture VALUES (2);"
-          reject_mismatch
-          docker exec alkao-fixture psql -U postgres -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.foreign_fixture (id int);'
-          docker exec alkao-fixture pg_dump -U postgres -Fc postgres > /tmp/alkao-foreign.dump
+          docker exec alkao-source pg_isready -U postgres
+          npm run db:migrate
+          docker exec -i alkao-source psql -U postgres -XqAt -v ON_ERROR_STOP=1 < scripts/postgres-restore-manifest.sql > /tmp/alkao-source.manifest
+          docker exec alkao-source pg_dump -U postgres -Fc postgres > /tmp/alkao-source.dump
+
+          # Positive restore: all shipped migrations, ticketing tables, RLS and constraints.
+          bash scripts/verify-postgres-restore.sh /tmp/alkao-source.dump /tmp/alkao-source.manifest
+
+          # Negative manifest check: one extra synthetic migration row must be rejected.
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "INSERT INTO alkao_meta.schema_migrations(name) VALUES ('synthetic-mismatch');"
+          docker exec -i alkao-source psql -U postgres -XqAt -v ON_ERROR_STOP=1 < scripts/postgres-restore-manifest.sql > /tmp/alkao-changed.manifest
+          if bash scripts/verify-postgres-restore.sh /tmp/alkao-source.dump /tmp/alkao-changed.manifest > /tmp/alkao-restore.log 2>&1; then
+            echo 'Unexpected manifest match' >&2
+            exit 1
+          fi
+          grep -F 'differ from the approved source manifest' /tmp/alkao-restore.log
+
+          # Negative constraint check: only the one migration-documented legacy exception is allowed.
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER TABLE public.ticketing_access_tokens ADD CONSTRAINT synthetic_unvalidated_ck CHECK (token_hash IS NOT NULL) NOT VALID;"
+          docker exec alkao-source pg_dump -U postgres -Fc postgres > /tmp/alkao-unvalidated.dump
+          if bash scripts/verify-postgres-restore.sh /tmp/alkao-unvalidated.dump > /tmp/alkao-unvalidated.log 2>&1; then
+            echo 'Unexpected unvalidated constraint accepted' >&2
+            exit 1
+          fi
+          grep -F 'Unexpected unvalidated ALKAO constraint' /tmp/alkao-unvalidated.log
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER TABLE public.ticketing_access_tokens DROP CONSTRAINT synthetic_unvalidated_ck;"
+
+          # Negative allowlist check: an unrelated public table must be rejected.
+          docker exec alkao-source psql -U postgres -v ON_ERROR_STOP=1 -c "DELETE FROM alkao_meta.schema_migrations WHERE name = 'synthetic-mismatch'; CREATE TABLE public.foreign_fixture (id int);"
+          docker exec alkao-source pg_dump -U postgres -Fc postgres > /tmp/alkao-foreign.dump
           if bash scripts/verify-postgres-restore.sh /tmp/alkao-foreign.dump; then
             echo 'Unexpected foreign table accepted' >&2
             exit 1

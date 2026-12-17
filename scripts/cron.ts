@@ -36,6 +36,8 @@ try {
         }
       : null,
     sms: config.twilio ? { sender: new TwilioSmsSender(config.twilio.accountSid, config.twilio.authToken, config.twilio.sender) } : null,
+    // Reserved FIFO offers remain owner-gated and OFF unless explicitly enabled after SMTP approval.
+    waitlistOffersEnabled: config.waitlistOffersEnabled,
     payments: config.stripe
       ? new PaymentsService({
           db,

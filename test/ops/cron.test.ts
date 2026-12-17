@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
 import { runBackgroundOnce } from "../../src/ops/cron.js";
+import { loadConfig } from "../../src/config.js";
 import { PaymentsService } from "../../src/payments/service.js";
 import { call, pub, testApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
@@ -64,6 +65,24 @@ describe("background pass for cron", () => {
     expect(sender.sent.length).toBeGreaterThan(0);
     expect(r.cancellationJobs).toBe(0);
     expect(await pendingEmails()).toBe(0);
+  });
+
+  it("keeps reserved FIFO offers off by default and requires owner opt-in plus SMTP", async () => {
+    const dbUrl = "postgres://localhost/alkao_test";
+    expect(loadConfig({ DATABASE_URL: dbUrl }).waitlistOffersEnabled).toBe(false);
+    expect(loadConfig({ DATABASE_URL: dbUrl, ALKAO_WAITLIST_OFFERS_ENABLED: "true" }).waitlistOffersEnabled).toBe(true);
+
+    const sender = new Outbox();
+    const email = { sender, publicUrl: "https://billets.alkao.test", credentialMasterSecret: TEST_CREDENTIAL_SECRET };
+    const off = await runBackgroundOnce(db.pool, { email, payments: null }, soon());
+    expect(off.waitlistOffers).toBeNull();
+
+    // A flag without a complete SMTP-backed email dependency cannot dispatch anything.
+    const noSmtp = await runBackgroundOnce(db.pool, { email: null, payments: null, waitlistOffersEnabled: true }, later());
+    expect(noSmtp.waitlistOffers).toBeNull();
+
+    const on = await runBackgroundOnce(db.pool, { email, payments: null, waitlistOffersEnabled: true }, soon());
+    expect(on.waitlistOffers).toMatchObject({ offered: 0, expired: 0, retried: 0, failed: 0, purged: 0 });
   });
 
   it("keeps newsletter confirmations off unless the dedicated flag is enabled", async () => {

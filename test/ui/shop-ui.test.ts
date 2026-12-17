@@ -157,7 +157,7 @@ describe("hosted ticket shop", () => {
     const sent: EmailMessage[] = [];
     const sender = { send: async (message: EmailMessage) => { sent.push(message); return "fake-smtp-id"; } };
     await db.pool.query("UPDATE public.ticketing_sessions SET capacity = 1 WHERE id = $1", [sessionId]);
-    expect(await offerWaitlists(db.pool, { sender, publicUrl: PUBLIC_URL, enabled: true }, new Date())).toMatchObject({ offered: 1 });
+    expect(await offerWaitlists(db.pool, { sender, publicUrl: PUBLIC_URL, enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET }, new Date())).toMatchObject({ offered: 1 });
     const offerLine = sent[0]!.text.split("\n").map((line) => line.trim()).find((line) => line.startsWith("Terminer ma réservation: "));
     const offerUrl = offerLine?.slice("Terminer ma réservation: ".length);
     expect(offerUrl).toContain("waitlistOffer=");
