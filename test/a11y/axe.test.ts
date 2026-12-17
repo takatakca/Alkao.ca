@@ -350,3 +350,92 @@ async function seedCustomers(clientId: string, brandId: string): Promise<string>
   }
   return first;
 }
+
+
+/**
+ * Mobile accessibility smoke: exercise real responsive Chromium layout (not a resized desktop
+ * window), in both colour schemes. All orders/auth come from the existing isolated test fixture.
+ * The scanner UI is audited here; physical camera, offline gates and real payments require field QA.
+ */
+for (const { scheme, width, height } of [
+  { scheme: "light", width: 390, height: 844 },
+  { scheme: "dark", width: 375, height: 812 },
+] as const) {
+  it(`mobile accessibility smoke (${scheme}, ${width}x${height}): buyer journey and staff scanner`, async () => {
+    const h = seed.havana;
+    const prefix = `/c/${h.clientId}/b/${h.brandId}`;
+    const options = { locale: "fr-CA", colorScheme: scheme, viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+    const problems: string[] = [];
+    const buyer = await browser.newContext(options);
+    try {
+      const page = await buyer.newPage();
+      const check = async (current: Page, name: string) => {
+        const geometry = await current.evaluate(() => {
+          const doc = (globalThis as any).document;
+          return { viewport: doc.documentElement.clientWidth, content: doc.documentElement.scrollWidth };
+        });
+        if (geometry.viewport !== width || geometry.content > width + 1) {
+          problems.push(`${name}: viewport ${geometry.viewport}px, document ${geometry.content}px, expected ${width}px (no page-level horizontal scrolling)`);
+        }
+        problems.push(...report(name, await audit(current)));
+      };
+      const { url } = await freeOrderLink();
+      await page.goto(`${origin}/`);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await page.evaluate(() => (globalThis as any).document.querySelectorAll(".reveal").forEach((el: any) => el.classList.add("is-visible")));
+      await page.waitForTimeout(1100);
+      await check(page, "mobile home");
+
+      await page.goto(`${origin}/acheter/${h.clientId}/${h.brandId}`);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await check(page, "mobile event list");
+
+      await page.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}`);
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await check(page, "mobile event");
+      await page.locator("button.cal-day.on:not([disabled])").first().click();
+      if (!(await page.locator('.slot[aria-pressed="true"]').count())) await page.locator(".slot:not([disabled])").first().click();
+      const toddler = h.types.find((t) => t.code === "TODDLER")!;
+      await page.getByRole("button", { name: `Ajouter ${toddler.name}`, exact: true }).click();
+      await page.getByRole("cell", { name: "Total" }).waitFor();
+      await check(page, "mobile quote");
+      await page.getByRole("button", { name: "Continuer" }).click();
+      await page.getByLabel("Nom complet").waitFor();
+      await check(page, "mobile checkout form");
+
+      await page.goto(url);
+      await page.getByRole("img", { name: /^Code QR du billet / }).waitFor();
+      await check(page, "mobile issued ticket");
+      await page.getByRole("button", { name: "Plein écran pour l'entrée" }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await check(page, "mobile gate view");
+
+      await page.goto(`${origin}/ops`);
+      await page.getByRole("button", { name: "Se connecter" }).waitFor();
+      await check(page, "mobile staff sign-in");
+
+      const staff = await browser.newContext(options);
+      try {
+        const token = await tokenFor(seed.users.havanaOwner, { expiresIn: "30m" });
+        await staff.addInitScript((t) => {
+          sessionStorage.setItem("alkao.ops.session", JSON.stringify({ accessToken: t, refreshToken: null, expiresAt: Date.now() + 1_800_000, email: "ops@example.com" }));
+        }, token);
+        const ops = await staff.newPage();
+        await ops.goto(`${origin}/ops#/`);
+        await ops.getByRole("heading", { name: "Choisir un espace" }).waitFor();
+        await check(ops, "mobile staff workspaces");
+        await ops.goto(`${origin}/ops#${prefix}/dashboard`);
+        await ops.getByRole("region", { name: "Indicateurs clés" }).waitFor();
+        await check(ops, "mobile dashboard");
+        await ops.goto(`${origin}/ops#${prefix}/scanner`);
+        await ops.getByRole("heading", { name: "Scanner" }).waitFor();
+        await check(ops, "mobile scanner");
+      } finally {
+        await staff.close();
+      }
+      expect(problems).toEqual([]);
+    } finally {
+      await buyer.close();
+    }
+  }, 90_000);
+}

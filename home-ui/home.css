@@ -495,8 +495,10 @@ dialog .follow-done:focus{outline:3px solid var(--cyan);outline-offset:3px}
   .eyebrow{font-size:.66rem;letter-spacing:.14em}
   .search-bar .field{grid-column:auto}
   .slide-card{padding:18px}
-  .trust{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:24px}
-  .trust li{flex:none}
+  /* Keep every trust item visible and readable on small screens without a hidden horizontal scroller. */
+  .trust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-content:stretch;gap:12px 16px}
+  .trust li{min-width:0;align-items:flex-start}
+  .trust li span{min-width:0;overflow-wrap:anywhere}
   .features,.checks{grid-template-columns:1fr}
   .cats{gap:12px}
   .cat-name{font-size:1.02rem;left:14px;bottom:14px}
