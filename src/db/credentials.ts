@@ -150,6 +150,20 @@ export async function getGateSession(q: Queryable, s: TenantScope, sessionId: st
   return r ? { id: r.id, eventId: r.event_id, startsAt: r.starts_at, endsAt: r.ends_at, opensAt: r.opens_at, closesAt: r.closes_at } : null;
 }
 
+/** The opaque, tenant-scoped version for every input represented in a session manifest. */
+export async function scannerRevision(q: Queryable, s: TenantScope, sessionId: string): Promise<string | null> {
+  const { rows } = await q.query<{ revision: string }>(
+    `SELECT r.revision::text AS revision
+       FROM public.ticketing_scanner_revisions r
+       JOIN public.ticketing_sessions se ON se.id = r.session_id
+      WHERE r.session_id = $1
+        AND r.client_id = $2 AND r.brand_id = $3
+        AND se.client_id = $2 AND se.brand_id = $3`,
+    [sessionId, s.clientId, s.brandId],
+  );
+  return rows[0]?.revision ?? null;
+}
+
 export async function sessionCredentials(q: Queryable, s: TenantScope, sessionId: string) {
   // A credential's ticket is always in the credential's session (composite key): saying so
   // in the join lets the manifest read only this session's tickets (Run 18). Run 98: then the

@@ -616,7 +616,7 @@ export function clientWords(t: Words) {
     recent: t.recentTitle, addDate: t.addDateToCalendar("{d}"), directionsTo: t.directionsTo("{p}"),
     accessibilityTitle: t.accessibilityTitle,
     follow: t.follow("{b}"), followLead: t.followLead("{b}"), followNote: t.followNote("{b}"), followDone: t.followDone("{b}"),
-    followInvalid: t.followInvalid, followBusy: t.followBusy, followError: t.followError,
+    followInvalid: t.followInvalid, followBusy: t.followBusy, followError: t.followError, followConsent: t.followConsent,
     zoom: t.zoom,
   };
 }
@@ -1221,6 +1221,7 @@ ${previewDialog(t)}
       <p data-f-lead></p>
       <label class="input"><span>${esc(t.followEmail)}</span><input name="email" type="email" required maxlength="320" autocomplete="email" inputmode="email" /></label>
       <label class="input"><span>${esc(t.followName)}</span><input name="firstName" type="text" maxlength="120" autocomplete="given-name" /></label>
+      <label class="follow-consent"><input type="checkbox" name="consent" value="true" required /><span>${esc(t.followConsent)}</span></label>
       <p class="follow-note" data-f-note></p>
       <p class="follow-error" role="alert" data-f-error hidden></p>
       <button class="btn btn-primary" type="submit">${icon("bell")}${esc(t.followSubmit)}</button>

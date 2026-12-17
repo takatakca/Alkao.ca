@@ -328,6 +328,14 @@ export const ManualAdmitRequest = z.object({
   deviceId: deviceId.nullish(),
 });
 
+/** Group admission is explicitly scoped to one order reference and one gate session. */
+export const ManualAdmitGroupRequest = z.object({
+  sessionId: z.uuid(),
+  reference: z.string().trim().min(4).max(20),
+  ticketIds: z.array(z.uuid()).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "ticketIds must be unique"),
+  deviceId: deviceId.nullish(),
+});
+
 export const ScanBatchRequest = z.object({
   sessionId: z.uuid(),
   deviceId,
@@ -612,6 +620,8 @@ export const NewsletterSignup = z.object({
   language: z.enum(["fr", "en"]).default("fr"),
   /** Where it came from, e.g. the storefront's short name. */
   source: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,59}$/).nullish(),
+  /** The source form's explicit opt-in; absent/false is acknowledged but never queued. */
+  consent: z.boolean().optional(),
 });
 /** Run 71: the waitlist of a sold-out session. */
 export const WaitlistJoin = z.object({

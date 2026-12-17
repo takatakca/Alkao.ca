@@ -302,6 +302,7 @@
     const o = organizers.get(id);
     if (!o || !followForm) return;
     following = o;
+    followForm.reset();
     $("[data-f-title]", followDialog).textContent = fill(t.follow, o.name);
     $("[data-f-lead]", followDialog).textContent = fill(t.followLead, o.name);
     $("[data-f-note]", followDialog).textContent = fill(t.followNote, o.name);
@@ -322,6 +323,7 @@
       const form = new FormData(followForm);
       const fail = (text) => { error.textContent = text; error.hidden = false; };
       error.hidden = true;
+      if (form.get("consent") !== "true") { fail(t.followConsent); return; }
       submit.disabled = true;
       try {
         const res = await fetch(following.follow, {
@@ -332,6 +334,7 @@
             firstName: String(form.get("firstName") || "").trim() || null,
             language: data.lang === "en" ? "en" : "fr",
             source: "alkao",
+            consent: form.get("consent") === "true",
           }),
         });
         if (res.status === 202) {
