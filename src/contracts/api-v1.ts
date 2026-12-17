@@ -25,6 +25,12 @@ const promoCode = z.string().trim().min(1).max(40).optional();
 
 export const QuoteRequest = z.object({ items: CartItems, promoCode });
 
+/** Run 116: a bounded page of published public events; the legacy list remains exhaustive. */
+export const PublicEventsPageQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(24),
+  cursor: z.string().min(1).max(512).regex(/^[A-Za-z0-9_-]+$/).optional(),
+});
+
 export const CreateHoldRequest = z.object({
   sessionId: id,
   items: CartItems,

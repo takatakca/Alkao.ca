@@ -216,11 +216,16 @@
     saveFavs();
     $$(`[data-fav="${CSS.escape(id)}"]`).forEach((b) => paintFav(b, id));
   };
-  $$("[data-fav]").forEach((btn) => {
-    btn.hidden = false;
-    paintFav(btn, btn.dataset.fav);
-    btn.addEventListener("click", () => toggleFav(btn.dataset.fav));
-  });
+  const bindFavorites = (scope = doc) => {
+    $$("[data-fav]", scope).forEach((btn) => {
+      if (btn.dataset.favBound) return;
+      btn.dataset.favBound = "1";
+      btn.hidden = false;
+      paintFav(btn, btn.dataset.fav);
+      btn.addEventListener("click", () => toggleFav(btn.dataset.fav));
+    });
+  };
+  bindFavorites();
 
   // ── Dialogs ──
   // One opener per open dialog: the follow form can open over the quick view.
@@ -400,11 +405,16 @@
     }
     viewed(ev.id);
   };
-  if (preview && canDialog) {
-    $$("[data-preview]").forEach((btn) => {
+  const bindPreviewButtons = (scope = doc) => {
+    $$("[data-preview]", scope).forEach((btn) => {
+      if (btn.dataset.previewBound) return;
+      btn.dataset.previewBound = "1";
       btn.hidden = false;
       btn.addEventListener("click", () => { const ev = byId.get(btn.dataset.preview); if (ev) { fillPreview(ev); open(preview); } });
     });
+  };
+  if (preview && canDialog) {
+    bindPreviewButtons();
     $("[data-p-ics]", preview)?.addEventListener("click", () => addToCalendar(byId.get(previewId), 0));
     $("[data-p-follow]", preview)?.addEventListener("click", (e) => openFollow(e.currentTarget.dataset.org));
     $("[data-p-fav]", preview)?.addEventListener("click", () => {
@@ -433,6 +443,59 @@
       if (!ev || k > 2) return;
       a.addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); fillPreview(ev); open(preview); });
     });
+  }
+
+  // Cumulative server-rendered pages are plain links without JavaScript; enhance the next link by appending the same HTML page.
+  const eventSection = $("#evenements");
+  if (eventSection && typeof fetch === "function" && typeof DOMParser === "function") {
+    eventSection.addEventListener("click", async (e) => {
+      const link = e.target instanceof Element ? e.target.closest("a[data-page-next]") : null;
+      if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || link.getAttribute("aria-disabled") === "true") return;
+      const href = link.href;
+      const target = new URL(href, location.href);
+      if (target.origin !== location.origin) return;
+      e.preventDefault();
+      const grid = $("[data-event-grid]", eventSection);
+      const nav = $("[data-catalogue-pagination]", eventSection);
+      if (!grid || !nav) { location.assign(href); return; }
+      link.setAttribute("aria-disabled", "true");
+      grid.setAttribute("aria-busy", "true");
+      try {
+        const response = await fetch(target.href, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+        if (!response.ok) throw new Error("catalogue_page_unavailable");
+        const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
+        const nextGrid = parsed.querySelector("#evenements [data-event-grid]");
+        const nextNav = parsed.querySelector("#evenements [data-catalogue-pagination]");
+        if (!nextGrid) throw new Error("catalogue_page_invalid");
+        const existing = new Set($$(".card[data-id]", grid).map((card) => card.dataset.id));
+        const appended = [];
+        for (const item of Array.from(nextGrid.children)) {
+          const card = item.matches(".card[data-id]") ? item : $(".card[data-id]", item);
+          const id = card?.dataset.id;
+          if (!id || existing.has(id)) continue;
+          existing.add(id);
+          const clone = doc.importNode(item, true);
+          if (clone.matches(".reveal")) clone.classList.add("is-visible");
+          Array.from(clone.querySelectorAll(".reveal")).forEach((el) => el.classList.add("is-visible"));
+          appended.push(clone);
+        }
+        grid.append(...appended);
+        grid.dataset.page = nextGrid.dataset.page || "";
+        bindFavorites(grid);
+        if (preview && canDialog) bindPreviewButtons(grid);
+        if (nextNav) nav.replaceWith(doc.importNode(nextNav, true)); else nav.remove();
+        history.pushState({}, "", target.href);
+        const updatedNav = $("[data-catalogue-pagination]", eventSection);
+        const focus = updatedNav?.querySelector("[data-page-next], [rel=prev]") || appended[0]?.querySelector(".card-title a");
+        focus?.focus();
+      } catch {
+        location.assign(href);
+      } finally {
+        grid.removeAttribute("aria-busy");
+        link.removeAttribute("aria-disabled");
+      }
+    });
+    window.addEventListener("popstate", () => location.reload());
   }
 
   // ── Run 90: the photo viewer. Full screen; zoom with a click, the wheel, a pinch or + and -; pan while
