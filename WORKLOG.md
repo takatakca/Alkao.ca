@@ -1,6 +1,8 @@
-- 2026-12-14 | ChatGPT / TAKATAK | taktak/mobile-a11y-smoke-20261214 → PR #138 (draft) | CSS fix committed; exact-head CI pending | CI 49223489249: 810/812 passed; both mobile axe tests identified serious scrollable-region-focusable on homepage .trust. Replaced hidden horizontal scroller with a wrapping two-column grid at <=720px (f8c40188); no test suppression. | next: check final-head CI, fix any remaining actual defects, review before merge; physical-device and live checks remain separate.
+2026-12-14 | ChatGPT | feat/smtp-dsn-rfc3464-parser-20261214 → PR #147 | classifier corrected for full RFC status code; CI exact-head pending | provider-neutral RFC 3464 DSN parser, RFC 3463 classification, comment/empty diagnostic support; no ingestion/send | verify exact-head CI; source adapter remains blocked by #143
 
 ## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
+
+- 2026-12-14 | ChatGPT | docs/smtp-only-reference-cleanup-20261214 → PR #146 | exact-head CI SUCCESS #49283213650, 116/116 files, 810/810 tests | Current source/test comments and archived SMTP setup location corrected; no runtime behavior changed. SMTP-only runtime audit found no Resend sender/API/package/env dependency; only intentional stale-secret warning remains. | next: owner review; keep PR draft/unmerged; no live SMTP sends.
 
 **Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
 
@@ -135,3 +137,6 @@ Format: `YYYY-MM-DD | agent | branch → PR | status | what | next step`
 - 2026-10-08 | claude (Code, cloud) | claude/amazing-pascal-tppqd4 → PR #55 | done | Run 51: tickets open without a network at the gate (service worker + copy kept on the phone) | none
 - 2026-10-08 | claude (Code, cloud) | claude/amazing-pascal-tppqd4 → PR #54 | done | Run 50: each Brand's look (logo, colour, contact, event photo) on the tickets page with a full-screen gate view, the shop and every buyer e-mail; /ops → Apparence | Havana sets its logo and colours in /ops → Apparence
 - 2026-10-08 | claude (owner setup) | default branch | done | Added the work log rule, this log and the stop reminder | every agent follows AGENTS.md › Work log rule
+- 2026-12-14 | ChatGPT | fix/newsletter-signup-request-idempotency-20261214 → PR #145 | exact-head CI SUCCESS #49283308143, 116/116 files, 811/811 tests | Concurrent DB test bypasses the HTTP limiter with two independent withTransaction/requestSignup calls; synthetic pending row is deleted tenant-scoped after assertions. Typecheck, migrations, secret scan and catalog/container check PASS. | next: owner review; keep PR draft/unmerged; no LIVE mail/deploy until #142/#143 and production gates.
+
+- 2026-12-14 | ChatGPT / TAKATAK | taktak/mobile-a11y-smoke-20261214 → PR #138 (draft) | CSS fix committed; exact-head CI pending | CI 49223489249: 810/812 passed; both mobile axe tests identified serious scrollable-region-focusable on homepage .trust. Replaced hidden horizontal scroller with a wrapping two-column grid at <=720px (f8c40188); no test suppression. | next: check final-head CI, fix any remaining actual defects, review before merge; physical-device and live checks remain separate.
