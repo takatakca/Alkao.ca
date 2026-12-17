@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { EmailMessage, EmailSender } from "../../src/delivery/email.js";
-import { notifyWaitlists } from "../../src/delivery/waitlist.js";
+import { EmailSendError, type EmailMessage, type EmailSender } from "../../src/delivery/email.js";
+import { createHold, createOrderFromHold, recordOrderPaid } from "../../src/db/commerce.js";
+import { buildQuote } from "../../src/domain/pricing.js";
+import { withTransaction } from "../../src/db/pool.js";
+import { notifyWaitlists, offerWaitlists } from "../../src/delivery/waitlist.js";
 import { adm, call, pub, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
 import { seedTwoTenants, type SeedResult } from "../helpers/seed.js";
@@ -14,13 +17,28 @@ class Outbox implements EmailSender {
   async send(m: EmailMessage) { this.sent.push(m); return `msg_${this.sent.length}`; }
 }
 
+class RetryOnceOutbox implements EmailSender {
+  keys: string[] = [];
+  calls = 0;
+  async send(m: EmailMessage) {
+    this.keys.push(m.idempotencyKey);
+    this.calls++;
+    if (this.calls === 1) throw new EmailSendError("smtp ETIMEDOUT", true);
+    return "msg_ok";
+  }
+}
+
 let db: TestDatabase;
 let seed: SeedResult;
 let app: TestApp;
 let outbox: Outbox;
 const notify = (at = new Date()) => notifyWaitlists(db.pool, { sender: outbox, publicUrl: "https://billets.alkao.test" }, at);
-const join = (sessionId: string, email: string, language = "fr") =>
-  call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/sessions/${sessionId}/waitlist`, { body: { email, language } });
+const join = (sessionId: string, email: string, language = "fr") => {
+  const ticketType = seed.havana.types.find((t) => t.kind === "admission")!;
+  return call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/sessions/${sessionId}/waitlist`, {
+    body: { email, language, ticketTypeId: ticketType.id, quantity: 1, consent: true },
+  });
+};
 const entries = async (sessionId: string) =>
   (await db.pool.query<{ email: string; status: string; language: string }>(
     `SELECT email, status, language FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at, id`, [sessionId])).rows;
@@ -89,6 +107,227 @@ describe("waitlist of a sold-out session", () => {
     expect((await entries(s)).filter((e) => e.status === "waiting")).toHaveLength(1);
   });
 
+  it("reserves one FIFO offer per session and advances to the next person after expiry", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    expect((await join(sessionId, "first@example.test")).status).toBe(202);
+    expect((await join(sessionId, "second@example.test")).status).toBe(202);
+    await open(sessionId, 1);
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1, expired: 0 });
+    expect(outbox.sent).toHaveLength(1);
+    expect(outbox.sent[0]!.to).toBe("first@example.test");
+    expect(outbox.sent[0]!.text).toContain("a été réservé pour vous");
+    const offerUrlText = outbox.sent[0]!.text.slice(outbox.sent[0]!.text.indexOf("https://")).split(/\s/)[0]!;
+    const offerUrl = new URL(offerUrlText);
+    const offeredHoldId = offerUrl.searchParams.get("waitlistOffer")!;
+    const offeredToken = offerUrl.searchParams.get("waitlistKey")!;
+    const resumed = await call(app, "GET", `${pub(seed.havana.clientId, seed.havana.brandId)}/holds/${offeredHoldId}`, {
+      headers: { "x-alkao-hold-token": offeredToken },
+    });
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.hold).toMatchObject({ status: "active", buyerEmail: "first@example.test" });
+    const first = await db.pool.query(`SELECT w.email, w.status, o.status AS offer_status, h.status AS hold_status
+      FROM public.ticketing_waitlist w JOIN public.ticketing_waitlist_offers o ON o.waitlist_id = w.id
+      JOIN public.ticketing_holds h ON h.id = o.hold_id WHERE w.session_id = $1 ORDER BY w.created_at LIMIT 1`, [sessionId]);
+    expect(first.rows[0]).toMatchObject({ email: "first@example.test", status: "offered", offer_status: "offered", hold_status: "active" });
+    const next = new Date(now.getTime() + 16 * 60_000);
+    expect(await offerWaitlists(db.pool, cfg, next)).toMatchObject({ offered: 1, expired: 1 });
+    expect(outbox.sent.map((m) => m.to)).toEqual(["first@example.test", "second@example.test"]);
+    const statuses = await db.pool.query(`SELECT email, status FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at`, [sessionId]);
+    expect(statuses.rows).toEqual([{ email: "first@example.test", status: "expired" }, { email: "second@example.test", status: "offered" }]);
+    const { rows: held } = await db.pool.query<{ id: string }>(`SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+  it("offers exactly once when multiple workers race, and repeated passes are idempotent", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "race-first@example.test");
+    await join(sessionId, "race-second@example.test");
+    await open(sessionId, 1);
+
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    const passes = await Promise.all(Array.from({ length: 4 }, () => offerWaitlists(db.pool, cfg, now)));
+    expect(passes.reduce((n, pass) => n + pass.offered, 0)).toBe(1);
+    expect(outbox.sent).toHaveLength(1);
+    expect(outbox.sent[0]!.to).toBe("race-first@example.test");
+
+    const { rows } = await db.pool.query<{ active: number; total: number; reserved_count: number; capacity: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = 'offered') AS active,
+         (SELECT count(*)::int FROM public.ticketing_waitlist_offers WHERE session_id = $1) AS total,
+         se.reserved_count, se.capacity
+       FROM public.ticketing_sessions se WHERE se.id = $1`,
+      [sessionId],
+    );
+    expect(rows[0]).toMatchObject({ active: 1, total: 1, reserved_count: 1, capacity: 1 });
+
+    // A retry after a successful pass must not create a second hold or send a second message.
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 0, expired: 0 });
+    expect(outbox.sent).toHaveLength(1);
+
+    const { rows: held } = await db.pool.query<{ id: string }>(
+      `SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId],
+    );
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+  it("keeps one SMTP idempotency identity when an offer send is retried", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '27 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "retry-offer@example.test");
+    await open(sessionId, 1);
+
+    const sender = new RetryOnceOutbox();
+    const now = new Date();
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ retried: 1, offered: 0 });
+
+    const retryAt = new Date(now.getTime() + 3 * 60_000);
+    expect(await offerWaitlists(db.pool, cfg, retryAt)).toMatchObject({ offered: 1 });
+    expect(sender.keys).toHaveLength(2);
+    expect(sender.keys[1]).toBe(sender.keys[0]);
+
+    const { rows: held } = await db.pool.query<{ id: string }>(
+      `SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId],
+    );
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+
+  it("lets an offer recipient decline securely and releases capacity to the next FIFO entry", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "decline@example.test");
+    await join(sessionId, "next@example.test");
+    await open(sessionId, 1);
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1 });
+    const { rows: offers } = await db.pool.query<{ id: string; hold_id: string }>(
+      `SELECT id, hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = 'offered'`, [sessionId],
+    );
+    const offerUrlText = outbox.sent[0]!.text.slice(outbox.sent[0]!.text.indexOf("https://")).split(/\s/)[0]!;
+    const url = new URL(offerUrlText);
+    const token = url.searchParams.get("waitlistKey")!;
+    // A valid bearer token cannot cross the tenant boundary.
+    const foreign = await call(app, "POST", `${pub(seed.festi.clientId, seed.festi.brandId)}/waitlist-offers/${offers[0]!.id}/decline`, {
+      headers: { "x-alkao-waitlist-token": token },
+    });
+    expect(foreign.status).toBe(409);
+    const attempts = await Promise.all(Array.from({ length: 2 }, () =>
+      call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/waitlist-offers/${offers[0]!.id}/decline`, {
+        headers: { "x-alkao-waitlist-token": token },
+      }),
+    ));
+    expect(attempts.map((r) => r.status).sort()).toEqual([204, 409]);
+    const released = await db.pool.query(`SELECT status FROM public.ticketing_holds WHERE id = $1`, [offers[0]!.hold_id]);
+    expect(released.rows[0].status).toBe("released");
+    expect(await offerWaitlists(db.pool, cfg, new Date(now.getTime() + 1000))).toMatchObject({ offered: 1 });
+    const statuses = await db.pool.query(`SELECT email, status FROM public.ticketing_waitlist WHERE session_id = $1 ORDER BY created_at`, [sessionId]);
+    expect(statuses.rows).toEqual([{ email: "decline@example.test", status: "declined" }, { email: "next@example.test", status: "offered" }]);
+    const { rows: held } = await db.pool.query<{ id: string }>(`SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+  it("lets a registrant withdraw with the one-time management token without exposing their address", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    const joined = await join(sessionId, "withdraw@example.test");
+    expect(joined.status).toBe(202);
+    const token = joined.body.manageToken as string;
+    expect(token).toBeTruthy();
+    const response = await call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/sessions/${sessionId}/waitlist/withdraw`, {
+      headers: { "x-alkao-waitlist-manage-token": token },
+    });
+    expect(response.status).toBe(204);
+    const rows = await db.pool.query(`SELECT status, manage_token_hash FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    expect(rows.rows).toEqual([{ status: "withdrawn", manage_token_hash: null }]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+  it("expires and purges old offers, tokens and waitlist personal data after 30 days", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() - interval '31 days', 1, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    const ticketType = seed.havana.types.find((t) => t.kind === "admission")!;
+    const { rows: waiters } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_waitlist
+         (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, status, offered_at)
+       VALUES ($1, $2, $3, $4, 'retention@example.test', 'fr', $5, 1, now() - interval '31 days', 'offered', now() - interval '31 days')
+       RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, sessionId, ticketType.id],
+    );
+    const waitlistId = waiters[0]!.id;
+    const hold = await withTransaction(db.pool, (tx) => createHold(tx, {
+      clientId: seed.havana.clientId, brandId: seed.havana.brandId, eventId: seed.havana.eventId, sessionId,
+      admissions: 1, items: [{ ticketTypeId: ticketType.id, quantity: 1, unitPriceCents: ticketType.priceCents }],
+      expiresAt: new Date(Date.now() + 15 * 60_000),
+    }));
+    await db.pool.query(
+      `INSERT INTO public.ticketing_waitlist_offers
+         (client_id, brand_id, event_id, session_id, waitlist_id, hold_id, token_hash, status, created_at, expires_at, resolved_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'expired', now() - interval '31 days', now() - interval '30 days', now() - interval '30 days')`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, sessionId, waitlistId, hold.id, "a".repeat(64)],
+    );
+
+    expect(await offerWaitlists(db.pool, { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true }, new Date()))
+      .toMatchObject({ purged: 1 });
+    const remaining = await db.pool.query(`SELECT id FROM public.ticketing_waitlist WHERE id = $1`, [waitlistId]);
+    const offers = await db.pool.query(`SELECT id FROM public.ticketing_waitlist_offers WHERE waitlist_id = $1`, [waitlistId]);
+    const held = await db.pool.query<{ status: string }>(`SELECT status FROM public.ticketing_holds WHERE id = $1`, [hold.id]);
+    expect(remaining.rows).toEqual([]);
+    expect(offers.rows).toEqual([]);
+    expect(held.rows).toEqual([{ status: "expired" }]);
+  });
   it("expires entries of a session that started or was cancelled, and forgets them after 30 days", async () => {
     const s = seed.havana.sessionId;
     const { rows } = await db.pool.query<{ starts_at: Date }>(`SELECT starts_at FROM public.ticketing_sessions WHERE id = $1`, [s]);
@@ -99,4 +338,50 @@ describe("waitlist of a sold-out session", () => {
     expect(await notify(new Date(rows[0]!.starts_at.getTime() + 31 * 86_400_000))).toMatchObject({ purged: 3 });
     expect(await entries(s)).toEqual([]);
   });
+  it("returns tenant-scoped operations history without attendee email addresses", async () => {
+    const type = seed.havana.types.find((item) => item.kind === "admission")!;
+    const local = await db.pool.query<{ id: string }>(
+      "INSERT INTO public.ticketing_waitlist (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at, status, offered_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, seed.havana.sessionId, "private-history@example.test", "fr", type.id, 2, new Date(), "offered", new Date()],
+    );
+    const foreignType = seed.festi.types.find((item) => item.kind === "admission")!;
+    await db.pool.query(
+      "INSERT INTO public.ticketing_waitlist (client_id, brand_id, event_id, session_id, email, language, ticket_type_id, quantity, consent_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [seed.festi.clientId, seed.festi.brandId, seed.festi.eventId, seed.festi.sessionId, "private-history@example.test", "fr", foreignType.id, 1, new Date()],
+    );
+    const owner = await tokenFor(seed.users.havanaOwner);
+    const response = await call(app, "GET", `${adm(seed.havana.clientId, seed.havana.brandId)}/events/${seed.havana.eventId}/waitlist`, { token: owner });
+    expect(response.status).toBe(200);
+    expect(response.body.entries).toHaveLength(1);
+    expect(response.body.entries[0]).toMatchObject({ id: local.rows[0]!.id, sessionId: seed.havana.sessionId, status: "offered", quantity: 2, ticketType: type.name });
+    expect(response.body.entries[0]).not.toHaveProperty("email");
+    await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE id = $1", [local.rows[0]!.id]);
+    await db.pool.query("DELETE FROM public.ticketing_waitlist WHERE email = $1 AND client_id = $2", ["private-history@example.test", seed.festi.clientId]);
+  });
+
+  it("marks a reserved offer accepted only after its linked order is paid", async () => {
+    const made = await db.pool.query<{ id: string }>("INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1,$2,$3,now() + $4::interval,0,$5) RETURNING id", [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId, "26 days", "on_sale"]);
+    const sessionId = made.rows[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "paid-offer@example.test");
+    await open(sessionId, 1);
+    const now = new Date();
+    const cfg = { sender: outbox, publicUrl: "https://billets.alkao.test", enabled: true, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ offered: 1 });
+    const offered = await db.pool.query<{ hold_id: string }>("SELECT hold_id FROM public.ticketing_waitlist_offers WHERE session_id = $1 AND status = $2", [sessionId, "offered"]);
+    const type = seed.havana.types.find((item) => item.kind === "admission")!;
+    const quoteResult = buildQuote(seed.havana.types, [{ ticketTypeId: type.id, quantity: 1 }], "CA-QC");
+    if (!quoteResult.ok) throw new Error("waitlist offer quote invalid");
+    const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
+    const orderId = await withTransaction(db.pool, async (tx) => {
+      const order = await createOrderFromHold(tx, { ...scope, holdId: offered.rows[0]!.hold_id, buyer: { email: "paid-offer@example.test", fullName: "Waitlist Buyer" }, quote: quoteResult.quote, commissionCents: 0 });
+      const beforePayment = await tx.query("SELECT o.status AS order_status, f.status AS offer_status, w.status AS waitlist_status FROM public.ticketing_orders o JOIN public.ticketing_waitlist_offers f ON f.hold_id = o.hold_id JOIN public.ticketing_waitlist w ON w.id = f.waitlist_id WHERE o.id = $1", [order.id]);
+      expect(beforePayment.rows).toEqual([{ order_status: "pending_payment", offer_status: "offered", waitlist_status: "offered" }]);
+      await recordOrderPaid(tx, scope, order.id, new Date());
+      return order.id;
+    });
+    const result = await db.pool.query("SELECT o.status AS order_status, f.status AS offer_status, w.status AS waitlist_status FROM public.ticketing_orders o JOIN public.ticketing_waitlist_offers f ON f.hold_id = o.hold_id JOIN public.ticketing_waitlist w ON w.id = f.waitlist_id WHERE o.id = $1 AND o.client_id = $2 AND o.brand_id = $3", [orderId, scope.clientId, scope.brandId]);
+    expect(result.rows).toEqual([{ order_status: "paid", offer_status: "accepted", waitlist_status: "accepted" }]);
+  });
+
 });
