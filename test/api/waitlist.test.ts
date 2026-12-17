@@ -115,10 +115,11 @@ const createSeatedSession = async (seatCount: number) => {
 beforeAll(async () => {
   db = await createTestDatabase();
   seed = await seedTwoTenants(db.pool);
-  app = testApp(db.pool, { publicUrl: "https://billets.alkao.test" });
 });
 
 beforeEach(() => {
+  // Each scenario has its own HTTP limiter state; production limits remain unchanged.
+  app = testApp(db.pool, { publicUrl: "https://billets.alkao.test" });
   outbox = new Outbox();
 });
 
