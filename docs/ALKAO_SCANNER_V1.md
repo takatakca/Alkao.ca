@@ -36,11 +36,18 @@ from the scanner manifest. A payload is about 126 characters long.
 
 ## Manifest: `GET …/sessions/:sessionId/scanner-manifest`
 
-Permission `ticketing.scan` (owner, admin, manager, staff). The manifest is valid for 10 minutes.
+Permission `ticketing.scan` (owner, admin, manager, staff). The manifest is valid for 5 minutes.
+Each manifest includes an opaque `scannerRevision` decimal string. The companion
+`GET …/sessions/:sessionId/scanner-revision` endpoint returns the current revision with
+`Cache-Control: no-store`. Connected offline-mode gates compare it every 15 seconds, even
+with an empty local scan queue, and download a new manifest when it changes. A physically
+disconnected gate cannot receive an immediate revocation; it must stop admitting at
+`validUntil` and use a fresh manifest after reconnecting.
 
 ```json
 {
   "format": "alkao.scanner.v1",
+  "scannerRevision": "42",
   "generatedAt": "…", "validUntil": "…",
   "session": { "id": "…", "eventId": "…", "startsAt": "…", "endsAt": null,
                "admission": { "opensAt": "…", "closesAt": "…" } },
@@ -80,9 +87,18 @@ stores the session's manifest. With no network, it checks each code itself:
 4. whether the ticket was already admitted (manifest or this device);
 5. the gate window.
 
-Every attempt is queued in the device's storage and sent through `scans/batch`: every 15 s
-once online, or with **Synchroniser maintenant**. After a sync the device downloads a fresh
-manifest. The server stays the authority. When a ticket admitted offline turns out to have
+Every admitted attempt is queued in the device's storage and sent through `scans/batch`.
+While offline mode is active, a connected device checks the revision every 15 s whether or
+not a scan is queued. It refreshes the manifest on a revision change, shortly before expiry,
+or after a successful batch. The queue and incident ledger survive refresh failures. The
+server stays the authority.
+
+A scan admitted locally but rejected by the server is stored in the append-only
+`ticketing_scans` ledger with `offline=true`, its server result, `device_id`,
+`scanned_at` and `received_at`. Operations displays these rows as **À examiner** through
+`GET …/sessions/:sessionId/scans`; only non-`admitted` offline results are shown. The
+server's decision is authoritative. Staff compare the device time with server receipt and
+the dispute/void audit; the system never automatically reinstates the ticket. When a ticket admitted offline turns out to have
 entered at another gate, it is counted and shown as a conflict ("aussi entré à une autre
 porte"); the gate log keeps a single admission. The manifest holds no buyer data, only
 credential ids, ticket type names and the options' names and quantities. Offline, the first
@@ -117,6 +133,7 @@ reference (on the confirmation email) and let a ticket in by hand.
 |---|---|---|---|
 | GET | `/v1/admin/…/sessions/:sessionId/lookup?reference=` | `scan` | `{ order: { reference, tickets: [{ id, ticketTypeName, status, admittedAt }], otherSessions: [{ startsAt }] } }`. Only the tickets for this session. `otherSessions` says when the order's other valid tickets are for |
 | POST | `/v1/admin/…/scanner/admit` | `scan` | `{ sessionId, ticketId, deviceId? }` → `{ scan }`, the same outcome as a QR scan |
+| POST | `/v1/admin/…/scanner/admit-group` | `scan` | `{ sessionId, reference, ticketIds: [uuid…], deviceId? }` → `{ group: { reference, scans: [{ ticketId, scan }] } }`; one order/session only, 1–100 unique selected tickets, per-ticket outcomes |
 
 - **Same rules as a scan.** A ticket enters at most once, only for this session, and only
   while the doors are open. It is refused if cancelled (`revoked`, `wrong_session`,
@@ -128,3 +145,12 @@ reference (on the confirmation email) and let a ticket in by hand.
 - **Session changes.** The reference of the original order also finds the tickets it was
   moved to by a session change (Flex Météo, or each change of an open-date ticket).
 - **Online only.** It works online only. In offline mode the Scanner says so.
+
+ 
+### Group check-in (API foundation, PR #139)
+ 
+Gate staff first use the existing order-reference lookup, then explicitly select the tickets that have arrived. The group endpoint accepts only IDs belonging to that exact order (including its direct session-change order) and current session (including a festival pass covering it). A mixed-order, wrong-session or cross-tenant selection is rejected before any scan is written.
+ 
+Each selected ticket runs through the same admission decision as an individual scan. The transaction locks ticket rows in stable ID order; outcomes and audit rows remain per ticket. Repeating a request returns `already_admitted` for tickets already entered. The API returns no buyer PII to gate staff. Online only; offline manifest and ALK1 protocol are unchanged.
+
+After an order-reference lookup, the Scanner UI leaves every pending ticket unselected by default. Staff may check individual tickets or choose the whole remaining group; both group actions show an explicit confirmation with the ticket count before submission. The result summarizes admitted, already-admitted and refused tickets without exposing buyer PII. Individual “Faire entrer” remains available beside each ticket.

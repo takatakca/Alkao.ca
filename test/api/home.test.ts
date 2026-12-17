@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { adm, testApp, tokenFor, type TestApp } from "../helpers/app.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/db.js";
@@ -137,6 +138,50 @@ describe("Run 64: the premium platform home", () => {
   const page = async (qs = "") => (await app.request(`/${qs ? `?${qs}` : ""}`)).text();
   const found = (n: number) => `<strong>${n === 1 ? "1 événement" : `${n} événements`}</strong>`;
   const none = "Aucun événement en vente ne correspond";
+
+  it("paginates the public home cumulatively with working no-JavaScript next and previous links", async () => {
+    const h = seed.havana;
+    await setOptIn(h.clientId, h.brandId, havanaOwner, true);
+    const eventIds: string[] = [];
+    const sessionIds: string[] = [];
+    try {
+      for (let i = 1; i <= 25; i++) {
+        const { rows: events } = await db.pool.query<{ id: string }>(
+          `INSERT INTO public.ticketing_events (client_id, brand_id, venue_id, slug, title, status)
+           VALUES ($1, $2, $3, $4, $5, 'published') RETURNING id`,
+          [h.clientId, h.brandId, h.venueId, `catalogue-page-${randomUUID()}`, `Catalogue pagination ${String(i).padStart(2, "0")}`],
+        );
+        const eventId = events[0]!.id;
+        eventIds.push(eventId);
+        const { rows: sessions } = await db.pool.query<{ id: string }>(
+          `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+           VALUES ($1, $2, $3, now() + interval '40 days', 50, 'on_sale') RETURNING id`,
+          [h.clientId, h.brandId, eventId],
+        );
+        sessionIds.push(sessions[0]!.id);
+      }
+
+      const countCards = (html: string) => (html.match(/<article class="card reveal" data-id=/g) ?? []).length;
+      const first = await page();
+      expect(countCards(first)).toBe(24);
+      expect(first).toContain('href="/?page=2#evenements"');
+      expect(first).toContain('rel="next" data-page-next');
+      expect(first).toContain('Page 1 sur 2');
+
+      const second = await page("page=2");
+      expect(countCards(second)).toBe(26);
+      expect(second).toContain('rel="prev"');
+      expect(second).not.toContain("data-page-next");
+      expect(second).toContain('Page 2 sur 2');
+
+      // Invalid page input fails closed to page one; an out-of-range page is clamped to the last page.
+      expect(countCards(await page("page=bad"))).toBe(24);
+      expect(countCards(await page("page=9999"))).toBe(26);
+    } finally {
+      if (sessionIds.length) await db.pool.query("DELETE FROM public.ticketing_sessions WHERE id = ANY($1::uuid[])", [sessionIds]);
+      if (eventIds.length) await db.pool.query("DELETE FROM public.ticketing_events WHERE id = ANY($1::uuid[])", [eventIds]);
+    }
+  });
 
   it("loads only its own versioned files, under a strict policy", async () => {
     const res = await app.request("/");
@@ -418,7 +463,7 @@ describe("Run 67: agenda, follow an organizer, accessibility", () => {
     const res = await app.request(data.organizers[0].follow, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "suivre@example.test", firstName: null, language: "fr", source: "alkao" }),
+      body: JSON.stringify({ email: "suivre@example.test", firstName: null, language: "fr", source: "alkao", consent: true }),
     });
     expect(res.status).toBe(202);
     const { rows } = await db.pool.query<{ status: string; source: string }>(
@@ -473,7 +518,8 @@ describe("Run 68: robots.txt and sitemap.xml", () => {
     expect(xml).toContain("<url><loc>https://alkao.test/</loc><xhtml:link rel=\"alternate\" hreflang=\"fr-CA\" href=\"https://alkao.test/\"/>");
     expect(xml).toContain("<loc>https://alkao.test/?lang=en</loc>");
     expect(xml).toContain("<loc>https://alkao.test/accessibilite?lang=en</loc>");
-    expect(xml).toContain(`<url><loc>${shop}</loc></url>`);
+    expect(xml).toContain(`<url><loc>${shop}</loc><xhtml:link rel="alternate" hreflang="fr-CA" href="${shop}"/><xhtml:link rel="alternate" hreflang="en-CA" href="${shop}?lang=en"/><xhtml:link rel="alternate" hreflang="x-default" href="${shop}"/></url>`);
+    expect(xml).toContain(`<loc>${shop}?lang=en</loc>`);
     // Sales closed: off the home, so off the sitemap.
     await db.pool.query(`UPDATE public.ticketing_events SET sales_close_at = now() - interval '1 hour' WHERE id = $1`, [h.eventId]);
     expect(await (await app.request("/sitemap.xml")).text()).not.toContain(shop);

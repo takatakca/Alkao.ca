@@ -81,6 +81,8 @@ const EXPECTED: Record<string, Visibility> = {
   ticketing_seating_plans: "none",
   ticketing_seats: "none",
   ticketing_seat_reservations: "none",
+  // Run 117: offline scanner manifest revisions are server-only.
+  ticketing_scanner_revisions: "none",
 };
 
 const clientColumn = (table: string) => (table === "ticketing_clients" ? "id" : "client_id");

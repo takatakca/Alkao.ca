@@ -1,6 +1,10 @@
+## Current guard — 2026-12-14 — NO-GO LIVE
+
+Owner decision [#556](https://github.com/takatakca/takatak-v1/issues/556) supersedes ALL older ALKAO database cutover instructions, including #123: retain the existing shared Supabase project; do not reset, transfer, create, downgrade or change FLEXS. Prior reported organization Pro tier is unresolved; no plan change. Main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: CI 49216181227 and Package 49216181163 succeeded; Deploy 49216675037 failed before Coolify, Verify skipped. New direct web/curl probes could not obtain an HTTP response; no fresh production status/SHA. #127 (818/818), #128 (820/820) and #138 (812/812) independently green, drafts only. DO NOT combine seating and FIFO before integrated synthetic PostgreSQL tests: FIFO creates an unseated hold; the deferred seat-count constraint rejects it, and an enabled sender could attempt delivery before commit. See [integration/recovery gate](ALKAO_RELEASE_GATES_20261214.md) for evidence and test matrix. Matt/operator only: verify existing app and backup/restore, privately configure deployment/DB, authorize exact-SHA deployment separately, then certify readiness and real flows. No purchases, payments, external emails, worker activation, migrations, merge or deployment in this pass. Older checkpoints below are historical, not active instructions.
+
 # Première vente réelle sur ALKAO : liste ordonnée et gates — état au 13 décembre 2026
 
-> **Directives du propriétaire** : PostgreSQL auto-hébergé sur Coolify, SMTP seulement, aucun achat, aucun courriel réel sans autorisation, aucun RESET et aucune modification des clés Stripe par l'agent. La base Supabase actuelle est partagée avec FLEXS : ne jamais réinitialiser son mot de passe.
+> **Décision propriétaire prioritaire [#556](https://github.com/takatakca/takatak-v1/issues/556)** : ALKAO reste sur son Supabase existant; Coolify héberge l'application seulement. Aucun transfert de base, reset, modification de FLEXS, changement de plan ou DDL sans sauvegarde restaurable et autorisation distincte. SMTP seulement; aucun achat, paiement, remboursement, envoi réel, activation des workers ou secret manipulé par l'agent.
 
 Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. L'agent exécute les étapes non protégées; tout accès privé, secret, paiement, signature, décision d'affaires ou publication reste réservé à Matt/organisateur.
 
@@ -8,10 +12,10 @@ Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre
 
 | Quoi | État réel | Preuve |
 |---|---|---|
-| Code | main = 19a3c70dd484b2c632d5a2e89c018ce8f995ca3e; CI #49083716717 SUCCESS; Package #49083716704 SUCCESS | GitHub Actions |
+| Code (snapshot avant ce brouillon) | main = 76f00be0519a731157509a82ef9d7d8ff0776f72; CI #49102878763 SUCCESS; Package #49102878744 SUCCESS | GitHub Actions |
 | Vérification restauration | PR #131 fusionnée; CI #49082850744 et rehearsal PostgreSQL 16 synthétique #49082850755 SUCCESS | GitHub Actions; aucune base réelle touchée |
-| Version en ligne | Dernier Live #48988215194 réussi sur l'ancien SHA 720e823b35b15dee5749ec343c0d765a8719e9fd, le 12 décembre à 18:54 UTC. Le nouveau main n'est pas déployé/certifié. | Workflow Live; Deploy #49084011403 en échec |
-| Déploiement | COOLIFY_WEBHOOK et COOLIFY_TOKEN vides; Deploy échoue avant l'appel Coolify. | Logs #49084011403 |
+| Version en ligne | Live #49190850955, 13 décembre 20:19 HNE : /health HTTP 503; aucun SHA servi prouvé. | GitHub Actions |
+| Déploiement | Deploy #49103209031 échoue au contrôle COOLIFY_WEBHOOK / COOLIFY_TOKEN avant Coolify; Verify skipped. | GitHub Actions |
 | Base source | Supabase ALKAO ysghtkallwuoodwqgkjm ACTIVE_HEALTHY, partagé avec FLEXS. | Connecteur Supabase, lecture seule |
 | Migrations ALKAO | 48 appliquées; dernière 20261128000100_alkao_voucher_expiry.sql. Deux migrations du dépôt absentes : voucher snapshot et email delivery generation. | alkao_meta.schema_migrations + colonnes absentes |
 | Havana | Client actif, Brand active, entitlement actif, 1 propriétaire actif; commission 3 % persistée. | Tables ticketing_* |
@@ -23,7 +27,7 @@ Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre
 
 Le Client/Brand/entitlement Havana existent déjà; le problème n'est pas de les recréer. Le runtime ALKAO_OPERATIONAL_API_ENABLED est OFF par défaut dans src/config.ts et sa valeur Coolify actuelle n'est pas accessible ici. La Brand n'a pas opté pour l'affichage public, aucun compte Stripe n'est connecté, et le seul événement est passé/en brouillon.
 
-La base de production reste sur le projet Supabase partagé avec FLEXS. La migration vers PostgreSQL Coolify n'est pas prouvée. Le PR #130 rapporte une base alkao-postgres créée le 8 décembre, mais cette ressource n'a pas été revalidée dans Coolify. Le PR #124 a ajouté le vérificateur de restauration; le PR #131 a testé celui-ci sur une base synthétique, pas sur la sauvegarde réelle.
+La base reste sur Supabase selon #556. Le scénario #130 est supersédé (#130 fermé sans fusion). #124 fournit le vérificateur et #131 fusionnée sa répétition synthétique, pas une preuve de restauration réelle.
 
 **Interdiction absolue : ne pas réinitialiser le mot de passe Supabase** (projet partagé avec FLEXS), ne pas activer l'API globale, ne pas publier l'ancien événement, ne pas créer de paiement ou d'achat test sans autorisation de Matt.
 
@@ -32,8 +36,8 @@ La base de production reste sur le projet Supabase partagé avec FLEXS. La migra
 | # | Qui | Quoi | Preuve que c'est fait |
 |---|---|---|---|
 | 1 | Agent | Vérifier code, isolation tenant, restauration synthétique et CI. Fait pour la tranche #131. | CI #49083716717 + rehearsal #49082850755 verts |
-| 2 | Matt | Configurer les secrets Coolify/GitHub de déploiement COOLIFY_WEBHOOK et COOLIFY_TOKEN; redeployer le SHA approuvé. | Deploy puis Verify verts sur le SHA exact |
-| 3 | Matt | Configurer PostgreSQL Coolify et fournir les URL source/destination de façon privée; aucune réinitialisation Supabase. | /health/ready sur PostgreSQL Coolify, schema current, manifeste source égal |
+| 2 | Matt | Inspecter l'application Coolify existante, le rollback et les paramètres de déploiement privés; aucun déploiement avant le gate de sauvegarde. | Cible et diagnostic vérifiés |
+| 3 | Matt | Conserver Supabase; prouver la sauvegarde/restauration isolée avant migrations; déployer le SHA approuvé seulement sur autorisation. | Deploy/Verify verts, SHA exact, database=up, schema=current |
 | 4 | Matt | Fournir les paramètres SMTP TLS. | check:golive SMTP OK; courriel réel uniquement après autorisation |
 | 5 | Matt | Configurer Stripe plateforme et connecter le compte marchand Havana. | charges_enabled et payouts_enabled vrais |
 | 6 | Matt + comptable | Valider TPS/TVQ et trancher 0 % demandé vs 3 % en base. | Accord écrit |
@@ -41,18 +45,17 @@ La base de production reste sur le projet Supabase partagé avec FLEXS. La migra
 | 8 | Matt + personnel | Test d'acceptation et essai aux portes, seulement après autorisation explicite; aucun achat dans cette tranche. | Paiement, billets, courriels et scans vérifiés |
 | 9 | Agent | Vérification finale exact-SHA, DB, boutique et rapport. | Live + première vente réelle vérifiée |
 
-## Étape 2 — Base et déploiement Coolify (Matt; aucun RESET)
+## Étape 2 — Supabase existant et application Coolify (Matt; aucun RESET)
 
-1. Dans Coolify, vérifier la ressource ALKAO existante et le service PostgreSQL privé alkao-postgres. Le PR #130 rapporte que la base a été créée le 8 décembre, mais son état n'a pas été revalidé le 13 décembre.
-2. Le projet Supabase ysghtkallwuoodwqgkjm est partagé avec FLEXS. **Ne jamais cliquer sur Reset database password** et ne pas modifier le mot de passe source.
-3. Matt fournit de façon privée SOURCE_DATABASE_URL (source Supabase actuelle) et DATABASE_URL (URL interne de alkao-postgres). Garder ALKAO_OPERATIONAL_API_ENABLED=false et ALKAO_RUN_WORKERS=false pendant la copie.
-4. Avant toute copie : confirmer une sauvegarde exploitable, restaurer sur la cible vide, comparer le manifeste alkao_meta.schema_migrations et les tables/données attendues. Le script scripts/verify-postgres-restore.sh est disponible; le rehearsal PR #131 est synthétique et ne remplace pas cette restauration réelle.
-5. Après validation seulement : lancer la copie documentée dans docs/ALKAO_SORTIE_SUPABASE.md, retirer SOURCE_DATABASE_URL, vérifier /health/ready (database up, schema current) et confirmer que l'application utilise PostgreSQL Coolify.
-6. Si l'accès source manque, STOP et demander à Matt de fournir l'accès actuel. Aucun reset, aucune reconnexion FLEXS et aucun contournement.
+1. Identifier l'application existante, image/SHA, domaines, port 8787, healthcheck /health/container et rollback sain. Lire les logs de démarrage et la cause exacte côté base.
+2. Confirmer en privé la configuration de DATABASE_URL vers le Supabase ALKAO actuel, TLS vérifié. Aucun transfert, création de base, reset ou modification de FLEXS.
+3. Contrôler les flags effectifs ALKAO_OPERATIONAL_API_ENABLED, ALKAO_MIGRATE_ON_START et ALKAO_RUN_WORKERS. Les défauts du code ne prouvent pas les valeurs en production. Ne pas activer les ventes, migrations ou workers sans autorisation spécifique.
+4. Prouver une sauvegarde/PITR restaurable et une restauration isolée avec manifeste cohérent avant migrations. #124 et #131 ne sont pas une restauration de production.
+5. Si accès, sauvegarde ou autorisation manquent : STOP, aucun bypass ou déploiement aveugle.
 
 ## Étape 3 — Déploiement automatique (Matt)
 
-Les secrets exacts COOLIFY_WEBHOOK et COOLIFY_TOKEN sont absents : le Deploy #49084011403 a échoué avant l'appel Coolify. Matt doit les saisir dans GitHub → Alkao.ca → Settings → Secrets → Actions, avec un webhook HTTPS limité à la ressource ALKAO et un jeton de permission Deploy uniquement. Ne jamais les lire, copier ou inscrire dans Git.
+Le contrôle COOLIFY_WEBHOOK et COOLIFY_TOKEN a échoué dans Deploy #49103209031 avant Coolify; leur état actuel hors de ce run n'est pas certifié. Matt doit les saisir dans GitHub → Alkao.ca → Settings → Secrets → Actions, avec un webhook HTTPS limité à la ressource ALKAO et un jeton de permission Deploy uniquement. Ne jamais les lire, copier ou inscrire dans Git.
 
 Après saisie : vérifier Deploy et Verify sur le SHA exact; ne pas considérer un HTTP 2xx seul comme preuve de mise en ligne.
 
@@ -99,21 +102,19 @@ Ce qu'ALKAO fait aujourd'hui, à faire valider :
 
 **Commission (Matt, issue #121) :** la base dit 3 % pour Havana, une note demande 0 %. Une marque interne de GROUPE TAKATAK peut être à 0 % ; il faut l'écrire, puis l'envoyer par le contrat de contrôle signé.
 
-## Étape 8 — Sortir ALKAO de la base partagée avec FLEXS (Matt + agent)
+## Étape 8 — Vérifier le schéma Supabase ALKAO (Matt + agent)
 
-Le code de transfert et de vérification est présent sur main. PR #124 a fusionné le vérificateur de restauration; PR #131 a fusionné une répétition synthétique PostgreSQL 16, avec CI et rehearsal verts. **Aucune restauration réelle ni copie de production n'est attestée.**
+Décision #556 : aucun cutover vers PostgreSQL Coolify. Les anciennes procédures de transfert sont historiques et non exécutables pour ALKAO. #124 et #131 couvrent le vérificateur et sa répétition synthétique seulement.
 
-État source relu le 13 décembre :
-- alkao_meta.schema_migrations : 48 lignes, dernière 20261128000100_alkao_voucher_expiry.sql.
-- 20261205000100_alkao_voucher_snapshot.sql : absente.
-- 20261207000100_alkao_email_delivery_generation.sql : absente (delivery_generation absent).
-- Les deux migrations doivent être appliquées sur la cible PostgreSQL après restauration vérifiée, pas sur la base partagée sans sauvegarde et décision de Matt.
+Dernier relevé en lecture seule du 13 décembre (à revalider avant mutation) : 48 migrations sur 50. Deux migrations restent à vérifier, puis appliquer uniquement après sauvegarde restaurable et autorisation :
+- 20261205000100_alkao_voucher_snapshot.sql
+- 20261207000100_alkao_email_delivery_generation.sql
 
-Le PR #130 rapporte que alkao-postgres (PostgreSQL 16) a été créé dans Coolify le 8 décembre, privé et avec sauvegarde quotidienne locale; ce rapport n'a pas été revalidé. Matt fournit les URL source/destination et confirme la sauvegarde. **Aucun RESET du mot de passe partagé avec FLEXS.**
+Valider cible Supabase exacte, restauration isolée, manifeste et non-régression FLEXS. Confirmer ensuite schéma, droits et readiness sur la même base. Aucun worker, reset, changement de plan ou transfert.
 
 ## Étape 9 — Test d'acceptation en direct à 1 $ (Matt + agent, 30 minutes)
 
-Un vrai paiement, sur une séance de test qu'on annule à la fin. Coût net : environ 0 $ (tout est remboursé, commission comprise).
+Scénario historique de recette payante : non autorisé dans cette tranche. Aucun paiement ni remboursement sans accord distinct du propriétaire; coût net et frais non garantis.
 
 **Préparer (Matt, dans /ops) :**
 1. Événements → **Nouvel événement** : « Mise en service ALKAO (test interne) », lieu Havana, catégorie au choix.
