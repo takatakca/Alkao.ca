@@ -85,6 +85,8 @@ const T = {
     print: "Imprimer les billets",
     pick: (i) => `Afficher le billet ${i}`,
     ticketNo: "N° du billet",
+    seat: "Place assignée",
+    seatInfo: (s) => s.section + " · Rangée " + s.rowLabel + " · Siège " + s.seatLabel,
     passAlso: "Valide aussi",
     passEntry: "Une entrée par date avec le même code QR.",
     date: "Date",
@@ -191,6 +193,8 @@ const T = {
     print: "Print the tickets",
     pick: (i) => `Show ticket ${i}`,
     ticketNo: "Ticket no.",
+    seat: "Assigned seat",
+    seatInfo: (s) => s.section + " · Row " + s.rowLabel + " · Seat " + s.seatLabel,
     passAlso: "Also valid",
     passEntry: "One entry per date with the same QR code.",
     date: "Date",
@@ -404,6 +408,7 @@ function Ticket({ t, name, index, count, stub, current, onGate }) {
       ${scannable
         ? html`<div class="qr-field" ref=${field} onClick=${open}><img class="qr" src=${qrDataUrl(t.credential)} alt=${T.qrAlt(t.id.slice(0, 8))} draggable="false" /></div>`
         : html`<div class="qr-field is-empty">${Icon(valid ? "clock" : "ticket")}<p>${valid ? T.qrSoon : T.qrGone}</p></div>`}
+      ${t.seats?.[0] && html`<p class="ticket-seat"><span>${T.seat}</span><strong>${T.seatInfo(t.seats[0])}</strong></p>`}
       <div class="ticket-meta">
         <p class="ticket-no"><span>${T.ticketNo}</span><code>${t.id.slice(0, 8).toUpperCase()}</code></p>
         ${valid ? html`<span class="badge ok">${Icon("check")}${T.valid}</span>`
