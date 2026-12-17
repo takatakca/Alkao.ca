@@ -160,6 +160,10 @@ describe("platform home in the browser", () => {
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Rechercher" });
     await palette.getByText("Vus récemment").waitFor();
+    const paletteInput = palette.locator("[data-palette-input]");
+    await expect.poll(() => paletteInput.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
+    // Read computed styles in the browser realm; this test file intentionally does not load DOM globals in Node.
+    expect(await palette.locator(".palette-bar").evaluate((el) => (globalThis as any).getComputedStyle(el).boxShadow)).not.toBe("none");
     await palette.getByRole("link", { name: new RegExp(TITLE) }).waitFor();
     await page.keyboard.press("Escape");
     // Cleared on request, and stays cleared.
@@ -199,6 +203,28 @@ describe("platform home in the browser", () => {
     await expect.poll(() => dialog.isVisible()).toBe(false);
     expect(await preview.isVisible()).toBe(true);
     await expect.poll(() => page.evaluate(() => (globalThis as any).document.activeElement?.hasAttribute("data-p-follow"))).toBe(true);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("keeps visible focus on a completed follow action without owning newsletter consent", async () => {
+    const { page, context, errors } = await home();
+    await page.locator(".grid .card").getByRole("button", { name: "Aperçu" }).click();
+    const preview = page.getByRole("dialog", { name: TITLE });
+    await preview.waitFor();
+    const followBtn = preview.getByRole("button", { name: /^Suivre / });
+    const brand = (await followBtn.textContent())!.replace(/^Suivre /, "").trim();
+    await followBtn.click();
+    const dialog = page.getByRole("dialog", { name: `Suivre ${brand}` });
+    await dialog.waitFor();
+    await dialog.getByRole("textbox", { name: "Courriel" }).fill("focus-visible@example.test");
+    const optionalConsent = dialog.getByRole("checkbox", { name: /J’accepte de recevoir/ });
+    if (await optionalConsent.count()) await optionalConsent.check();
+    await dialog.getByRole("button", { name: "Suivre" }).click();
+    const done = dialog.getByRole("status");
+    await done.waitFor();
+    await expect.poll(() => done.evaluate((el) => el === (globalThis as any).document.activeElement)).toBe(true);
+    expect(await done.evaluate((el) => (globalThis as any).getComputedStyle(el).outlineStyle)).not.toBe("none");
     expect(errors).toEqual([]);
     await context.close();
   });

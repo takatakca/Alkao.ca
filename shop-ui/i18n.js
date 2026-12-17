@@ -10,8 +10,8 @@ export function pickLanguage() {
 export function switchLanguage(to) {
   try { localStorage.setItem(KEY, to); } catch {}
   const url = new URL(location.href);
-  url.searchParams.delete("lang");
+  if (to === "en") url.searchParams.set("lang", "en");
+  else url.searchParams.delete("lang");
   location.replace(url.toString());
-  location.reload();
 }
 export const localeOf = (lang) => (lang === "en" ? "en-CA" : "fr-CA");
