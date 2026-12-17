@@ -401,6 +401,9 @@ describe("hosted ticket shop", () => {
       });
     expect((await attempt("https://phishing.example/merci")).body.error.code).toBe("return_url_not_allowed");
     expect((await attempt(`${PUBLIC_URL}/acheter/merci/${f.clientId}/${f.brandId}/${hold.body.hold.id}`)).status).toBe(201);
+    const merci = await fetch(`${origin}/acheter/merci/${f.clientId}/${f.brandId}/${hold.body.hold.id}`);
+    expect(merci.status).toBe(200);
+    expect(merci.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
   it("puts a buy button on a Brand's own website", async () => {
@@ -451,12 +454,26 @@ describe("hosted ticket shop", () => {
     const { rows } = await db.pool.query(`SELECT language FROM public.ticketing_buyers WHERE email = 'tourist@example.com'`);
     expect(rows).toEqual([{ language: "en" }]);
 
-    // The switch goes back to French, and ?lang= wins over the browser.
+    // The private ticket wallet keeps its existing language preference behavior.
     await page.getByRole("button", { name: "Français" }).click();
     await page.getByText("Présentez le code QR de chaque billet", { exact: false }).waitFor();
     const forced = await context.newPage();
     await forced.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}?lang=en`);
     await forced.getByRole("heading", { name: "1. Choose your session" }).waitFor();
+  });
+
+  it("keeps the public shop's English alternate explicit in the URL", async () => {
+    const h = seed.havana;
+    const context = await browser.newContext({ locale: "fr-CA" });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+    await page.goto(`${origin}/acheter/${h.clientId}/${h.brandId}/${h.eventId}`);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.getByRole("button", { name: "English" }).click();
+    await page.waitForURL((url) => url.searchParams.get("lang") === "en");
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    expect(new URL(page.url()).searchParams.get("lang")).toBe("en");
+    await context.close();
   });
 
   it("puts an English buy button on a Brand's site with data-lang", async () => {

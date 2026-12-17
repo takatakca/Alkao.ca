@@ -85,6 +85,29 @@ describe("background pass for cron", () => {
     expect(on.waitlistOffers).toMatchObject({ offered: 0, expired: 0, retried: 0, failed: 0, purged: 0 });
   });
 
+  it("keeps newsletter confirmations off unless the dedicated flag is enabled", async () => {
+    const response = await call(testApp(db.pool), "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/newsletter`, {
+      body: { email: "worker-gated@example.com", language: "fr", consent: true },
+    });
+    expect(response.status).toBe(202);
+    const sender = new Outbox();
+    const r = await runBackgroundOnce(db.pool, {
+      email: {
+        sender,
+        publicUrl: "https://billets.alkao.test",
+        credentialMasterSecret: TEST_CREDENTIAL_SECRET,
+        newsletterConfirmationsEnabled: false,
+      },
+      payments: null,
+    }, soon());
+    expect(r.signupEmails).toBeNull();
+    const { rows } = await db.pool.query(
+      `SELECT email_status FROM public.ticketing_newsletter_signups WHERE email = 'worker-gated@example.com'`,
+    );
+    expect(rows).toEqual([{ email_status: "pending" }]);
+    expect(sender.sent.some((message) => message.subject.includes("sign-up") || message.subject.includes("inscription"))).toBe(false);
+  });
+
   it("does nothing while another pass holds the lock, and takes it again afterwards", async () => {
     const other = await db.pool.connect();
     try {

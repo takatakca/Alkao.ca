@@ -319,7 +319,7 @@ export async function checkDatabase(q: Db | Tx, now = new Date()): Promise<Check
                 AND NOT EXISTS (SELECT 1 FROM public.ticketing_campaign_messages s
                                 WHERE s.status = 'sent' AND s.email IS NOT NULL AND s.sent_at > $1::timestamptz - interval '30 minutes'))::int AS emails,
             (SELECT count(*) FROM public.ticketing_campaign_messages WHERE status = 'pending' AND phone IS NOT NULL AND next_attempt_at < $1::timestamptz - interval '60 minutes')::int AS texts,
-            (SELECT count(*) FROM public.ticketing_newsletter_signups WHERE email_status = 'pending' AND next_attempt_at < $1::timestamptz - interval '10 minutes')::int AS signups`,
+            (SELECT count(*) FROM public.ticketing_newsletter_signups WHERE email_status = 'pending' AND cancelled_at IS NULL AND next_attempt_at < $1::timestamptz - interval '10 minutes')::int AS signups`,
     [now],
   );
   const m = mk[0]!;

@@ -121,6 +121,13 @@ describe("buyer tickets page", () => {
     expect(csp).toContain("font-src 'self'");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const asset = await fetch(`${origin}/billets/app.js`);
+    const etag = asset.headers.get("etag");
+    expect(asset.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+    const fresh = await fetch(`${origin}/billets/app.js`, { headers: { "if-none-match": etag! } });
+    expect(fresh.status).toBe(304);
+    expect(fresh.headers.get("etag")).toBe(etag);
   });
 
   it("shows the event and one QR code per ticket, encoding exactly its credential", async () => {

@@ -1,4 +1,41 @@
+## Current guard — 2026-12-14 — NO-GO LIVE
+
+Owner decision [#556](https://github.com/takatakca/takatak-v1/issues/556) supersedes ALL older ALKAO database cutover instructions, including #123: retain the existing shared Supabase project; do not reset, transfer, create, downgrade or change FLEXS. Prior reported organization Pro tier is unresolved; no plan change. Main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: CI 49216181227 and Package 49216181163 succeeded; Deploy 49216675037 failed before Coolify, Verify skipped. New direct web/curl probes could not obtain an HTTP response; no fresh production status/SHA. #127 (818/818), #128 (820/820) and #138 (812/812) independently green, drafts only. DO NOT combine seating and FIFO before integrated synthetic PostgreSQL tests: FIFO creates an unseated hold; the deferred seat-count constraint rejects it, and an enabled sender could attempt delivery before commit. See [integration/recovery gate](ALKAO_RELEASE_GATES_20261214.md) for evidence and test matrix. Matt/operator only: verify existing app and backup/restore, privately configure deployment/DB, authorize exact-SHA deployment separately, then certify readiness and real flows. No purchases, payments, external emails, worker activation, migrations, merge or deployment in this pass. Older checkpoints below are historical, not active instructions.
+
 # ALKAO — Deployment state and verification
+
+## Scope correction — 2026-12-13 22:13 HNE
+
+ALKAO remains on its existing Supabase database under owner decision #556. The older issue #123 plan to migrate the ALKAO database to PostgreSQL on Coolify is superseded. Coolify hosts the existing ALKAO application only; do not create a second app/database, run a data cutover, request SOURCE_DATABASE_URL, reset the shared password or change other projects. Issue #124's local restore verifier does not prove a production backup/restore.
+
+PR #137 prior docs head d1a3b971 passed CI #531 (810/810); the next docs-only handoff commit requires its own exact-head CI. Production remains not live: main CI/Package green, Deploy #33 failed before Coolify, Live #183 observed /health 503, and no production SHA is attested. The connected Supabase organization reports Pro/tier_pro despite the Free-only owner scope; no plan changes without Matt.
+
+## Current release gate — 2026-12-13 21:54 HNE — NOT LIVE
+
+- Current main: 76f00be0519a731157509a82ef9d7d8ff0776f72; CI #527 and Package #172 SUCCESS.
+- Deploy #33 / run 49103209031 FAILURE at Ask Coolify to deploy main; Verify SKIPPED. Existing note reports COOLIFY_WEBHOOK and COOLIFY_TOKEN absent. Last Live #183 / run 49190850955 FAILURE; /health 503, no ALKAO container in service. No production build SHA is attested.
+- Direct verification attempts in this session returned no HTTP response due local DNS/resolution errors (HTTP 000), not a server HTTP status. Operator browser/Coolify access unavailable.
+- Existing ALKAO Supabase project remains ACTIVE_HEALTHY on PostgreSQL 17.11.0.003; 48 migrations applied / 50 in main; 48/48 ticketing tables have RLS. Two migrations remain pending. No payment account/order/ticket; brand visibility OFF; no published/future event.
+- The connected Supabase organization reports Pro/tier_pro, contradicting the #556/Drive note that ALKAO remains Free. Do not create a project, change plans, downgrade, transfer, or reset; Matt must resolve the conflict with awareness of other projects in the organization.
+- Release sequence remains operator-gated: inspect existing Coolify resource/image/logs/rollback and private DATABASE_URL/TLS; configure GitHub deployment secrets privately; prove backup/PITR and isolated restore before migrations; only then, with separate authorization, Deploy/Verify exact SHA and verify /health, /health/ready, /health/container, all domains and /offres. Keep workers/email/payment activation off without separate approval.
+
+## Continuation check — 2026-12-11 09:25 EST
+
+Scheduled Live run #179 at 2026-12-11 00:59 EST completed SUCCESS. The log confirms `/health` 200 and exact build `720e823b35b15dee5749ec343c0d765a8719e9fd`, `/health/ready` database=up/schema=current, and homepage 200. This is one successful probe, not sustained availability or strict Verify deployment. A later public-web vantage loaded the homepage but it stated that no organizer currently lists an event; the same web vantage could not fetch `/health`, `/health/ready` or `/offres` directly. Treat those as fetch limitations, not confirmed origin HTTP statuses.
+
+PR #133's CI #48666390680 failed one time-dependent assertion in `test/ops/session-batch.test.ts` (810/811); it was not a production or application-code failure. The fixture now uses 2035 dates, safely beyond `seedTenant`'s `now() + 30 days` on-sale record (commits `4ad8c10`, `ec111dae`). Exact code/test head `bba2d8a6ab79e5cae0304d40dab68d4aa5db68f6` passed CI #499 (`48802625632`): 115/115 test files and 811/811 tests; TypeScript, migration, secret and container/catalog checks all passed. The final documentation-only log update triggers its own CI. No main merge or production change.
+
+Google Drive connector availability: workspace reports `DISABLED_BY_ADMIN` / `NOT_AVAILABLE`; no Drive notes could be read or updated. Enable the connector administratively and connect the intended account to resume the Drive mirror.
+
+## Read-only checkpoint — 2026-12-10 17:41 EST
+
+The 10 December 17:20 EST external observations are intermittent, not a stable release: `/health` returned HTTP 200 and build `720e823b35b15dee5749ec343c0d765a8719e9fd`; `/health/ready` alternated between HTTP 200 (`database=up`, `schema=current`) and HTTP 503; `alkao.ca` and `billets.promohavana.ca` also returned 503/upstream timeouts in some requests; `www` aliases redirected or failed; `/` and `/offres` returned 200 then 503; the latest public Havana catalog request returned 503. Keep issue #119 open.
+
+Live run #178 (2026-12-10 09:50 UTC) passed an availability check. It is not strict source attestation: `live.yml` calls `live-watch.ts --expect-build` but omits `--require-build`, so an old build is a warning. The strict `Verify deployment` workflow uses `--require-build`; no successful strict verification for current `main` was observed in the current run list. A single `/health` 200 naming main does not cancel the intermittent failures.
+
+PR/CI snapshot: #131 CI #491 and synthetic restore run #3 SUCCESS (811/811); #132 CI #490 SUCCESS (812/812); #127 CI #489 SUCCESS (818/818); #126 CI #488 SUCCESS (810/810); #128 latest CI #485 SUCCESS. All remain open; they prove code/tests, not a live release. The approved ALKAO-only archive and same-backup manifest are still needed for an actual restore. No production copy/cutover, SMTP credentials, Stripe merchant connection, purchase or scan is certified.
+
+Next owner/operator steps remain #119 and #123: repair existing Coolify app's private database variables/health check, provide backup+manifest, prove isolated restore, carry out the guarded copy/cutover, then verify sustained readiness and exact SHA. No credentials or connection strings belong in this repository.
 
 ## New verified checkpoint — 2026-12-05
 
