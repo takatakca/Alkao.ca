@@ -1,73 +1,63 @@
-# Première vente réelle sur ALKAO : la liste, dans l'ordre (5 décembre 2026, mise à jour le 6)
+## Current guard — 2026-12-14 — NO-GO LIVE
 
-> **6 décembre — directives du propriétaire** (note Drive « 00 — ALKAO — LIRE EN PREMIER », relayée dans l'issue #119) : base **PostgreSQL auto-hébergée sur Coolify**, courriel par **SMTP seulement** (plus de Resend), aucun achat, aucune modification des clés Stripe par un agent. Les étapes 5 et 8 ci-dessous suivent ces directives.
+Owner decision [#556](https://github.com/takatakca/takatak-v1/issues/556) supersedes ALL older ALKAO database cutover instructions, including #123: retain the existing shared Supabase project; do not reset, transfer, create, downgrade or change FLEXS. Prior reported organization Pro tier is unresolved; no plan change. Main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: CI 49216181227 and Package 49216181163 succeeded; Deploy 49216675037 failed before Coolify, Verify skipped. New direct web/curl probes could not obtain an HTTP response; no fresh production status/SHA. #127 (818/818), #128 (820/820) and #138 (812/812) independently green, drafts only. DO NOT combine seating and FIFO before integrated synthetic PostgreSQL tests: FIFO creates an unseated hold; the deferred seat-count constraint rejects it, and an enabled sender could attempt delivery before commit. See [integration/recovery gate](ALKAO_RELEASE_GATES_20261214.md) for evidence and test matrix. Matt/operator only: verify existing app and backup/restore, privately configure deployment/DB, authorize exact-SHA deployment separately, then certify readiness and real flows. No purchases, payments, external emails, worker activation, migrations, merge or deployment in this pass. Older checkpoints below are historical, not active instructions.
 
-Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. Les étapes **Matt** demandent ses comptes (Coolify, Stripe, serveur SMTP, GitHub, /ops) ou une décision d'affaires. Toutes les autres sont faites par l'agent.
+# Première vente réelle sur ALKAO : liste ordonnée et gates — état au 13 décembre 2026
 
-## Où on en est (vérifié le 5 décembre, en lecture seule)
+> **Décision propriétaire prioritaire [#556](https://github.com/takatakca/takatak-v1/issues/556)** : ALKAO reste sur son Supabase existant; Coolify héberge l'application seulement. Aucun transfert de base, reset, modification de FLEXS, changement de plan ou DDL sans sauvegarde restaurable et autorisation distincte. SMTP seulement; aucun achat, paiement, remboursement, envoi réel, activation des workers ou secret manipulé par l'agent.
 
-| Quoi | État | Preuve |
+Cette liste remplace `CE_SOIR_HAVANA.md`, écrite pour l'Halloween du 31 octobre, qui est passée. Elle mène de l'état actuel à une vraie vente Havana, payée en direct, scannée aux portes et remboursable. Chaque étape a sa preuve. L'agent exécute les étapes non protégées; tout accès privé, secret, paiement, signature, décision d'affaires ou publication reste réservé à Matt/organisateur.
+
+## Où on en est — snapshot en lecture seule, 13 décembre 2026
+
+| Quoi | État réel | Preuve |
 |---|---|---|
-| Code | `main` = `750b449` (Run 112). CI `qa` verte. | GitHub Actions, CI du 13 novembre |
-| Tests | 752 tests verts sur `main`, refaits le 5 décembre sur une base jetable | `npm run qa` |
-| Version en ligne | `750b449` servie jusqu'au 1er décembre | workflow Live du 1er décembre, 05 h 53 UTC |
-| Base de production | 48 migrations sur 48 appliquées (13 novembre, 11 h 50 UTC) | `alkao_meta.schema_migrations` |
-| **alkao.ca** | **503 depuis le 1er décembre, 16 h 33 UTC.** Depuis le soir du 5 décembre : conteneur Run 113 en service (build `5f3481d`), page de maintenance, `/health/ready` = `database: down`, `reason: auth_failed` | Live en échec depuis le 2 décembre ; journaux Supabase ; relevé externe, issue #119 |
-| Migrations | 48 appliquées sur 49 : `20261205000100_alkao_voucher_snapshot.sql` (PR #118) attend. Elle passera au démarrage, une fois le mot de passe corrigé | `alkao_meta.schema_migrations`, issue #119 |
-| Havana dans ALKAO | Client « Promo Havana / Havana Resort » actif, commission 3 %, marque Havana Resort active, billetterie active, 1 propriétaire | tables `ticketing_clients`, `_brands`, `_entitlements`, `_memberships` |
-| Apparence et politique | Logo, couleur, courriel, politique de remboursement et site de retour (`www.promohavana.ca`) enregistrés. **« Afficher sur ALKAO » décoché.** | `ticketing_brand_settings` |
-| Événements | Seulement « Halloween Havana 2026 », en brouillon, dates passées. **Aucun événement à venir.** | `ticketing_events`, `_sessions` |
-| Paiements | **Aucun compte Stripe branché pour Havana.** Aucune commande, aucun billet. | `ticketing_payment_accounts` = 0 |
+| Code (snapshot avant ce brouillon) | main = 76f00be0519a731157509a82ef9d7d8ff0776f72; CI #49102878763 SUCCESS; Package #49102878744 SUCCESS | GitHub Actions |
+| Vérification restauration | PR #131 fusionnée; CI #49082850744 et rehearsal PostgreSQL 16 synthétique #49082850755 SUCCESS | GitHub Actions; aucune base réelle touchée |
+| Version en ligne | Live #49190850955, 13 décembre 20:19 HNE : /health HTTP 503; aucun SHA servi prouvé. | GitHub Actions |
+| Déploiement | Deploy #49103209031 échoue au contrôle COOLIFY_WEBHOOK / COOLIFY_TOKEN avant Coolify; Verify skipped. | GitHub Actions |
+| Base source | Supabase ALKAO ysghtkallwuoodwqgkjm ACTIVE_HEALTHY, partagé avec FLEXS. | Connecteur Supabase, lecture seule |
+| Migrations ALKAO | 48 appliquées; dernière 20261128000100_alkao_voucher_expiry.sql. Deux migrations du dépôt absentes : voucher snapshot et email delivery generation. | alkao_meta.schema_migrations + colonnes absentes |
+| Havana | Client actif, Brand active, entitlement actif, 1 propriétaire actif; commission 3 % persistée. | Tables ticketing_* |
+| Apparence / publication | show_on_alkao=false. | ticketing_brand_settings |
+| Événements | Halloween 2026 en brouillon; deux séances passées; aucun événement futur. | ticketing_events, ticketing_sessions |
+| Paiements | 0 compte Stripe, 0 commande, 0 billet. | ticketing_payment_accounts, ticketing_orders, ticketing_tickets |
 
-### Pourquoi alkao.ca est en panne
+### Pourquoi la première vente n'est pas prête
 
-Depuis le 13 novembre, FLEXS (flexs.ca) vit dans le même projet Supabase qu'ALKAO (`ysghtkallwuoodwqgkjm`). Le 1er décembre, son déploiement demandait le mot de passe de la base. Supabase ne montre pas un mot de passe existant : il a été réinitialisé. ALKAO a gardé l'ancien dans `DATABASE_URL`.
+Le Client/Brand/entitlement Havana existent déjà; le problème n'est pas de les recréer. Le runtime ALKAO_OPERATIONAL_API_ENABLED est OFF par défaut dans src/config.ts et sa valeur Coolify actuelle n'est pas accessible ici. La Brand n'a pas opté pour l'affichage public, aucun compte Stripe n'est connecté, et le seul événement est passé/en brouillon.
 
-- Le pooler Supabase refuse ALKAO depuis 16 h 33 UTC : environ 3 500 refus « password authentication failed » par jour.
-- Le contrôle de santé du conteneur demandait la base. Coolify a donc retiré le conteneur, et alkao.ca a répondu un 503 nu.
-- Le Run 113 a changé ce comportement : depuis le 5 décembre au soir, alkao.ca montre la page de maintenance et nomme la cause (voir plus bas).
+La base reste sur Supabase selon #556. Le scénario #130 est supersédé (#130 fermé sans fusion). #124 fournit le vérificateur et #131 fusionnée sa répétition synthétique, pas une preuve de restauration réelle.
+
+**Interdiction absolue : ne pas réinitialiser le mot de passe Supabase** (projet partagé avec FLEXS), ne pas activer l'API globale, ne pas publier l'ancien événement, ne pas créer de paiement ou d'achat test sans autorisation de Matt.
 
 ## La liste
 
 | # | Qui | Quoi | Preuve que c'est fait |
 |---|---|---|---|
-| 1 | Agent | Run 113 : une panne de base se voit et se nomme. **Fait** (PR de ce document). | CI `qa` verte |
-| 2 | **Matt** | Remettre alkao.ca en ligne : nouveau mot de passe dans `DATABASE_URL`, chemin du contrôle de santé, Redeploy. | Live vert, `/health` montre le SHA de `main` |
-| 3 | **Matt** | Secrets GitHub `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` : chaque fusion verte se déploie seule. | Actions → Deploy vert |
-| 4 | **Matt** | Clé Stripe live et webhook Connect de la plateforme TAKATAK. | `check:golive` : « Stripe en mode live », webhook vu |
-| 5 | **Agent, puis Matt** | Courriel par SMTP (issue #122) : l'agent remplace Resend, Matt donne le serveur SMTP. | Courriel de billets reçu à l'étape 9 |
-| 6 | **Matt** | Brancher le Stripe de Havana dans /ops → Paiements. | `charges_enabled` vrai (l'agent le lit) |
-| 7 | **Comptable, Matt** | Valider TPS/TVQ telles qu'ALKAO les applique ; trancher la commission de Havana, 0 % demandée ou 3 % en base (issue #121). | Accord écrit |
-| 8 | **Agent, puis Matt** | Sortir ALKAO de la base partagée avec FLEXS, vers un PostgreSQL sur Coolify (issue #123, PR #124). | `/health/ready` sur la nouvelle base, `schema: current` |
-| 9 | **Matt + agent** | Test d'acceptation en direct à 1 $ : 4 billets, scans, double scan refusé, remboursement, annulation. | Contrôle de l'agent dans la base et Stripe |
-| 10 | **Matt + personnel** | Essai aux portes sur de vrais téléphones, avec et sans réseau. | Compteur de la porte, aucun écart non expliqué |
-| 11 | **Matt** | Créer et publier le prochain événement Havana, cocher « Afficher sur ALKAO ». | Il apparaît sur alkao.ca |
-| 12 | Agent | Vérification finale en ligne et rapport. | Live vert, première commande réelle vue |
+| 1 | Agent | Vérifier code, isolation tenant, restauration synthétique et CI. Fait pour la tranche #131. | CI #49083716717 + rehearsal #49082850755 verts |
+| 2 | Matt | Inspecter l'application Coolify existante, le rollback et les paramètres de déploiement privés; aucun déploiement avant le gate de sauvegarde. | Cible et diagnostic vérifiés |
+| 3 | Matt | Conserver Supabase; prouver la sauvegarde/restauration isolée avant migrations; déployer le SHA approuvé seulement sur autorisation. | Deploy/Verify verts, SHA exact, database=up, schema=current |
+| 4 | Matt | Fournir les paramètres SMTP TLS. | check:golive SMTP OK; courriel réel uniquement après autorisation |
+| 5 | Matt | Configurer Stripe plateforme et connecter le compte marchand Havana. | charges_enabled et payouts_enabled vrais |
+| 6 | Matt + comptable | Valider TPS/TVQ et trancher 0 % demandé vs 3 % en base. | Accord écrit |
+| 7 | Matt / organisateur | Approuver le prochain événement 2027 : dates, prix, capacités, contenu; cocher ensuite Afficher sur ALKAO. | Événement futur publié et visible |
+| 8 | Matt + personnel | Test d'acceptation et essai aux portes, seulement après autorisation explicite; aucun achat dans cette tranche. | Paiement, billets, courriels et scans vérifiés |
+| 9 | Agent | Vérification finale exact-SHA, DB, boutique et rapport. | Live + première vente réelle vérifiée |
 
-Les étapes 2 à 6 sont des réglages : aucune ne demande de code. Faites-les dans l'ordre, l'agent vérifie après chacune.
+## Étape 2 — Supabase existant et application Coolify (Matt; aucun RESET)
 
-## Étape 2 — Remettre alkao.ca en ligne (Matt, 5 minutes, Coolify)
+1. Identifier l'application existante, image/SHA, domaines, port 8787, healthcheck /health/container et rollback sain. Lire les logs de démarrage et la cause exacte côté base.
+2. Confirmer en privé la configuration de DATABASE_URL vers le Supabase ALKAO actuel, TLS vérifié. Aucun transfert, création de base, reset ou modification de FLEXS.
+3. Contrôler les flags effectifs ALKAO_OPERATIONAL_API_ENABLED, ALKAO_MIGRATE_ON_START et ALKAO_RUN_WORKERS. Les défauts du code ne prouvent pas les valeurs en production. Ne pas activer les ventes, migrations ou workers sans autorisation spécifique.
+4. Prouver une sauvegarde/PITR restaurable et une restauration isolée avec manifeste cohérent avant migrations. #124 et #131 ne sont pas une restauration de production.
+5. Si accès, sauvegarde ou autorisation manquent : STOP, aucun bypass ou déploiement aveugle.
 
-1. Coolify → application ALKAO (application16) → **Environment Variables** → `DATABASE_URL`.
-2. Remplacer le mot de passe, entre `postgres.ysghtkallwuoodwqgkjm:` et `@`, par le mot de passe actuel de la base. C'est celui collé le 1er décembre dans le secret GitHub `SUPABASE_DB_PASSWORD` de FLEXS.
-   - S'il contient `@`, `:`, `/`, `#`, `?` ou `%`, il doit être encodé pour une adresse (`@` devient `%40`).
-   - Si personne ne l'a plus : Supabase → projet ALKAO → Database → **Reset database password**, puis mettre le nouveau à **deux** endroits, `DATABASE_URL` d'ALKAO dans Coolify et `SUPABASE_DB_PASSWORD` de FLEXS dans GitHub.
-3. Coolify → ALKAO → **Health check** : chemin `/health/container` au lieu de `/health/ready`. Si le contrôle de santé de Coolify est désactivé, rien à faire : l'image utilise déjà `/health/container`.
-4. **Redeploy**, sur `main`.
-5. Dire à l'agent que c'est fait. Il relance le workflow Live et vérifie `/health` (SHA), `/health/ready` (`"database":"up"`, `"schema":"current"`) et la page d'accueil.
+## Étape 3 — Déploiement automatique (Matt)
 
-**Si `/health/ready` dit encore `unreachable` après la correction :** Supabase bannit pendant un temps les adresses qui ont raté trop de connexions. Supabase → projet ALKAO → Database → **Network bans** : retirer l'adresse du serveur Coolify. Depuis le Run 113b, ALKAO ne retente plus la connexion pendant 30 secondes après un mot de passe refusé, pour éviter ce bannissement.
+Le contrôle COOLIFY_WEBHOOK et COOLIFY_TOKEN a échoué dans Deploy #49103209031 avant Coolify; leur état actuel hors de ce run n'est pas certifié. Matt doit les saisir dans GitHub → Alkao.ca → Settings → Secrets → Actions, avec un webhook HTTPS limité à la ressource ALKAO et un jeton de permission Deploy uniquement. Ne jamais les lire, copier ou inscrire dans Git.
 
-**Pour que ça ne se reproduise pas :** tant que FLEXS partage le projet, toute réinitialisation du mot de passe de la base doit être reportée dans `DATABASE_URL` d'ALKAO le jour même. L'étape 8 règle la cause.
-
-## Étape 3 — Déploiement automatique (Matt, 10 minutes)
-
-Suivre `docs/ALKAO_DEPLOY_COOLIFY.md`, section « Automatic deployment » :
-- dans Coolify, un jeton API limité au déploiement et l'adresse du webhook de déploiement d'ALKAO ;
-- dans GitHub → Alkao.ca → Settings → Secrets → Actions : `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` ;
-- couper l'Auto Deploy de Coolify, pour qu'un seul chemin déploie.
-
-Preuve : Actions → **Deploy** → Run workflow, puis **Verify deployment** vert.
+Après saisie : vérifier Deploy et Verify sur le SHA exact; ne pas considérer un HTTP 2xx seul comme preuve de mise en ligne.
 
 ## Étape 4 — Stripe live (Matt, 15 minutes)
 
@@ -80,13 +70,19 @@ Le compte Stripe de la plateforme est celui de **GROUPE TAKATAK**, avec Connect 
 4. Vérifier `ALKAO_STRIPE_ONBOARDING_REFRESH_URL` et `ALKAO_STRIPE_ONBOARDING_RETURN_URL` = `https://alkao.ca/ops`.
 5. Redeploy. Le bandeau « mode test » disparaît de la boutique et de /ops.
 
-## Étape 5 — Courriels par SMTP (agent, puis Matt)
+## Étape 5 — Courriels par SMTP (Matt, 10 minutes ; code fait au Run 114)
 
-Directive du 6 décembre : SMTP seulement. Le code envoie encore par Resend (`src/delivery/email.ts`).
-1. **Agent (issue #122) :** un envoi SMTP en TLS (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `ALKAO_EMAIL_FROM`). Il garde les codes QR en pièces jointes, le désabonnement, la file d'envoi et les reprises. Aucun courriel réel pendant le développement.
-2. **Matt :** le serveur SMTP et une adresse d'envoi de son domaine (par exemple `billets@promohavana.ca`), mis dans Coolify → ALKAO, puis Redeploy.
+Directive du 6 décembre : SMTP seulement. **Fait par l'agent (Run 114) :** ALKAO envoie par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés. Aucun courriel réel n'a été envoyé pendant le développement : les tests parlent à un serveur SMTP local.
 
-Sans courriel, l'acheteur garde ses billets sur la page « mes billets » : c'est voulu, un courriel raté n'annule jamais un billet. La vente réelle attend tout de même cette étape.
+**Matt, dans Coolify → ALKAO → Environment Variables :**
+1. `SMTP_HOST`, `SMTP_PORT` (587 avec STARTTLS, ou 465 avec `SMTP_SECURE=true`), `SMTP_USER`, `SMTP_PASSWORD` : ceux du serveur d'envoi choisi (celui du domaine, ou un service SMTP).
+2. `ALKAO_EMAIL_FROM` : une adresse d'un domaine dont les enregistrements SPF, DKIM et DMARC autorisent ce serveur (par exemple `billets@promohavana.ca`).
+3. Supprimer `RESEND_API_KEY` et `RESEND_WEBHOOK_SECRET` s'ils existent (`check:golive` les signale).
+4. Redeploy.
+
+Preuve : `npm run check:golive` affiche « Courriels par SMTP : …, STARTTLS obligatoire », puis le courriel de billets arrive à l'étape 9.
+
+Sans courriel, l'acheteur garde ses billets sur la page « mes billets » : un courriel raté n'annule jamais un billet. Les rebonds ne sont plus retirés automatiquement tant qu'aucun lecteur des avis de non-remise SMTP n'existe : pour les campagnes, retirer à la main une adresse qui rebondit (/ops → Clients → « Désabonner des courriels »).
 
 ## Étape 6 — Le Stripe de Havana (Matt, 10 minutes)
 
@@ -106,23 +102,19 @@ Ce qu'ALKAO fait aujourd'hui, à faire valider :
 
 **Commission (Matt, issue #121) :** la base dit 3 % pour Havana, une note demande 0 %. Une marque interne de GROUPE TAKATAK peut être à 0 % ; il faut l'écrire, puis l'envoyer par le contrat de contrôle signé.
 
-## Étape 8 — Sortir ALKAO de la base partagée avec FLEXS (agent, puis Matt)
+## Étape 8 — Vérifier le schéma Supabase ALKAO (Matt + agent)
 
-FLEXS et ALKAO partagent une base, un mot de passe et une clé de service. Conséquences :
-- **Panne :** une opération sur FLEXS peut couper ALKAO, comme le 1er décembre.
-- **Données :** les fonctions FLEXS détiennent la clé de service du projet. Elles pourraient lire les acheteurs et les commandes de Havana dès la première vente (Loi 25 : accès limité à ceux qui en ont besoin).
-- **Charge :** l'annuaire FLEXS (environ 158 000 entreprises) tourne sur la même machine.
+Décision #556 : aucun cutover vers PostgreSQL Coolify. Les anciennes procédures de transfert sont historiques et non exécutables pour ALKAO. #124 et #131 couvrent le vérificateur et sa répétition synthétique seulement.
 
-Directive du 6 décembre : **PostgreSQL auto-hébergé sur Coolify**, sans achat. ALKAO s'y prête déjà : `npm run db:migrate` crée sur un PostgreSQL ordinaire les rôles et `auth.uid()` dont ses règles RLS ont besoin (`supabase/bootstrap/plain_postgres.sql`, Run 62), sans droit par défaut.
-1. **Agent (issue #123, PR #124) :** la procédure de sauvegarde et de restauration vérifiée, et la copie de la configuration de Havana (client, marque, apparence, politique). Les droits arrivent par le contrat de contrôle signé. Rien n'est vendu aujourd'hui : il n'y a aucune commande à déplacer.
-2. **Matt, dans Coolify :** une base PostgreSQL 16 dans le même projet, sans port public, puis son adresse interne dans `DATABASE_URL` d'ALKAO, et Redeploy. ALKAO y applique ses migrations au démarrage.
-3. **Agent :** vérifier `/health/ready` (`schema: current`) et que FLEXS n'a plus aucun accès aux données d'ALKAO.
+Dernier relevé en lecture seule du 13 décembre (à revalider avant mutation) : 48 migrations sur 50. Deux migrations restent à vérifier, puis appliquer uniquement après sauvegarde restaurable et autorisation :
+- 20261205000100_alkao_voucher_snapshot.sql
+- 20261207000100_alkao_email_delivery_generation.sql
 
-Faire cette étape **avant** le test de l'étape 9 : sinon le test écrit ses données dans la base qu'on quitte.
+Valider cible Supabase exacte, restauration isolée, manifeste et non-régression FLEXS. Confirmer ensuite schéma, droits et readiness sur la même base. Aucun worker, reset, changement de plan ou transfert.
 
 ## Étape 9 — Test d'acceptation en direct à 1 $ (Matt + agent, 30 minutes)
 
-Un vrai paiement, sur une séance de test qu'on annule à la fin. Coût net : environ 0 $ (tout est remboursé, commission comprise).
+Scénario historique de recette payante : non autorisé dans cette tranche. Aucun paiement ni remboursement sans accord distinct du propriétaire; coût net et frais non garantis.
 
 **Préparer (Matt, dans /ops) :**
 1. Événements → **Nouvel événement** : « Mise en service ALKAO (test interne) », lieu Havana, catégorie au choix.
@@ -169,12 +161,16 @@ Ce qu'on accepte : tout ce qui est écrit à l'étape 9, sur les trois télépho
 
 Limite connue, écrite depuis le début : deux téléphones **tous deux hors ligne** peuvent laisser passer le même billet une fois chacun. Le rapport de synchronisation le montre ensuite. Le soir venu, gardez le hors-ligne pour une porte sans réseau, pas pour toutes.
 
-## Étape 11 — La vraie vente (Matt)
+## Étape 11 — Le prochain événement (Matt / organisateur)
 
-1. /ops → **Nouvel événement** pour le prochain événement de Havana : dates, prix, capacité, photo, fiche. Ou envoyer ces informations à l'agent, qui prépare un fichier pour `npm run events:import`.
-2. Publier l'événement et ses séances.
-3. Apparence → ALKAO → cocher **Afficher mes événements sur ALKAO**.
-4. promohavana.ca : ses boutons d'achat passent à ALKAO dès qu'ALKAO a des dates en vente, si `ALKAO_URL`, `ALKAO_CLIENT_ID` et `ALKAO_BRAND_ID` sont réglés sur l'application Promo Havana dans Coolify. L'agent vérifie le site après la publication.
+Halloween 2026 est passé : ne pas réimporter ni republier catalogs/havana-halloween-2026.json.
+
+Matt/organisateur approuve les dates 2027, les prix, la capacité par séance, les photos et les conditions. Ensuite seulement :
+1. Créer l'événement futur et ses séances dans /ops (ou préparer un import à partir des données approuvées).
+2. Publier l'événement et les séances.
+3. Apparence → ALKAO → cocher Afficher mes événements sur ALKAO.
+4. Vérifier la boutique publique sur l'exact SHA et les mêmes prix/inventaires.
+5. Configurer PromoHavana avec ALKAO_URL, ALKAO_CLIENT_ID et ALKAO_BRAND_ID uniquement après validation du flux ALKAO.
 
 ## Étape 12 — Vérification finale (agent)
 

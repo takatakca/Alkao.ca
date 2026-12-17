@@ -41,7 +41,7 @@ services:
       DATABASE_URL: postgres://postgres:alkao-local-only@db:5432/alkao
     command: ["node", "--import", "tsx", "scripts/sweeper.ts"]
 
-  # Need Resend (email) and Stripe (cancellations): docker compose --profile workers up
+  # Need SMTP TLS settings (email) and Stripe (cancellations): docker compose --profile workers up
   email:
     build: .
     profiles: ["workers"]

@@ -7,13 +7,14 @@ import { CONTROL_CONTRACT_VERSION } from "../../src/contracts/control-v1.js";
 import type { Db } from "../../src/db/pool.js";
 
 export const JWT_SECRET = "test-only-jwt-secret-0123456789abcdef0123456789";
+export const JWT_ISSUER = "https://auth.takatak.test/auth/v1";
 export const CONTROL_KEY_ID = "takatak-test";
 export const CONTROL_SECRET = "test-only-control-secret-0123456789abcdef";
 
 export function testApp(db: Db, overrides: Partial<AppDeps> = {}) {
   return createApp({
     db,
-    auth: createSupabaseJwtVerifier({ secret: JWT_SECRET }),
+    auth: createSupabaseJwtVerifier({ secret: JWT_SECRET, issuer: JWT_ISSUER }),
     operationalApiEnabled: true,
     controlKeys: new Map([[CONTROL_KEY_ID, CONTROL_SECRET]]),
     holdTtlSeconds: 600,
@@ -42,6 +43,7 @@ export async function tokenFor(userId: string, opts: { secret?: string; role?: s
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setAudience("authenticated")
+    .setIssuer(JWT_ISSUER)
     .setIssuedAt()
     .setExpirationTime(opts.expiresIn ?? "5m")
     .sign(new TextEncoder().encode(opts.secret ?? JWT_SECRET));

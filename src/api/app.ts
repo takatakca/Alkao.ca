@@ -43,7 +43,6 @@ import { mountUnsubscribe } from "./unsubscribe.js";
 import * as newsletterDb from "../db/newsletter.js";
 import { mountNewsletterPage } from "./newsletter-page.js";
 import { replyIntent, twilioSignatureValid } from "../delivery/sms.js";
-import { emailEventOf, resendSignatureValid } from "../delivery/bounces.js";
 import { normalizePhone } from "../domain/customers.js";
 import { localDate } from "../domain/customers.js";
 import * as journal from "../ops/journal.js";
@@ -101,8 +100,6 @@ export interface AppDeps {
   metricsToken?: string | null;
   /** Run 46: Twilio's auth token, to check its webhook's signature; null until texts are configured. */
   twilioAuthToken?: string | null;
-  /** Run 48: Resend's webhook signing secret (bounces, spam complaints); null until it is set up. */
-  resendWebhookSecret?: string | null;
   /** Run 62: the release answering, shown by /health; null when unknown. */
   buildId?: string | null;
   /** Run 113b: true while startup migrations wait for the database (src/ops/startup.ts). */
@@ -460,9 +457,12 @@ export function createApp(deps: AppDeps) {
     const at = now().getTime();
     if (!signupByIp.take(`${scope.clientId}:${clientIp(c, deps.trustedProxyHops ?? 1)}`, at)) return fail(c, 429, "rate_limited");
     const body = api.NewsletterSignup.parse(await readJson(c));
-    if (!signupByBrand.take(`${scope.clientId}:${scope.brandId}`, at)) return fail(c, 429, "rate_limited");
-    if (signupByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) {
-      await withTransaction(deps.db, (tx) => newsletterDb.requestSignup(tx, scope, body, now()));
+    // Uniform acknowledgement, but never persist or queue a signup without explicit consent.
+    if (body.consent === true) {
+      if (!signupByBrand.take(`${scope.clientId}:${scope.brandId}`, at)) return fail(c, 429, "rate_limited");
+      if (signupByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) {
+        await withTransaction(deps.db, (tx) => newsletterDb.requestSignup(tx, scope, { ...body, consent: true }, now()));
+      }
     }
     return c.json({ ok: true }, 202);
   });
@@ -1237,23 +1237,8 @@ export function createApp(deps: AppDeps) {
     return c.body('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', 200, { "content-type": "text/xml; charset=utf-8" });
   });
 
-  // ── Run 48: Resend's webhook: e-mails that bounced or were marked as spam ───
-  // Authenticated by Resend's (Svix) signature; 404 until the secret is configured.
-  app.post("/v1/webhooks/resend", async (c) => {
-    if (!deps.resendWebhookSecret) return fail(c, 404, "not_found");
-    const raw = await c.req.text();
-    const headers = { id: c.req.header("svix-id"), timestamp: c.req.header("svix-timestamp"), signature: c.req.header("svix-signature") };
-    if (!resendSignatureValid(deps.resendWebhookSecret, headers, raw, now())) return fail(c, 403, "invalid_signature");
-    let payload: unknown;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      return fail(c, 400, "invalid_json");
-    }
-    const event = emailEventOf(payload);
-    if (event) await withTransaction(deps.db, (tx) => campaignsDb.recordEmailEvent(tx, event, now()));
-    return c.json({ received: true });
-  });
+  // Run 48's provider-specific bounce webhook is gone (Run 114, SMTP only).
+  // campaignsDb.recordEmailEvent stays for a later trusted reader of SMTP bounce reports.
 
   app.post("/v1/webhooks/stripe", async (c) => {
     if (!deps.paymentGateway) return fail(c, 503, "payments_not_configured");
@@ -1330,9 +1315,19 @@ export function createApp(deps: AppDeps) {
   });
 
   // ── Run 03: credentials and gates ────────────────────────────────────────
+  app.get(`${ADMIN}/sessions/:sessionId/scanner-revision`, ...admin, can("ticketing.scan"), async (c) => {
+    const sessionId = param(c, "sessionId");
+    if (!sessionId) return fail(c, 404, "session_not_found");
+    const scannerRevision = await credentialsDb.scannerRevision(deps.db, c.get("scope"), sessionId);
+    if (scannerRevision === null) return fail(c, 404, "session_not_found");
+    c.header("Cache-Control", "no-store");
+    return c.json({ scannerRevision });
+  });
+
   app.get(`${ADMIN}/sessions/:sessionId/scanner-manifest`, ...admin, can("ticketing.scan"), async (c) => {
     const sessionId = param(c, "sessionId");
     if (!sessionId) return fail(c, 404, "session_not_found");
+    c.header("Cache-Control", "no-store");
     return c.json({ manifest: await credentials.manifest(c.get("scope"), sessionId) });
   });
 
@@ -1363,6 +1358,16 @@ export function createApp(deps: AppDeps) {
       c.get("userId"),
     );
     return c.json({ scan: outcome });
+  });
+
+  app.post(`${ADMIN}/scanner/admit-group`, ...admin, can("ticketing.scan"), async (c) => {
+    const body = api.ManualAdmitGroupRequest.parse(await readJson(c));
+    const result = await credentials.admitGroupManually(
+      c.get("scope"),
+      { sessionId: body.sessionId, reference: body.reference, ticketIds: body.ticketIds, deviceId: body.deviceId ?? null },
+      c.get("userId"),
+    );
+    return c.json({ group: result });
   });
 
   app.post(`${ADMIN}/scanner/scans/batch`, ...admin, can("ticketing.scan"), async (c) => {

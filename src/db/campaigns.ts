@@ -353,9 +353,10 @@ export async function recordSmsReply(tx: Tx, phone: string, intent: "stop" | "st
 }
 
 
-// ── Run 48: messages that bounced or were marked as spam (Resend's webhook) ──
+// ── Run 48: messages that bounced or were marked as spam ──
+// SMTP DSN ingestion is not implemented yet; see delivery/bounces.ts and issue #143.
 /**
- * When a campaign is held. Mailbox providers and Resend judge the sender on its bounces
+ * When a campaign is held. Mailbox providers assess the sending domain from its bounces
  * (keep them under 4 %) and spam complaints (well under 0.1 %): an old list can get the
  * whole sending domain blocked, ticket e-mails included. Counted on what the campaign sent
  * since it started, or since staff last resumed it.
@@ -364,8 +365,8 @@ export const HOLD_RULES = { minSent: 100, bounceRate: 0.04, minComplaints: 3, co
 
 /**
  * A bounce or a complaint, wherever it came from. The message is marked; the address gets
- * no more marketing in any Brand's file (Resend no longer delivers to it from this sender
- * either: one sending address serves every Brand, as for texts); a ticket e-mail that
+ * no more marketing in any Brand's file (one sending address serves every Brand, as for
+ * texts); a ticket e-mail that
  * bounced shows in "À traiter". The campaign is held if it now passes HOLD_RULES.
  */
 export async function recordEmailEvent(tx: Tx, e: EmailEvent, now: Date) {

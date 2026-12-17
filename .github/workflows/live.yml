@@ -1,11 +1,15 @@
 name: Live
 
 # Run 63: every 3 hours, ALKAO's public addresses answer: the service, its database and the
-# home page (scripts/live-watch.ts). GET only, no secret, nothing written anywhere. A failed
-# run is GitHub's e-mail to the owner. Add an address here once it serves ALKAO.
+# home page (scripts/live-watch.ts). GET only, no secret, nothing written anywhere. The
+# scheduled check is strict on the served build SHA so a healthy but stale deployment cannot
+# certify current main. A failed run is GitHub's e-mail to the owner.
 on:
+  # 2026-12-12 scheduler refresh: keep the 3-hour cadence but move the minute.
+  # GitHub scheduled events are best-effort; changing the cron re-registers the schedule actor
+  # when an enabled workflow has stopped receiving schedule events. Still GET-only/no secrets.
   schedule:
-    - cron: "23 */3 * * *"
+    - cron: "37 */3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -22,4 +26,4 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --omit=dev --no-audit --no-fund
-      - run: node --import tsx scripts/live-watch.ts --expect-build "$GITHUB_SHA" https://alkao.ca
+      - run: node --import tsx scripts/live-watch.ts --expect-build "$GITHUB_SHA" --require-build https://alkao.ca

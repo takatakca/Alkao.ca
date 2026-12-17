@@ -20,7 +20,7 @@ platform-wide counts only, never a Client, Brand, buyer or amount.
 
 | Alert when | Metric | Likely cause |
 |---|---|---|
-| over 600 for 5 minutes | `alkao_email_oldest_due_seconds` | The email worker is stopped, or Resend refuses the emails |
+| over 600 for 5 minutes | `alkao_email_oldest_due_seconds` | The email worker is stopped, or the SMTP server refuses the emails |
 | over 0 for 10 minutes | `alkao_holds_unswept_total` | The sweeper is stopped |
 | over 0 | `alkao_refunds_stuck_total` | Stripe refused a refund, or never settled one |
 | over 0 | `alkao_cancellation_orders_failed_total` | A session cancellation could not refund some buyers |
@@ -33,12 +33,27 @@ platform-wide counts only, never a Client, Brand, buyer or amount.
 ### Buyers do not receive their tickets
 
 1. Check `alkao_email_oldest_due_seconds` and the email worker's logs (`alkao email: …`).
-2. Check `RESEND_API_KEY`, and that the sender in `ALKAO_EMAIL_FROM` is verified in Resend.
+2. Check the `SMTP_*` settings (`npm run check:golive` names a missing one), and the worker's `last_error` codes: `smtp EAUTH` is the login, `smtp ETLS` the TLS, `smtp ECONNECTION` the network; a `5xx` reply is final for that message.
 3. Restart the worker (`npm run worker:email`). Emails queued meanwhile go out. Emails older
    than `ALKAO_EMAIL_MAX_AGE_HOURS` (72 h) are skipped and listed in "À traiter".
 4. For one buyer, open the order and use **Renvoyer les billets par courriel**. The buyer can
    also open the personal link from any earlier email, or use **Retrouvez vos billets** on the
    shop page (Run 27).
+
+### Newsletter confirmation e-mails (OFF by default)
+
+Newsletter confirmation delivery has its own release gate:
+`ALKAO_NEWSLETTER_CONFIRMATIONS_ENABLED=false` by default. The dedicated `worker:email`
+process and the one-pass `cron` both require this flag to be explicitly set to `true`.
+Leaving it unset/false does **not** disable ticket receipts, campaign e-mails, reminders,
+waitlist notices or other buyer delivery.
+
+Do not enable it until the owner/compliance decision in ALKAO #142 is recorded, the Brand
+has a valid postal sender address and contact, and the exact production worker/cron state is
+verified. Missing sender details hold the confirmation in the queue and retry later; they
+never produce a partial footer. Each confirmation contains a signed cancellation link: a
+pending signup can be cancelled, and a confirmed signup can opt out. Automated tests use a
+local fake sender only; they never send real mail.
 
 ### Paid orders stay "en attente de paiement"
 

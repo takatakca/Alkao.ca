@@ -21,6 +21,10 @@ const TEXT = {
     keep: "Gardez-le : il vous sera demandé au paiement.",
     expired: "Ce lien a expiré. Inscrivez-vous de nouveau sur le site pour en recevoir un autre.",
     invalid: "Ce lien de confirmation n'est pas valide.",
+    cancelAskPending: (brand: string) => `Voulez-vous annuler la demande d’inscription aux nouvelles et promotions de ${brand} ?`,
+    cancelAskConfirmed: (brand: string) => `Voulez-vous vous désabonner des nouvelles et promotions de ${brand} ?`,
+    cancelButton: "Confirmer l’annulation / le désabonnement",
+    cancelled: "Votre demande a été annulée ou votre adresse a été désabonnée. Aucun autre courriel de cette inscription ne sera envoyé.",
   },
   en: {
     title: "Your sign-up",
@@ -31,6 +35,10 @@ const TEXT = {
     keep: "Keep it: you will be asked for it at checkout.",
     expired: "This link has expired. Sign up again on the website to get a new one.",
     invalid: "This confirmation link is not valid.",
+    cancelAskPending: (brand: string) => `Do you want to cancel this sign-up request for ${brand}'s news and offers?`,
+    cancelAskConfirmed: (brand: string) => `Do you want to unsubscribe from ${brand}'s news and offers?`,
+    cancelButton: "Confirm cancellation / unsubscribe",
+    cancelled: "Your request has been cancelled or your address unsubscribed. No more e-mail will be sent for this sign-up.",
   },
 };
 
@@ -41,6 +49,8 @@ export function mountNewsletterPage(app: Hono<any>, deps: { db: Db; masterSecret
     return deps.masterSecret && isUuid(s) && k.length <= 64 && signupTokenValid(deps.masterSecret, s, k) ? s : null;
   };
   const invalid = (c: Context) => simplePage(c, 404, "fr", TEXT.fr.title, `<p>${esc(TEXT.fr.invalid)}</p><p lang="en">${esc(TEXT.en.invalid)}</p>`);
+  const cancelled = (c: Context, language: "fr" | "en", status: 200 | 404 | 410 = 200) => simplePage(c, status, language, TEXT[language].title, `<p>${esc(TEXT[language].cancelled)}</p>`);
+  const cancelAction = (id: string, token: string) => `/inscription/annuler?${new URLSearchParams({ s: id, k: token }).toString()}`;
   const thanks = (c: Context, ctx: newsletterDb.SignupContext) => {
     const t = TEXT[ctx.language];
     const code = ctx.reward_code ? `<p>${esc(t.code(ctx.reward_text))}</p><p class="code">${esc(ctx.reward_code)}</p><p>${esc(t.keep)}</p>` : "";
@@ -51,6 +61,7 @@ export function mountNewsletterPage(app: Hono<any>, deps: { db: Db; masterSecret
     const id = valid(c);
     const ctx = id ? await newsletterDb.signupContext(deps.db, id) : null;
     if (!id || !ctx) return invalid(c);
+    if (ctx.cancelled_at) return cancelled(c, ctx.language);
     if (ctx.status === "confirmed") return thanks(c, ctx);
     const t = TEXT[ctx.language];
     const action = `/inscription?${new URLSearchParams({ s: id, k: c.req.query("k")! }).toString()}`;
@@ -69,6 +80,34 @@ export function mountNewsletterPage(app: Hono<any>, deps: { db: Db; masterSecret
         const t = TEXT[ctx?.language ?? "fr"];
         return simplePage(c, 410, ctx?.language ?? "fr", t.title, `<p>${esc(t.expired)}</p>`);
       }
+      if (error instanceof DomainError && error.code === "signup_cancelled") {
+        const ctx = await newsletterDb.signupContext(deps.db, id);
+        return cancelled(c, ctx?.language ?? "fr", 410);
+      }
+      if (error instanceof DomainError && error.code === "signup_not_found") return invalid(c);
+      throw error;
+    }
+  });
+
+  app.get("/inscription/annuler", async (c) => {
+    const id = valid(c);
+    const ctx = id ? await newsletterDb.signupContext(deps.db, id) : null;
+    if (!id || !ctx) return invalid(c);
+    if (ctx.cancelled_at) return cancelled(c, ctx.language);
+    const t = TEXT[ctx.language];
+    const ask = ctx.status === "confirmed" ? t.cancelAskConfirmed(ctx.brand_name) : t.cancelAskPending(ctx.brand_name);
+    const action = cancelAction(id, c.req.query("k")!);
+    return simplePage(c, 200, ctx.language, t.title,
+      `<p>${esc(ask)}</p><form method="post" action="${esc(action)}"><button type="submit">${esc(t.cancelButton)}</button></form>`);
+  });
+
+  app.post("/inscription/annuler", async (c) => {
+    const id = valid(c);
+    if (!id) return invalid(c);
+    try {
+      const done = await withTransaction(deps.db, (tx) => newsletterDb.cancelSignup(tx, id, deps.now()));
+      return cancelled(c, done.language);
+    } catch (error) {
       if (error instanceof DomainError && error.code === "signup_not_found") return invalid(c);
       throw error;
     }

@@ -20,7 +20,7 @@ import { sweepExpiredHolds } from "./sweeper.js";
  * lock lets one pass work at a time. Each step is safe to repeat anyway.
  */
 export interface CronDeps {
-  /** Without it (no Resend settings), emails wait in the queue. */
+  /** Without it (no SMTP settings, Run 114), emails wait in the queue. */
   email: DeliveryConfig | null;
   /** Without it (no Stripe keys), cancellations wait. */
   payments: PaymentsService | null;
@@ -65,7 +65,9 @@ export async function runBackgroundOnce(db: Db, deps: CronDeps, now = new Date()
         result.emails = { sent: r.sent, skipped: r.skipped, retried: r.retried, failed: r.failed };
         if (deps.email.transferInvitesEnabled)
           result.transferInvites = await deliverRecipientInvitations(db, deps.email, now);
-        result.signupEmails = await deliverSignupConfirmations(db, deps.email, now);
+        // Run 148: confirmations are separately gated; ticket and campaign mail remain active.
+        if (deps.email.newsletterConfirmationsEnabled)
+          result.signupEmails = await deliverSignupConfirmations(db, deps.email, now);
         result.campaignEmails = await deliverCampaignEmails(db, deps.email, now);
         result.waitlistEmails = await notifyWaitlists(db, deps.email, now);
       }

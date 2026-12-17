@@ -17,12 +17,14 @@ export const EnvSchema = z.object({
   ALKAO_OPERATIONAL_API_ENABLED: boolFlag,
   /** Run 80: public buyer/recipient transfer APIs. Off even when Ticketing is enabled. */
   ALKAO_TRANSFER_API_ENABLED: boolFlag,
+  /** Run 148: newsletter confirmation delivery stays off until an explicit legal/operator release. */
+  ALKAO_NEWSLETTER_CONFIRMATIONS_ENABLED: boolFlag,
   /** TAKATAK control-contract HMAC keys: "kid1:secret1,kid2:secret2" (rotation by key id). */
   ALKAO_CONTROL_KEYS: z.string().optional(),
   /** Supabase Auth: JWKS URL (asymmetric signing keys) or legacy HS256 JWT secret. */
-  SUPABASE_JWKS_URL: z.url().optional(),
+  SUPABASE_JWKS_URL: z.url({ protocol: /^https$/ }).optional(),
   SUPABASE_JWT_SECRET: z.string().min(32).optional(),
-  SUPABASE_JWT_ISSUER: z.string().optional(),
+  SUPABASE_JWT_ISSUER: z.url({ protocol: /^https$/ }).optional(),
   /** Stripe Connect platform key and the Connect webhook endpoint secret (Run 02). */
   STRIPE_SECRET_KEY: z.string().regex(/^(sk|rk)_(test|live)_/).optional(),
   STRIPE_WEBHOOK_SECRET: z.string().regex(/^whsec_/).optional(),
@@ -50,8 +52,6 @@ export const EnvSchema = z.object({
   TWILIO_AUTH_TOKEN: z.string().min(32).optional(),
   TWILIO_MESSAGING_SERVICE_SID: z.string().regex(/^MG[0-9a-f]{32}$/).optional(),
   TWILIO_FROM_NUMBER: z.string().regex(/^\+[1-9][0-9]{7,14}$/).optional(),
-  /** Run 48: signing secret of the Resend webhook (bounces, spam complaints). */
-  RESEND_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/=]{16,}$/).optional(),
   /** Run 92: the writing assistant in /ops (Claude, paid per use). Off by default, and off without a key. */
   ALKAO_ASSISTANT_ENABLED: boolFlag,
   ANTHROPIC_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^sk-ant-[A-Za-z0-9_-]{20,}$/).optional()),
@@ -61,12 +61,30 @@ export const EnvSchema = z.object({
   ALKAO_BUILD_ID: z.string().optional().transform((v) => buildId(v)),
   PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   NODE_ENV: z.string().optional(),
+}).superRefine((env, ctx) => {
+  if ((env.SUPABASE_JWKS_URL || env.SUPABASE_JWT_SECRET) && !env.SUPABASE_JWT_ISSUER) {
+    ctx.addIssue({ code: "custom", path: ["SUPABASE_JWT_ISSUER"], message: "SUPABASE_JWT_ISSUER is required when Supabase JWT verification is configured" });
+  }
+  if (env.SUPABASE_JWT_ISSUER) {
+    const issuer = new URL(env.SUPABASE_JWT_ISSUER);
+    if (issuer.username || issuer.password || issuer.search || issuer.hash) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_JWT_ISSUER"], message: "SUPABASE_JWT_ISSUER must not contain credentials, query or fragment" });
+    }
+  }
+  if (env.SUPABASE_JWKS_URL && env.SUPABASE_JWT_ISSUER) {
+    const jwks = new URL(env.SUPABASE_JWKS_URL);
+    const issuer = new URL(env.SUPABASE_JWT_ISSUER);
+    if (jwks.username || jwks.password || jwks.hash || jwks.origin !== issuer.origin) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_JWKS_URL"], message: "SUPABASE_JWKS_URL must use the issuer HTTPS origin without credentials or fragment" });
+    }
+  }
 });
 
 export interface Config {
   databaseUrl: string;
   operationalApiEnabled: boolean;
   transferApiEnabled: boolean;
+  newsletterConfirmationsEnabled: boolean;
   controlKeys: Map<string, string>;
   jwt: { jwksUrl?: string; secret?: string; issuer?: string };
   holdTtlSeconds: number;
@@ -82,8 +100,6 @@ export interface Config {
   metricsToken: string | null;
   /** Run 46: null until the account, its token and a sender are all set. */
   twilio: { accountSid: string; authToken: string; sender: { messagingServiceSid: string } | { from: string } } | null;
-  /** Run 48: null until the Resend webhook is set up. */
-  resendWebhookSecret: string | null;
   /** Run 92: null unless ALKAO_ASSISTANT_ENABLED and a key are both set. */
   assistant: { apiKey: string; model: string; dailyLimit: number } | null;
   buildId: string | null;
@@ -141,6 +157,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: e.DATABASE_URL,
     operationalApiEnabled: e.ALKAO_OPERATIONAL_API_ENABLED,
     transferApiEnabled: e.ALKAO_TRANSFER_API_ENABLED,
+    newsletterConfirmationsEnabled: e.ALKAO_NEWSLETTER_CONFIRMATIONS_ENABLED,
     controlKeys: parseControlKeys(e.ALKAO_CONTROL_KEYS),
     jwt: {
       ...(e.SUPABASE_JWKS_URL ? { jwksUrl: e.SUPABASE_JWKS_URL } : {}),
@@ -172,7 +189,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           sender: e.TWILIO_MESSAGING_SERVICE_SID ? { messagingServiceSid: e.TWILIO_MESSAGING_SERVICE_SID } : { from: e.TWILIO_FROM_NUMBER! },
         }
       : null,
-    resendWebhookSecret: e.RESEND_WEBHOOK_SECRET ?? null,
     assistant: e.ALKAO_ASSISTANT_ENABLED && e.ANTHROPIC_API_KEY
       ? { apiKey: e.ANTHROPIC_API_KEY, model: e.ALKAO_ASSISTANT_MODEL, dailyLimit: e.ALKAO_ASSISTANT_DAILY_LIMIT }
       : null,

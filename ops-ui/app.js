@@ -2,7 +2,7 @@
 // Plain ES modules, no build step. Every call goes to the gated ALKAO admin API with the
 // signed-in user's Supabase access token; the app itself holds no data.
 import { html, render, useEffect, useState, useCallback, useRef, useMemo } from "/ops/vendor/htm-preact.js";
-import { loadOffline, newOfflineStore, offlineScan, saveOffline, syncOffline, createOfflineCoordinator, withOfflineSessionLock, loadIncidentReport, archiveOfflineIncidents, incidentReportCsv } from "/ops/offline.js";
+import { loadOffline, newOfflineStore, offlineScan, saveOffline, syncOffline, createOfflineCoordinator, withOfflineSessionLock, loadIncidentReport, archiveOfflineIncidents, incidentReportCsv, replaceOfflineManifest } from "/ops/offline.js";
 import { parseReservationsReport } from "/ops/reservations-csv.js";
 
 const SESSION_KEY = "alkao.ops.session";
@@ -1700,17 +1700,21 @@ function Scanner({ api, base }) {
   const [camera, setCamera] = useState(false);
   const [offline, setOffline] = useState(null);
   const [attendance, setAttendance] = useState(null);
+  const [serverIncidents, setServerIncidents] = useState([]);
   // A reconciliation discrepancy must remain reviewable after exiting offline
   // mode. This ledger is local to the authorized scanner browser/device.
   const [archivedIncidents, setArchivedIncidents] = useState([]);
   const [prep, setPrep] = useState(null);
   const [reference, setReference] = useState("");
   const [found, setFound] = useState(null);
+  const [groupSelection, setGroupSelection] = useState([]);
+  const [groupResult, setGroupResult] = useState(null);
   const [sound, setSound] = useState(soundWanted);
   // One FIFO per scanner instance. Sync, scan and exit must never read and
   // subsequently overwrite different snapshots of the same local admission log.
   const offlineCoordinator = useRef(null);
   if (!offlineCoordinator.current) offlineCoordinator.current = createOfflineCoordinator();
+  const offlineRefreshInFlight = useRef(false);
   const exclusiveOffline = (operation, { recovery = false } = {}) => offlineCoordinator.current(
     () => withOfflineSessionLock(sessionId, operation, { recovery }),
   ).catch((err) => {
@@ -1724,13 +1728,29 @@ function Scanner({ api, base }) {
   const toggleSound = (on) => { setSound(on); try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch {} };
   const deviceId = (() => { let id = localStorage.getItem("alkao.ops.device"); if (!id) { id = `ops-${crypto.randomUUID().slice(0, 8)}`; localStorage.setItem("alkao.ops.device", id); } return id; })();
 
+  // Server source of truth for offline admissions that did not reconcile as admitted.
+  // This stays reviewable even if the original gate device loses its local storage.
+  const refreshServerIncidents = async () => {
+    if (!sessionId) { setServerIncidents([]); return; }
+    try {
+      const result = await api(`${base}/sessions/${sessionId}/scans?limit=100`);
+      setServerIncidents((result.scans ?? []).filter((scan) => scan.offline === true && scan.result !== "admitted"));
+    } catch {
+      // A read-only refresh must never overwrite or hide the local audit.
+    }
+  };
+
   useEffect(() => { if (eventId) api(`${base}/events/${eventId}/sessions`).then((r) => setSessions(r.sessions), setError); }, [eventId]);
   useEffect(() => {
+    setServerIncidents([]);
     if (!sessionId) return;
+    const incidentTimer = setInterval(() => void refreshServerIncidents(), 15_000);
+    void refreshServerIncidents();
     setOffline(loadOffline(sessionId));
     try { setArchivedIncidents(loadIncidentReport(sessionId)); }
     catch (err) { setArchivedIncidents([]); setError(err); }
     api(`${base}/sessions/${sessionId}/scanner-manifest`).then((r) => setManifest(r.manifest), (err) => { if (!loadOffline(sessionId)) setError(err); });
+    return () => clearInterval(incidentTimer);
   }, [sessionId]);
 
   // ── Offline mode (Run 09): the device checks QR codes itself and syncs later ──
@@ -1746,14 +1766,43 @@ function Scanner({ api, base }) {
       persist(newOfflineStore(r.manifest));
     } catch (err) { setError(err); }
   });
-  // Caller holds the FIFO. Do not invoke the public sync() wrapper here,
-  // otherwise leaving offline mode would deadlock waiting on itself.
+  // Caller holds the FIFO + Web Lock. Sync pending admissions, then compare the opaque
+  // server revision even when the queue is empty. Never clear local audit state until a
+  // replacement manifest has been validated and downloaded.
   const syncCurrent = async () => {
     const store = loadOffline(sessionId); if (!store) return;
-    const send = async (scans) => (await api(`${base}/scanner/scans/batch`, { method: "POST", body: { sessionId, deviceId, scans } })).scans;
-    const done = await syncOffline(store, send);
-    if (done) { try { store.manifest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest; store.downloadedAt = Date.now(); store.localAdmitted = []; store.localEntered = []; } catch {} }
+    const hadQueue = store.queue.length > 0;
+    let batchSynced = false;
+    if (hadQueue) {
+      const send = async (scans) => (await api(`${base}/scanner/scans/batch`, { method: "POST", body: { sessionId, deviceId, scans } })).scans;
+      batchSynced = await syncOffline(store, send);
+    }
+    const refreshWarning = "Actualisation du manifeste hors ligne en attente. Reconnectez-vous; la liste expirera sans être prolongée.";
+    try {
+      const current = await api(`${base}/sessions/${sessionId}/scanner-revision`);
+      const validUntil = Date.parse(store.manifest?.validUntil ?? "");
+      const refreshSoon = !Number.isFinite(validUntil) || validUntil <= Date.now() + 60_000;
+      const changed = String(current.scannerRevision) !== String(store.manifest?.scannerRevision ?? "");
+      if (changed || refreshSoon || (hadQueue && batchSynced)) {
+        const latest = (await api(`${base}/sessions/${sessionId}/scanner-manifest`)).manifest;
+        const latestRevision = String(latest?.scannerRevision ?? "");
+        if (!/^[0-9]+$/.test(latestRevision) || BigInt(latestRevision) < BigInt(String(current.scannerRevision)))
+          throw new Error("offline_manifest_stale");
+        const replacement = replaceOfflineManifest(store, latest);
+        store.manifest = replacement.manifest;
+        store.downloadedAt = replacement.downloadedAt;
+        if (hadQueue && batchSynced) {
+          store.localAdmitted = [];
+          store.localEntered = [];
+        }
+        setManifest(latest);
+      }
+      setError((previous) => previous?.message === refreshWarning ? null : previous);
+    } catch {
+      setError(new Error(refreshWarning));
+    }
     persist(store);
+    void refreshServerIncidents();
   };
   // Keep previous audits recoverable even if a browser loses Web Locks support.
   const sync = () => exclusiveOffline(syncCurrent, { recovery: true });
@@ -1775,8 +1824,23 @@ function Scanner({ api, base }) {
   }, { recovery: true });
   useEffect(() => {
     if (!offline) return;
-    const t = setInterval(() => { if (navigator.onLine && loadOffline(sessionId)?.queue.length) void sync(); }, 15_000);
-    return () => clearInterval(t);
+    const refresh = () => {
+      if (!navigator.onLine || offlineRefreshInFlight.current) return;
+      offlineRefreshInFlight.current = true;
+      void exclusiveOffline(syncCurrent, { recovery: true }).finally(() => {
+        offlineRefreshInFlight.current = false;
+      });
+    };
+    const visible = () => { if (!document.hidden) refresh(); };
+    const timer = setInterval(refresh, 15_000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", visible);
+    refresh();
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, [Boolean(offline), sessionId]);
 
   // Export from this device only. No signed QR, visitor name or buyer email.
@@ -1839,14 +1903,41 @@ function Scanner({ api, base }) {
   // Run 22: no QR code (phone dead, code unreadable): find the order by its reference.
   const lookup = (ref) => api(`${base}/sessions/${sessionId}/lookup?reference=${encodeURIComponent(ref)}`).then((r) => r.order);
   const findOrder = async (e) => {
-    e.preventDefault(); setError(null); setFound(null);
+    e.preventDefault(); setError(null); setFound(null); setGroupSelection([]); setGroupResult(null);
     try { setFound(await lookup(reference.trim())); } catch (err) { setError(err); }
   };
   const admitTicket = (ticketId) => async () => {
-    setError(null);
+    setError(null); setGroupSelection([]); setGroupResult(null);
     try {
       setLast((await api(`${base}/scanner/admit`, { method: "POST", body: { sessionId, ticketId, deviceId } })).scan);
       refreshAttendance(); setFound(await lookup(found.reference));
+    } catch (err) { setError(err); }
+  };
+  const pendingGroup = found?.tickets?.filter((ticket) => ticket.status === "valid" && !ticket.admittedAt) ?? [];
+  const toggleGroupTicket = (ticketId) => setGroupSelection((ids) =>
+    ids.includes(ticketId) ? ids.filter((id) => id !== ticketId) : [...ids, ticketId]
+  );
+  const admitGroup = async (ticketIds, mode) => {
+    if (!found || ticketIds.length === 0) return;
+    const count = ticketIds.length;
+    const wording = mode === "all" ? "tout le groupe restant" : "la sélection";
+    if (!globalThis.confirm(`Faire entrer ${wording} (${count} billet${count > 1 ? "s" : ""}) pour ${found.reference} ?`)) return;
+    setError(null); setGroupResult(null);
+    try {
+      const result = (await api(`${base}/scanner/admit-group`, {
+        method: "POST",
+        body: { sessionId, reference: found.reference, ticketIds, deviceId },
+      })).group;
+      const counts = result.scans.reduce((acc, item) => {
+        if (item.scan.result === "admitted") acc.admitted += 1;
+        else if (item.scan.result === "already_admitted") acc.already += 1;
+        else acc.refused += 1;
+        return acc;
+      }, { admitted: 0, already: 0, refused: 0 });
+      setGroupResult(counts);
+      setGroupSelection([]);
+      refreshAttendance();
+      setFound(await lookup(found.reference));
     } catch (err) { setError(err); }
   };
 
@@ -1871,9 +1962,9 @@ function Scanner({ api, base }) {
   return html`<h1>Scanner</h1>
     ${error && html`<${Failure} error=${error} />`}
     <div class="inline card row">
-      <label>Événement<select value=${eventId} onChange=${(e) => { setEventId(e.target.value); setSessionId(""); setManifest(null); setFound(null); setReference(""); }}>
+      <label>Événement<select value=${eventId} onChange=${(e) => { setEventId(e.target.value); setSessionId(""); setManifest(null); setFound(null); setReference(""); setGroupSelection([]); setGroupResult(null); }}>
         <option value="">—</option>${(events.data?.events ?? []).map((ev) => html`<option value=${ev.id}>${ev.title}</option>`)}</select></label>
-      <label>Séance<select value=${sessionId} onChange=${(e) => { setSessionId(e.target.value); setFound(null); setReference(""); }}>
+      <label>Séance<select value=${sessionId} onChange=${(e) => { setSessionId(e.target.value); setFound(null); setReference(""); setGroupSelection([]); setGroupResult(null); }}>
         <option value="">—</option>${sessions.map((s) => html`<option value=${s.id}>${when(s.startsAt)}</option>`)}</select></label>
       ${manifest && html`<span class="muted">Portes : ${when(manifest.session.admission.opensAt)} → ${when(manifest.session.admission.closesAt)} · ${manifest.credentials.length} à entrer · ${manifest.admitted.length} entrés</span>`}
     </div>
@@ -1900,6 +1991,15 @@ function Scanner({ api, base }) {
       <ul class="prep">${visibleIncidents.slice(-20).map((item) => html`<li key=${item.id}>
         <span>${item.qrId || "Identifiant historique indisponible"} · ${item.result}</span>
         <span class="muted">${item.scannedAt || "Ancienne admission"} · ${item.count ?? 1}</span>
+      </li>`)}</ul>
+    </section>`}
+    ${sessionId && serverIncidents.length > 0 && html`<section class="card noprint" aria-label="Écarts serveur des scans hors ligne">
+      <h2>À examiner — scans hors ligne refusés par le serveur</h2>
+      <p class="muted">Le serveur fait foi. Comparez heure du scan sur la porte et heure de réception; ne réactivez pas automatiquement un billet refusé.</p>
+      <button type="button" class="secondary" onClick=${refreshServerIncidents}>Actualiser le journal serveur</button>
+      <ul class="prep">${serverIncidents.slice(0, 20).map((item) => html`<li key=${item.id}>
+        <span>${item.result} · ${item.credentialId ?? "Credential inconnu"} · ${item.deviceId ?? "Porte inconnue"}</span>
+        <span class="muted">${when(item.scannedAt)} · reçu ${when(item.receivedAt)}</span>
       </li>`)}</ul>
     </section>`}
     ${sessionId && html`
@@ -1930,9 +2030,21 @@ function Scanner({ api, base }) {
         ${found.otherSessions.length > 0 && html`<div class="alert warn">Billets aussi pour : ${found.otherSessions.map((x) => when(x.startsAt)).join(", ")}</div>`}
         ${found.options?.length > 0 && html`<p><strong>Options :</strong> ${optionsText(found.options)}</p>`}
         ${found.tickets.length === 0 ? html`<p class="muted">Aucun billet de cette commande pour cette séance.</p>` : html`
+        ${pendingGroup.length > 1 && html`<div class="row" role="group" aria-label="Admission groupée">
+          <strong>Admission groupée</strong>
+          ${groupSelection.length > 0 && html`<button type="button" class="secondary" aria-label=${`Admission groupée : sélection (${groupSelection.length})`} onClick=${() => admitGroup(groupSelection, "selection")}>Faire entrer la sélection (${groupSelection.length})</button>`}
+          <button type="button" aria-label=${`Admission groupée : tout le groupe restant (${pendingGroup.length})`} onClick=${() => admitGroup(pendingGroup.map((ticket) => ticket.id), "all")}>Faire entrer tout le groupe (${pendingGroup.length})</button>
+        </div>`}
+        ${groupResult && html`<p role="status" aria-label="Résultat admission groupée" class=${groupResult.refused ? "alert warn" : "badge ok"}>
+          ${groupResult.admitted} admis · ${groupResult.already} déjà entré · ${groupResult.refused} refusé
+        </p>`}
         <table><thead><tr><th>Billet</th><th>Statut</th><th></th></tr></thead>
           <tbody>${found.tickets.map((k) => html`<tr><td>${k.ticketTypeName}</td><td><${Badge} status=${k.status} /></td>
-            <td>${k.admittedAt ? `Entré le ${when(k.admittedAt)}` : k.status === "valid" ? html`<button onClick=${admitTicket(k.id)}>Faire entrer</button>` : ""}</td></tr>`)}</tbody></table>`}
+            <td>${k.admittedAt ? `Entré le ${when(k.admittedAt)}` : k.status === "valid" ? html`
+              <span class="row">
+                <label class="check"><input type="checkbox" aria-label=${`Sélectionner ${k.ticketTypeName} (${k.id.slice(0, 8)})`} checked=${groupSelection.includes(k.id)} onChange=${() => toggleGroupTicket(k.id)} /> Sélectionner</label>
+                <button onClick=${admitTicket(k.id)}>Faire entrer</button>
+              </span>` : ""}</td></tr>`)}</tbody></table>`}
       </div>`}`}`}`;
 }
 

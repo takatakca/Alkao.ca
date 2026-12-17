@@ -1,4 +1,35 @@
+## Reprise indépendante — ALKAO — 2026-12-13 23:57 EST
+
+**Résultat : NON LIVE / finalisation bloquée par accès opérateur. Aucun déploiement, merge, paiement, achat, reset, changement de base, envoi SMTP/courriel ou publication effectué.**
+
+- Dépôt confirmé : `takatakca/Alkao.ca`. HEAD documentaire `76f00be0519a731157509a82ef9d7d8ff0776f72` (PR #136); CI #49102878763 SUCCESS et Package #49102878744 SUCCESS. Le commit applicatif précédent `19a3c70dd484b2c632d5a2e89c018ce8f995ca3e` a aussi les CI/Package verts.
+- Le nouveau Live #49091733606 a échoué sur le SHA applicatif `19a3c70...` : le script de surveillance a reçu `/health = HTTP 503`, « aucun conteneur ALKAO en service ». La vérification Web directe de /health, /health/ready et de la racine n'est pas accessible dans cet environnement. Le dernier Live historique réussi #48988215194 servait l'ancien SHA `720e823b35b15dee5749ec343c0d765a8719e9fd`; il ne certifie pas le HEAD courant.
+- Deploy #49084011403 échoue à l'étape « Ask Coolify to deploy main »; le job Verify est SKIPPED. Les notes de release et le ticket #119 indiquent que les secrets GitHub Actions `COOLIFY_WEBHOOK` et `COOLIFY_TOKEN` sont absents/vides. Intervention de Matt requise dans GitHub/Coolify, sans partager les secrets.
+- #123 : transfert réel Supabase → PostgreSQL privé Coolify non prouvé. La base source Supabase est partagée avec FLEXS; aucune réinitialisation de mot de passe. La base cible `alkao-postgres` et sa sauvegarde quotidienne sont seulement rapportées dans les notes antérieures, non revalidées. Aucun restore/cutover réel; ne pas exécuter de migration sur la source.
+- Deux migrations restent absentes de la source : `20261205000100_alkao_voucher_snapshot.sql` et `20261207000100_alkao_email_delivery_generation.sql`. À appliquer sur la cible uniquement après sauvegarde/restauration validée et autorisation.
+- Havana existe déjà (Client/Brand/entitlement actifs); ne pas recréer. Snapshot du 13 décembre : commission persistée 3 % vs 0 % demandé (#121), un owner actif, `show_on_alkao=false`, seul événement Halloween 2026 en brouillon avec dates passées, 0 compte Stripe, 0 commande, 0 billet. Pas de programmation 2027 approuvée.
+- Restent : secrets de déploiement et rétablissement Coolify par Matt; sauvegarde/restore/copie PostgreSQL et preuve readiness; SMTP TLS configuré par Matt (aucun envoi ici); Stripe plateforme + Connect/webhook; décision commission et rattachement administrateur via contrôle signé; validation TPS/TVQ; événement 2027 approuvé/publié; recette réelle de vente/billet/QR/scan/remboursement et preuve terrain avec autorisations.
+
+**Prochaine étape sûre :** Matt configure les secrets de déploiement dans GitHub et corrige l'application Coolify/DB selon #119/#123; ensuite vérifier Deploy + Verify, /health (SHA exact), /health/ready (database up/schema current), puis reprise des gates dans `docs/PREMIERE_VENTE.md`. Ne jamais réinitialiser le mot de passe Supabase partagé, ne jamais lancer d'achat ou de courriel.
+
+Sources vérifiées : [commit #136](https://github.com/takatakca/Alkao.ca/commit/76f00be0519a731157509a82ef9d7d8ff0776f72), [CI #49102878763](https://github.com/takatakca/Alkao.ca/actions/runs/49102878763), [Package #49102878744](https://github.com/takatakca/Alkao.ca/actions/runs/49102878744), [Deploy #49084011403](https://github.com/takatakca/Alkao.ca/actions/runs/49084011403), [Live #49091733606](https://github.com/takatakca/Alkao.ca/actions/runs/49091733606), [#119](https://github.com/takatakca/Alkao.ca/issues/119), [#123](https://github.com/takatakca/Alkao.ca/issues/123), [#121](https://github.com/takatakca/Alkao.ca/issues/121).
+
+— ChatGPT, reprise du 13 décembre 2026.
+
+---
+
 ## Latest post-merge release checkpoint — 2026-12-12 13:55 EST
+
+## SMTP canonical branch — 2026-12-11 14:39 EST
+
+- Fresh main remains `720e823b35b15dee5749ec343c0d765a8719e9fd`.
+- PR #130: OPEN, mergeable, non-draft, head `ab7fa0e...`, CI #454 SUCCESS; notes-only migration checkpoint.
+- PR #126 is the canonical SMTP implementation, not duplicate PR #134. Before today's refinements it was reconciled at `732ce320...` with CI 810/810 green. Today it gained: final SMTP error classification (4xx/network retry; 5xx/auth/config/envelope/message stop), cleanup of active operator guides, and provider-neutral comments/security labels. No real send or secret.
+- PR #134 also had green CI but is a duplicate implementation and must not become the production path; it will be closed in favor of #126 once #126's new exact-head CI is green.
+- LIVE proof unchanged: scheduled run #179 sampled health/ready/home 200 on build `720e823b...`; sustained uptime and runtime PostgreSQL host are not certified.
+- No merge, deployment, Coolify variable change, DB cutover, payment, purchase, reset, disconnect, or external message is authorized/performed in this checkpoint.
+
+Signature: ChatGPT — 2026-12-11 14:39 EST.
 
 Signature textuelle : ChatGPT — continuation Alkao.ca, 2026-12-12 13:55 EST. Signature Git cryptographique non disponible dans cette session.
 
@@ -79,6 +110,15 @@ Eventbrite's Dec 1, 2026 product update marks automatic waitlist offers LIVE by 
 - Next: inspect CI on `96830b6`; resolve all tests, concurrency/idempotency, tenant isolation, erasure/retention, browser offer/decline/withdraw, operations history; reconcile/rebase branches against latest main; owner approval before merging.
 
 # ALKAO — Project status
+
+## Run 114 — courriel par SMTP seulement (2026-12-06)
+
+Directive du propriétaire du 6 décembre (issue #122) : ALKAO envoie ses courriels par SMTP, TLS obligatoire. Resend, son webhook et ses réglages sont retirés.
+- Le propriétaire met les réglages `SMTP_*` dans Coolify (`docs/PREMIERE_VENTE.md`, étape 5).
+- Aucun courriel réel n'a été envoyé : les tests parlent à un serveur SMTP local.
+- Les rebonds ne sont plus retirés automatiquement. Le personnel arrête une adresse à la main (/ops → Clients → « Désabonner des courriels »).
+
+Signature : Claude (Claude Code, session cloud), 2026-12-06.
 
 ## Run 113b — les défauts trouvés par la relecture du Run 113, corrigés (2026-12-06)
 
