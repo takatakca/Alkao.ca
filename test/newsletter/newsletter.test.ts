@@ -74,7 +74,7 @@ describe("newsletter sign-up", () => {
   it("serializes concurrent database signup requests for the same normalized address", async () => {
     const scope = { clientId: seed.havana.clientId, brandId: seed.havana.brandId };
     const submit = (email: string) => withTransaction(db.pool, (tx) => requestSignup(
-      tx, scope, { email, language: "fr" }, new Date("2026-06-25T16:00:00Z"),
+      tx, scope, { email, language: "fr", consent: true }, new Date("2026-06-25T16:00:00Z"),
     ));
     // Call the DB service directly so both transactions reach the advisory lock; the
     // public route's in-memory per-address limiter intentionally suppresses one request.
