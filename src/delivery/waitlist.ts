@@ -268,7 +268,8 @@ async function dispatchPendingWaitlistOffer(
  */
 export async function offerWaitlists(db: Db, cfg: WaitlistOfferConfig, now = new Date(), limit = 50) {
   const result = { offered: 0, expired: 0, retried: 0, failed: 0, purged: 0 };
-  if (cfg.enabled !== true || cfg.tokenSecret.length < 32) return result;
+  // Keep the owner opt-in and fail closed if the signing credential is unavailable.
+  if (cfg.enabled !== true || typeof cfg.tokenSecret !== "string" || cfg.tokenSecret.length < 32) return result;
   const offerMs = Math.max(5, Math.min(60, cfg.offerMinutes ?? 15)) * 60_000;
 
   // End sessions cannot keep active offers or bearer links. Purge personal waitlist data

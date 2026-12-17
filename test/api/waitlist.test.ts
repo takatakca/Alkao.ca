@@ -312,6 +312,62 @@ describe("waitlist of a sold-out session", () => {
     await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
   });
 
+  it("respects SMTP retry backoff while preserving the committed FIFO offer", async () => {
+    const { rows: made } = await db.pool.query<{ id: string }>(
+      `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status)
+       VALUES ($1, $2, $3, now() + interval '27 days', 0, 'on_sale') RETURNING id`,
+      [seed.havana.clientId, seed.havana.brandId, seed.havana.eventId],
+    );
+    const sessionId = made[0]!.id;
+    await fill(sessionId);
+    await join(sessionId, "retry-backoff@example.test");
+    await open(sessionId, 1);
+
+    const sender = new RetryOnceOutbox();
+    const now = new Date();
+    const cfg = { sender, publicUrl: "https://billets.alkao.test", enabled: true, tokenSecret: TEST_CREDENTIAL_SECRET, offerMinutes: 15 };
+    expect(await offerWaitlists(db.pool, cfg, now)).toMatchObject({ retried: 1, offered: 0 });
+    const pending = await db.pool.query(
+      `SELECT h.status AS hold_status, o.status AS offer_status, o.delivery_status, o.delivery_attempts
+       FROM public.ticketing_waitlist_offers o JOIN public.ticketing_holds h ON h.id = o.hold_id
+       WHERE o.session_id = $1`, [sessionId],
+    );
+    expect(pending.rows).toEqual([{ hold_status: "active", offer_status: "offered", delivery_status: "pending", delivery_attempts: 1 }]);
+
+    expect(sender.keys).toHaveLength(1);
+    const before = new Date(now.getTime() + 119_999);
+    expect(await offerWaitlists(db.pool, cfg, before)).toMatchObject({ offered: 0, retried: 0 });
+    expect(sender.keys).toHaveLength(1);
+    const stillPending = await db.pool.query(
+      `SELECT h.status AS hold_status, o.status AS offer_status, o.delivery_status, o.delivery_attempts
+       FROM public.ticketing_waitlist_offers o JOIN public.ticketing_holds h ON h.id = o.hold_id
+       WHERE o.session_id = $1`, [sessionId],
+    );
+    expect(stillPending.rows).toEqual(pending.rows);
+    const retryAt = new Date(now.getTime() + 120_001);
+    expect(await offerWaitlists(db.pool, cfg, retryAt)).toMatchObject({ offered: 1 });
+    expect(sender.keys).toHaveLength(2);
+    expect(sender.keys[1]).toBe(sender.keys[0]);
+    const delivered = await db.pool.query(
+      `SELECT h.status AS hold_status, o.status AS offer_status, o.delivery_status, o.delivery_attempts,
+              o.delivered_at IS NOT NULL AS delivered
+       FROM public.ticketing_waitlist_offers o JOIN public.ticketing_holds h ON h.id = o.hold_id
+       WHERE o.session_id = $1`, [sessionId],
+    );
+    expect(delivered.rows).toEqual([{ hold_status: "active", offer_status: "offered", delivery_status: "sent", delivery_attempts: 2, delivered: true }]);
+
+    const { rows: held } = await db.pool.query<{ id: string }>(
+      `SELECT hold_id AS id FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId],
+    );
+    for (const item of held) {
+      await db.pool.query(`UPDATE public.ticketing_holds SET status = 'released', closed_at = now() WHERE id = $1 AND status = 'active'`, [item.id]);
+      await db.pool.query(`DELETE FROM public.ticketing_access_tokens WHERE subject_type = 'hold' AND subject_id = $1`, [item.id]);
+    }
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist_offers WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`DELETE FROM public.ticketing_waitlist WHERE session_id = $1`, [sessionId]);
+    await db.pool.query(`UPDATE public.ticketing_sessions SET status = 'cancelled' WHERE id = $1`, [sessionId]);
+  });
+
   it("lets an offer recipient decline securely and releases capacity to the next FIFO entry", async () => {
     const { rows: made } = await db.pool.query<{ id: string }>(
       `INSERT INTO public.ticketing_sessions (client_id, brand_id, event_id, starts_at, capacity, status) VALUES ($1, $2, $3, now() + interval '26 days', 0, 'on_sale') RETURNING id`,
