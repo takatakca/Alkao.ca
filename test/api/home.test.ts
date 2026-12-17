@@ -418,7 +418,7 @@ describe("Run 67: agenda, follow an organizer, accessibility", () => {
     const res = await app.request(data.organizers[0].follow, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "suivre@example.test", firstName: null, language: "fr", source: "alkao" }),
+      body: JSON.stringify({ email: "suivre@example.test", firstName: null, language: "fr", source: "alkao", consent: true }),
     });
     expect(res.status).toBe(202);
     const { rows } = await db.pool.query<{ status: string; source: string }>(

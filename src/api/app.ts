@@ -457,9 +457,12 @@ export function createApp(deps: AppDeps) {
     const at = now().getTime();
     if (!signupByIp.take(`${scope.clientId}:${clientIp(c, deps.trustedProxyHops ?? 1)}`, at)) return fail(c, 429, "rate_limited");
     const body = api.NewsletterSignup.parse(await readJson(c));
-    if (!signupByBrand.take(`${scope.clientId}:${scope.brandId}`, at)) return fail(c, 429, "rate_limited");
-    if (signupByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) {
-      await withTransaction(deps.db, (tx) => newsletterDb.requestSignup(tx, scope, body, now()));
+    // Uniform acknowledgement, but never persist or queue a signup without explicit consent.
+    if (body.consent === true) {
+      if (!signupByBrand.take(`${scope.clientId}:${scope.brandId}`, at)) return fail(c, 429, "rate_limited");
+      if (signupByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) {
+        await withTransaction(deps.db, (tx) => newsletterDb.requestSignup(tx, scope, { ...body, consent: true }, now()));
+      }
     }
     return c.json({ ok: true }, 202);
   });

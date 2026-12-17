@@ -988,8 +988,9 @@ consent on the customer file, so nobody can subscribe someone else.
 
 | Method | Path | Who | Result |
 |---|---|---|---|
-| POST | `/v1/public/…/newsletter` | public (Ticketing active) | `{ email, firstName?, language?, source? }` → always `202 { ok: true }`, whatever the address |
+| POST | `/v1/public/…/newsletter` | public (Ticketing active) | `{ email, firstName?, language?, source?, consent? }` → always `202 { ok: true }`; only `consent: true` is queued |
 | GET, POST | `/inscription?s=<sign-up>&k=<signature>` | the person | GET shows one button (a mail scanner opening the link confirms nothing); POST confirms and shows the welcome code. `404` for a wrong signature, `410` after 7 days |
+| GET, POST | `/inscription/annuler?s=<sign-up>&k=<signature>` | the person | GET asks for confirmation; POST cancels a pending signup or opts out a confirmed customer. The signed link is idempotent. |
 | GET, PUT | `/v1/admin/…/settings/newsletter` | `campaigns.manage` | `{ rewardCode, rewardText }`, and GET also returns `signups: { pending, confirmed, confirmedLast30Days }` |
 
 **Limits:** 3 sign-ups per address per hour, 600 per Brand per hour, and 120 per caller every
@@ -1004,11 +1005,13 @@ visitors. The same address asking again within 10 minutes gets no second e-mail.
 - The journal records `customer.subscribed`, by the public.
 - Confirming twice shows the code again and changes nothing.
 
-**The e-mail** (sent by the e-mail worker or `npm run cron`, before campaigns):
+**The e-mail** (sent by the e-mail worker or `npm run cron`, before campaigns; both require `ALKAO_NEWSLETTER_CONFIRMATIONS_ENABLED=true`, OFF by default):
 
 - It greets the person by first name and mentions the welcome offer (`rewardText`).
 - The code itself only appears on the confirmation page.
-- Its footer carries the sender's address and contact (Run 42).
+- Its footer carries the sender's postal address and contact; if either is missing, the queue holds and retries later.
+- It includes a signed cancellation link; a pending signup can be cancelled and a confirmed customer can opt out.
+- The dedicated confirmation worker flag is false by default and does not disable ticket or campaign e-mail paths.
 - An e-mail that cannot leave within 72 hours is dropped.
 
 **The welcome code** must also exist as a promo code (Run 36) on the event, so that it works

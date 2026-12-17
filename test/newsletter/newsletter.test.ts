@@ -22,6 +22,13 @@ const deliver = (at = new Date()) => deliverSignupConfirmations(db.pool, { sende
 beforeAll(async () => {
   db = await createTestDatabase();
   seed = await seedTwoTenants(db.pool);
+  await db.pool.query(
+    `INSERT INTO public.ticketing_brand_settings (client_id, brand_id, marketing_sender_address, marketing_contact)
+     VALUES ($1, $2, '100 rue de Test, Montréal, QC H0H 0H0', 'support@example.com')
+     ON CONFLICT (client_id, brand_id) DO UPDATE
+       SET marketing_sender_address = EXCLUDED.marketing_sender_address, marketing_contact = EXCLUDED.marketing_contact`,
+    [seed.havana.clientId, seed.havana.brandId],
+  );
   app = testApp(db.pool, { credentialMasterSecret: TEST_CREDENTIAL_SECRET });
 });
 
@@ -29,9 +36,11 @@ afterAll(async () => {
   await db?.drop();
 });
 
-const signup = (body: Record<string, unknown>) => call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/newsletter`, { body });
+const signup = (body: Record<string, unknown>) => call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/newsletter`, { body: { consent: true, ...body } });
+const signupRaw = (body: Record<string, unknown>) => call(app, "POST", `${pub(seed.havana.clientId, seed.havana.brandId)}/newsletter`, { body });
 const admin = () => adm(seed.havana.clientId, seed.havana.brandId);
 const linkIn = (m: EmailMessage) => /https:\/\/billets\.alkao\.test(\/inscription\?[^\s"<]+)/.exec(m.text)![1]!.replace(/&amp;/g, "&");
+const cancelLinkIn = (m: EmailMessage) => /https:\/\/billets\.alkao\.test(\/inscription\/annuler\?[^\s"<]+)/.exec(m.text)![1]!.replace(/&amp;/g, "&");
 const customer = async (email: string) => (await db.pool.query(`SELECT * FROM public.ticketing_customers WHERE email = $1`, [email])).rows;
 
 describe("newsletter sign-up", () => {
@@ -40,6 +49,17 @@ describe("newsletter sign-up", () => {
     expect((await call(app, "PUT", `${admin()}/settings/newsletter`, { token: await tokenFor(seed.users.havanaStaff), body })).status).toBe(403);
     const res = await call(app, "PUT", `${admin()}/settings/newsletter`, { token: await tokenFor(seed.users.havanaOwner), body });
     expect(res.body.newsletter).toMatchObject({ rewardCode: "HAVANA5", rewardText: "5 % sur vos billets", signups: { pending: 0, confirmed: 0 } });
+  });
+
+  it("acknowledges missing or false consent without queueing a signup", async () => {
+    const missing = await signupRaw({ email: "sans-consent@example.com", language: "fr" });
+    const declined = await signupRaw({ email: "refuse@example.com", language: "en", consent: false });
+    expect(missing.status).toBe(202);
+    expect(declined.status).toBe(202);
+    const { rows } = await db.pool.query(
+      `SELECT email FROM public.ticketing_newsletter_signups WHERE email IN ('sans-consent@example.com', 'refuse@example.com')`,
+    );
+    expect(rows).toEqual([]);
   });
 
   it("answers the same for any address, and writes nothing to the customer file before the click", async () => {
@@ -115,6 +135,31 @@ describe("newsletter sign-up", () => {
     expect(settings.body.newsletter.signups).toMatchObject({ pending: 0, confirmed: 1, confirmedLast30Days: 1 });
   });
 
+  it("serializes concurrent POSTs for the same signed confirmation link", async () => {
+    await signup({ email: "double-click@example.com", firstName: "Camille" });
+    outbox.sent = [];
+    expect(await deliver()).toMatchObject({ sent: 1 });
+    const path = linkIn(outbox.sent[0]!);
+    const signupId = new URL(path, "https://billets.alkao.test").searchParams.get("s")!;
+
+    const responses = await Promise.all([
+      app.request(path, { method: "POST" }),
+      app.request(path, { method: "POST" }),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+
+    const customers = await customer("double-click@example.com");
+    expect(customers).toHaveLength(1);
+    expect(customers[0]!.email_consent_at).not.toBeNull();
+
+    const { rows: audit } = await db.pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.ticketing_audit_log
+       WHERE action = 'customer.subscribed' AND data->>'signupId' = $1`,
+      [signupId],
+    );
+    expect(audit[0]!.n).toBe(1);
+  });
+
   it("re-subscribes a customer who had unsubscribed, on their own confirmation", async () => {
     await db.pool.query(
       `INSERT INTO public.ticketing_customers (client_id, brand_id, first_name, email, email_opt_out_at) VALUES ($1, $2, 'Retour', 'retour@example.com', now() - interval '1 day')`,
@@ -141,5 +186,74 @@ describe("newsletter sign-up", () => {
     await signup({ email: "jamais@example.com" });
     outbox.sent = [];
     expect(await deliver(new Date(Date.now() + 4 * 86_400_000))).toMatchObject({ sent: 0, skipped: 1 });
+  });
+
+  it("holds a confirmation when the Brand sender address or contact is missing", async () => {
+    await signup({ email: "sender-details@example.com" });
+    outbox.sent = [];
+    await db.pool.query(
+      `UPDATE public.ticketing_brand_settings SET marketing_sender_address = NULL, marketing_contact = NULL
+       WHERE client_id = $1 AND brand_id = $2`,
+      [seed.havana.clientId, seed.havana.brandId],
+    );
+    expect(await deliver(new Date(Date.now() + 1000))).toMatchObject({ sent: 0, retried: 1 });
+    expect(outbox.sent).toEqual([]);
+    const { rows } = await db.pool.query(
+      `SELECT email_status, last_error FROM public.ticketing_newsletter_signups WHERE email = 'sender-details@example.com'`,
+    );
+    expect(rows).toEqual([{ email_status: "pending", last_error: "sender_details_missing" }]);
+    await db.pool.query(
+      `UPDATE public.ticketing_brand_settings SET marketing_sender_address = '100 rue de Test, Montréal, QC H0H 0H0', marketing_contact = 'support@example.com'
+       WHERE client_id = $1 AND brand_id = $2`,
+      [seed.havana.clientId, seed.havana.brandId],
+    );
+  });
+
+  it("cancels a pending signup and lets a confirmed signup opt out with the signed link", async () => {
+    await signup({ email: "annule-pending@example.com" });
+    outbox.sent = [];
+    expect(await deliver(new Date(Date.now() + 1000))).toMatchObject({ sent: 1 });
+    const pendingMessage = outbox.sent[0]!;
+    const confirmPath = linkIn(pendingMessage);
+    const cancelPath = cancelLinkIn(pendingMessage);
+    expect(cancelPath).toContain("/inscription/annuler?");
+    const preview = await app.request(cancelPath);
+    expect(preview.status).toBe(200);
+    expect(await preview.text()).toContain("Confirmer l’annulation");
+    const before = await db.pool.query(
+      `SELECT cancelled_at FROM public.ticketing_newsletter_signups WHERE email = 'annule-pending@example.com'`,
+    );
+    expect(before.rows[0]!.cancelled_at).toBeNull();
+    expect((await app.request(cancelPath, { method: "POST" })).status).toBe(200);
+    const after = await db.pool.query(
+      `SELECT cancelled_at FROM public.ticketing_newsletter_signups WHERE email = 'annule-pending@example.com'`,
+    );
+    expect(after.rows[0]!.cancelled_at).not.toBeNull();
+    expect(await customer("annule-pending@example.com")).toEqual([]);
+    expect((await app.request(confirmPath, { method: "POST" })).status).toBe(410);
+
+    const previousOptOut = new Date(Date.now() - 24 * 60 * 60_000);
+    await db.pool.query(
+      `INSERT INTO public.ticketing_customers (client_id, brand_id, email, email_opt_out_at)
+       VALUES ($1, $2, 'annule-confirmed@example.com', $3)`,
+      [seed.havana.clientId, seed.havana.brandId, previousOptOut],
+    );
+    await signup({ email: "annule-confirmed@example.com" });
+    outbox.sent = [];
+    expect(await deliver(new Date(Date.now() + 1000))).toMatchObject({ sent: 1 });
+    const confirmedMessage = outbox.sent[0]!;
+    expect((await app.request(linkIn(confirmedMessage), { method: "POST" })).status).toBe(200);
+    const [beforeOptOut] = await customer("annule-confirmed@example.com");
+    expect(beforeOptOut.email_consent_at).not.toBeNull();
+    expect(beforeOptOut.email_opt_out_at).not.toBeNull();
+    expect(beforeOptOut.email_consent_at.getTime()).toBeGreaterThan(beforeOptOut.email_opt_out_at.getTime());
+    expect((await app.request(cancelLinkIn(confirmedMessage), { method: "POST" })).status).toBe(200);
+    const [afterOptOut] = await customer("annule-confirmed@example.com");
+    expect(afterOptOut.email_opt_out_at).not.toBeNull();
+    expect(afterOptOut.email_opt_out_at.getTime()).toBeGreaterThan(beforeOptOut.email_opt_out_at.getTime());
+    const { rows: audit } = await db.pool.query(
+      `SELECT action FROM public.ticketing_audit_log WHERE action = 'customer.unsubscribed'`,
+    );
+    expect(audit.length).toBeGreaterThan(0);
   });
 });
