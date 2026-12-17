@@ -20,6 +20,8 @@ export interface DeliveryConfig {
   credentialMasterSecret: string;
   /** Run 80: invite emails are OFF unless the whole transfer API is explicitly released. */
   transferInvitesEnabled?: boolean;
+  /** Run 148: newsletter confirmations are independently gated and OFF unless explicitly enabled. */
+  newsletterConfirmationsEnabled?: boolean;
   /** Emails queued longer ago than this are skipped, never sent late (default 72 h). */
   maxAgeHours?: number;
   maxAttempts?: number;
@@ -282,9 +284,11 @@ export function startEmailWorker(db: Db, cfg: DeliveryConfig, intervalMs: number
         if (transfers.sent + transfers.skipped + transfers.retried + transfers.failed > 0)
           log(`alkao transfers: ${JSON.stringify(transfers)}`);
       }
-      // Run 44: sign-up confirmations, which the person is waiting for.
-      const n = await deliverSignupConfirmations(db, cfg);
-      if (n.sent + n.skipped + n.retried + n.failed > 0) log(`alkao signups: ${JSON.stringify(n)}`);
+      // Run 148: keep newsletter confirmations separate from ticket and campaign mail.
+      if (cfg.newsletterConfirmationsEnabled) {
+        const n = await deliverSignupConfirmations(db, cfg);
+        if (n.sent + n.skipped + n.retried + n.failed > 0) log(`alkao signups: ${JSON.stringify(n)}`);
+      }
       // Run 42: campaigns after the buyers' own emails, which never wait behind them.
       const c = await deliverCampaignEmails(db, cfg);
       if (c.sent + c.skipped + c.retried + c.failed + c.finished > 0) log(`alkao campaigns: ${JSON.stringify(c)}`);

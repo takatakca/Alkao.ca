@@ -63,6 +63,9 @@ const UNGATED = new Set([
   // Run 44: the confirmation link of a newsletter sign-up, authenticated by its signature.
   "GET /inscription",
   "POST /inscription",
+  // Run 148: cancellation is also a signed public link and must remain available when Ticketing is gated.
+  "GET /inscription/annuler",
+  "POST /inscription/annuler",
   // Run 46: Twilio's webhook (replies STOP and START), authenticated by Twilio's signature.
   "POST /v1/webhooks/twilio/sms",
 ]);

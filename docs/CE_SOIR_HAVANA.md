@@ -54,7 +54,7 @@ alkao.ca répond de nouveau depuis le 26 octobre, avec la dernière version (Run
 |---|---|---|---|
 | 1 | **Vous** | Copier la clé `sk_live_…` du compte Stripe **TAKATAK** (mode live), avec Connect activé, dans `STRIPE_SECRET_KEY`. Ou donner à l'opérateur l'accès à ce compte : celui qu'il voit est un autre compte, « ALKAO.CA ». | Stripe, puis Coolify, ressource ALKAO |
 | 2 | **Vous** | Créer le webhook live de l'étape 2 et copier son `whsec_…` dans `STRIPE_WEBHOOK_SECRET`. | Stripe, puis Coolify |
-| 3 | **Vous** | Configurer dans Coolify les identifiants SMTP TLS existants (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`) et vérifier `ALKAO_EMAIL_FROM`. Matt saisit les secrets; aucun achat ni création de service n'est requis ici. | resend.com, puis Coolify |
+| 3 | **Vous** | Configurer dans Coolify les identifiants SMTP TLS existants (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`) et vérifier `ALKAO_EMAIL_FROM`. Matt saisit les secrets; aucun achat ni création de service n'est requis ici. | Coolify uniquement |
 | 4 | Opérateur | **Supprimer `ALKAO_HOME_URL`** avec l'icône poubelle, sans la laisser vide, puis Redeploy d'ALKAO. | Coolify, ressource ALKAO |
 | 5 | **Vous** | Brancher le Stripe de Havana : Paiements, puis Connecter Stripe, avec les coordonnées de l'entreprise et du compte bancaire. | alkao.ca/ops |
 | 6 | **Vous** | Acheter un vrai billet enfant, vérifier le courriel, le code QR et un scan, puis le rembourser. | alkao.ca, puis /ops |

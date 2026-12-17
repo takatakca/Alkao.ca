@@ -40,6 +40,21 @@ platform-wide counts only, never a Client, Brand, buyer or amount.
    also open the personal link from any earlier email, or use **Retrouvez vos billets** on the
    shop page (Run 27).
 
+### Newsletter confirmation e-mails (OFF by default)
+
+Newsletter confirmation delivery has its own release gate:
+`ALKAO_NEWSLETTER_CONFIRMATIONS_ENABLED=false` by default. The dedicated `worker:email`
+process and the one-pass `cron` both require this flag to be explicitly set to `true`.
+Leaving it unset/false does **not** disable ticket receipts, campaign e-mails, reminders,
+waitlist notices or other buyer delivery.
+
+Do not enable it until the owner/compliance decision in ALKAO #142 is recorded, the Brand
+has a valid postal sender address and contact, and the exact production worker/cron state is
+verified. Missing sender details hold the confirmation in the queue and retry later; they
+never produce a partial footer. Each confirmation contains a signed cancellation link: a
+pending signup can be cancelled, and a confirmed signup can opt out. Automated tests use a
+local fake sender only; they never send real mail.
+
 ### Paid orders stay "en attente de paiement"
 
 1. In the Stripe dashboard, check the Connect webhook endpoint's recent deliveries

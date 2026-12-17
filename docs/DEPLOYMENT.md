@@ -1,4 +1,23 @@
+## Current guard — 2026-12-14 — NO-GO LIVE
+
+Owner decision [#556](https://github.com/takatakca/takatak-v1/issues/556) supersedes ALL older ALKAO database cutover instructions, including #123: retain the existing shared Supabase project; do not reset, transfer, create, downgrade or change FLEXS. Prior reported organization Pro tier is unresolved; no plan change. Main `5ae2066474edcaf5f75e7ccd323186dc3bbbb5d0`: CI 49216181227 and Package 49216181163 succeeded; Deploy 49216675037 failed before Coolify, Verify skipped. New direct web/curl probes could not obtain an HTTP response; no fresh production status/SHA. #127 (818/818), #128 (820/820) and #138 (812/812) independently green, drafts only. DO NOT combine seating and FIFO before integrated synthetic PostgreSQL tests: FIFO creates an unseated hold; the deferred seat-count constraint rejects it, and an enabled sender could attempt delivery before commit. See [integration/recovery gate](ALKAO_RELEASE_GATES_20261214.md) for evidence and test matrix. Matt/operator only: verify existing app and backup/restore, privately configure deployment/DB, authorize exact-SHA deployment separately, then certify readiness and real flows. No purchases, payments, external emails, worker activation, migrations, merge or deployment in this pass. Older checkpoints below are historical, not active instructions.
+
 # ALKAO — Deployment state and verification
+
+## Scope correction — 2026-12-13 22:13 HNE
+
+ALKAO remains on its existing Supabase database under owner decision #556. The older issue #123 plan to migrate the ALKAO database to PostgreSQL on Coolify is superseded. Coolify hosts the existing ALKAO application only; do not create a second app/database, run a data cutover, request SOURCE_DATABASE_URL, reset the shared password or change other projects. Issue #124's local restore verifier does not prove a production backup/restore.
+
+PR #137 prior docs head d1a3b971 passed CI #531 (810/810); the next docs-only handoff commit requires its own exact-head CI. Production remains not live: main CI/Package green, Deploy #33 failed before Coolify, Live #183 observed /health 503, and no production SHA is attested. The connected Supabase organization reports Pro/tier_pro despite the Free-only owner scope; no plan changes without Matt.
+
+## Current release gate — 2026-12-13 21:54 HNE — NOT LIVE
+
+- Current main: 76f00be0519a731157509a82ef9d7d8ff0776f72; CI #527 and Package #172 SUCCESS.
+- Deploy #33 / run 49103209031 FAILURE at Ask Coolify to deploy main; Verify SKIPPED. Existing note reports COOLIFY_WEBHOOK and COOLIFY_TOKEN absent. Last Live #183 / run 49190850955 FAILURE; /health 503, no ALKAO container in service. No production build SHA is attested.
+- Direct verification attempts in this session returned no HTTP response due local DNS/resolution errors (HTTP 000), not a server HTTP status. Operator browser/Coolify access unavailable.
+- Existing ALKAO Supabase project remains ACTIVE_HEALTHY on PostgreSQL 17.11.0.003; 48 migrations applied / 50 in main; 48/48 ticketing tables have RLS. Two migrations remain pending. No payment account/order/ticket; brand visibility OFF; no published/future event.
+- The connected Supabase organization reports Pro/tier_pro, contradicting the #556/Drive note that ALKAO remains Free. Do not create a project, change plans, downgrade, transfer, or reset; Matt must resolve the conflict with awareness of other projects in the organization.
+- Release sequence remains operator-gated: inspect existing Coolify resource/image/logs/rollback and private DATABASE_URL/TLS; configure GitHub deployment secrets privately; prove backup/PITR and isolated restore before migrations; only then, with separate authorization, Deploy/Verify exact SHA and verify /health, /health/ready, /health/container, all domains and /offres. Keep workers/email/payment activation off without separate approval.
 
 ## New verified checkpoint — 2026-12-05
 

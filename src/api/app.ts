@@ -457,9 +457,12 @@ export function createApp(deps: AppDeps) {
     const at = now().getTime();
     if (!signupByIp.take(`${scope.clientId}:${clientIp(c, deps.trustedProxyHops ?? 1)}`, at)) return fail(c, 429, "rate_limited");
     const body = api.NewsletterSignup.parse(await readJson(c));
-    if (!signupByBrand.take(`${scope.clientId}:${scope.brandId}`, at)) return fail(c, 429, "rate_limited");
-    if (signupByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) {
-      await withTransaction(deps.db, (tx) => newsletterDb.requestSignup(tx, scope, body, now()));
+    // Uniform acknowledgement, but never persist or queue a signup without explicit consent.
+    if (body.consent === true) {
+      if (!signupByBrand.take(`${scope.clientId}:${scope.brandId}`, at)) return fail(c, 429, "rate_limited");
+      if (signupByEmail.take(`${scope.clientId}:${scope.brandId}:${body.email.toLowerCase()}`, at)) {
+        await withTransaction(deps.db, (tx) => newsletterDb.requestSignup(tx, scope, { ...body, consent: true }, now()));
+      }
     }
     return c.json({ ok: true }, 202);
   });
@@ -1312,9 +1315,19 @@ export function createApp(deps: AppDeps) {
   });
 
   // ── Run 03: credentials and gates ────────────────────────────────────────
+  app.get(`${ADMIN}/sessions/:sessionId/scanner-revision`, ...admin, can("ticketing.scan"), async (c) => {
+    const sessionId = param(c, "sessionId");
+    if (!sessionId) return fail(c, 404, "session_not_found");
+    const scannerRevision = await credentialsDb.scannerRevision(deps.db, c.get("scope"), sessionId);
+    if (scannerRevision === null) return fail(c, 404, "session_not_found");
+    c.header("Cache-Control", "no-store");
+    return c.json({ scannerRevision });
+  });
+
   app.get(`${ADMIN}/sessions/:sessionId/scanner-manifest`, ...admin, can("ticketing.scan"), async (c) => {
     const sessionId = param(c, "sessionId");
     if (!sessionId) return fail(c, 404, "session_not_found");
+    c.header("Cache-Control", "no-store");
     return c.json({ manifest: await credentials.manifest(c.get("scope"), sessionId) });
   });
 
@@ -1345,6 +1358,16 @@ export function createApp(deps: AppDeps) {
       c.get("userId"),
     );
     return c.json({ scan: outcome });
+  });
+
+  app.post(`${ADMIN}/scanner/admit-group`, ...admin, can("ticketing.scan"), async (c) => {
+    const body = api.ManualAdmitGroupRequest.parse(await readJson(c));
+    const result = await credentials.admitGroupManually(
+      c.get("scope"),
+      { sessionId: body.sessionId, reference: body.reference, ticketIds: body.ticketIds, deviceId: body.deviceId ?? null },
+      c.get("userId"),
+    );
+    return c.json({ group: result });
   });
 
   app.post(`${ADMIN}/scanner/scans/batch`, ...admin, can("ticketing.scan"), async (c) => {
