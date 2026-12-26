@@ -1,4 +1,4 @@
-2026-12-26 | KLEAN | claude/alkao-deps-audit-20261226 → PR | active | lockfile-only dependency advisories (vite, zod, hono, @hono/node-server): audit 4 → 0; local 873/873 | wait for CI; HOLD merge (main auto-deploys)
+2026-12-26 | KLEAN | claude/alkao-deps-audit-20261226 → PR #153 | PR #153 | lockfile-only dependency advisories (vite, zod, hono, @hono/node-server): audit 4 → 0; dark-mode contrast test made deterministic (audit after dialog fade-in); local 873/873, a11y file 15/15 | wait for CI; HOLD merge (main auto-deploys)
 2026-12-14 | ChatGPT | feat/smtp-dsn-rfc3464-parser-20261214 → PR #147 | classifier corrected for full RFC status code; CI exact-head pending | provider-neutral RFC 3464 DSN parser, RFC 3463 classification, comment/empty diagnostic support; no ingestion/send | verify exact-head CI; source adapter remains blocked by #143
 
 ## Progressive catalogue — final code CI and live recheck — 2026-12-14 06:24 EST
