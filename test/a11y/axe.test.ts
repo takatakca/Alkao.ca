@@ -149,6 +149,10 @@ describe.each(["light", "dark"] as const)("accessibility (%s)", (scheme) => {
       await follow.click();
       const followDialog = home.locator("#dlg-follow");
       await expect.poll(() => followDialog.evaluate((d: any) => d.open)).toBe(true);
+      // Audit the settled dialog: mid fade-in, axe reads blended colours and reports false contrast failures.
+      await home.evaluate(() => Promise.all((globalThis as any).document.getAnimations()
+        .filter((a: any) => a.effect?.target?.closest?.("dialog") && a.effect.getTiming().iterations !== Infinity)
+        .map((a: any) => a.finished.catch(() => {}))));
       problems.push(...report("ALKAO follow organizer dialog open", await audit(home)));
       await home.keyboard.press("Escape");
     }
